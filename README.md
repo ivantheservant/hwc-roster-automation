@@ -1,5 +1,17 @@
 # 粵語堂主日職事表自動排程系統
+## About (English)
 
+A Google Apps Script project, bound to a Google Sheet, that generates, reviews, adjusts and sends the Sunday service roster for a church's Cantonese congregation, and re-notifies volunteers when assignments change after release.
+
+- Five-stage workflow: draft, committee review, apply change requests, official release, and re-send to affected volunteers only
+- Roster algorithm with multiple attempts and weighted hard and soft rules
+- Personal and full PDF rosters, generated in batches within Apps Script time limits
+- Every send is logged, and a `DRY_RUN` switch protects all email sending
+- Built-in self-tests and read-only diagnostics, Node.js regression tests in `tests/`, and pre-commit secret scanning in `tools/`
+
+This repository contains code only. Member names, email addresses and spreadsheet IDs live in the private Google Sheet and never appear here; all settings are read from the `Config` sheet.
+
+Licensed under the MIT License (see `LICENSE`).
 一個綁定在 Google Sheet 上的 Google Apps Script 專案，幫教會幹事自動產生、審閱、
 調整並發出粵語堂主日的服侍職事表（誰在哪個主日擔任哪個崗位），並處理正式發出之後
 的人手變動與重新通知。
