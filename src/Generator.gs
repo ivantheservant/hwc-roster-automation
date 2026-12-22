@@ -628,7 +628,7 @@ function buildSameDayReservedForWeek_(context, serviceDate, special) {
 
 /**
  * 第九十八輪批次 YA 組：這一格的開季前預先安排（可以放入的才回傳）。
- * 只在「沒有不設原因」或「不設原因只是系統不自動派人（NO_AUTO_GENERATE）」時放入——
+ * 只在「沒有不設原因」或「不設原因只是系統不自動派人（NO_AUTO_GENERATE）、合堂留待通知（COMBINED_NO_AUTO）」時放入——
  * 特別主日 SkipPostIDs、每月第一主日限定等結構性不設的格照舊留空。
  * @param {Object} context 生成器 context
  * @param {Object} baseRow {serviceDate, postId, slotIndex}
@@ -638,7 +638,8 @@ function buildSameDayReservedForWeek_(context, serviceDate, special) {
 function findPreAssignedCell_(context, baseRow, skipReason) {
   const pre = (context.preAssignments || {})[cellKey_(baseRow.serviceDate, baseRow.postId, baseRow.slotIndex)];
   if (!pre || (!pre.personId && !pre.freeText)) return null;
-  if (skipReason && skipReason.ruleId !== RULE_IDS.NO_AUTO_GENERATE) return null;
+  if (skipReason && skipReason.ruleId !== RULE_IDS.NO_AUTO_GENERATE
+      && skipReason.ruleId !== COMBINED_NO_AUTO_FLAG) return null;
   return pre;
 }
 
@@ -701,6 +702,10 @@ function getSkipReason_(post, serviceDate, special, rules) {
   }
   if (post.frequency === POST_FREQUENCY.AS_NEEDED) {
     return { ruleId: RULE_IDS.NO_AUTO_GENERATE, reason: '此崗位 Frequency=AS_NEEDED，按需要人手安排' };
+  }
+  // 第一百一十八輪批次 ZB 組：合堂主日，留待執事會通知
+  if (isCombinedNoAutoPost_(post, serviceDate)) {
+    return { ruleId: COMBINED_NO_AUTO_FLAG, reason: COMBINED_WAIT_TEXT_TC };
   }
   if (!serviceDate.autoGenerate) {
     return { ruleId: RULE_IDS.NO_AUTO_GENERATE, reason: '該主日 AutoGenerate=FALSE' };
@@ -1842,6 +1847,8 @@ function summariseBlankAssignments_(assignments) {
   let structuralNaCount = 0;
   let specialSkipCount = 0;
   let manualPendingCount = 0;
+  // 第一百一十八輪批次 ZB 組：其中合堂主日留待執事會通知的格（已計入 manualPendingCount）
+  let combinedWaitCount = 0;
   let genuineGapCount = 0;
   const genuineGapCells = [];
 
@@ -1870,6 +1877,7 @@ function summariseBlankAssignments_(assignments) {
       specialSkipCount++;
     } else if (cellClass === GRID_CELL_CLASS.MANUAL_PENDING) {
       manualPendingCount++;
+      if (isCombinedWaitFlags_(a.ruleFlags)) combinedWaitCount++;
     } else {
       // 涵蓋 RULE_IDS.ELIGIBILITY（完全找不到合資格人選）與 LockPostIDs
       // 鎖定但沒有現有人選可保留（assignSource=LOCKED，ruleFlags 為空陣列）
@@ -1888,6 +1896,7 @@ function summariseBlankAssignments_(assignments) {
     structuralNaCount: structuralNaCount,
     specialSkipCount: specialSkipCount,
     manualPendingCount: manualPendingCount,
+    combinedWaitCount: combinedWaitCount,
     genuineGapCount: genuineGapCount,
     genuineGapCells: genuineGapCells,
     totalBlank: structuralNaCount + specialSkipCount + manualPendingCount + genuineGapCount
@@ -1972,7 +1981,7 @@ function classifyGridCell_(assignment) {
   //
   // ⚠️ 呢度只影響**空白**嘅格——有 PersonID 或者有自由文字嘅上面已經
   // 早走咗（ASSIGNED），所以放寬呢個條件唔會把有人嘅格算錯。
-  if (flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1) {
+  if (flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1 || isCombinedWaitFlags_(flags)) {
     return GRID_CELL_CLASS.MANUAL_PENDING;
   }
   return GRID_CELL_CLASS.GENUINE_GAP;

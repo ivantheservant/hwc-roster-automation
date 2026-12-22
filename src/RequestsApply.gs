@@ -432,9 +432,10 @@ function planApplyRequests_(quarterId) {
       isManual: !!s.isManual,
       // 第七十六輪批次 DA 組：人手清空「不由系統排」崗位（Posts.AutoGenerate=FALSE）嘅格 ⇒ 補返原因，
       // 同 `materialiseManualEdits_()` 一致（否則顯示成「⚠ 未能安排」）
+      // 第一百一十八輪批次 ZB 組：合堂主日留待通知的格清空了一樣補返原因
       ruleFlags: (s.isManual && !s.personId && !String(s.freeText || '').trim()
-        && context.gridRender && context.gridRender.autoGenerateByPostId[s.postId] === false)
-        ? [RULE_IDS.NO_AUTO_GENERATE] : (ruleFlagsByKey[key] || [])
+        && blankReasonFlagsOf_(context, s.serviceDate, s.postId).length > 0)
+        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : (ruleFlagsByKey[key] || [])
     };
   });
 
@@ -1031,6 +1032,11 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
         workingByKey[pr.key].ruleFlags = [];
         clearedNotes.push(ruleExtrasPostNameOf_(context, pr.postId) + ' 一併改由 ' + toName + ' 做（' + pr.reason + '）');
       }
+    } else if (isCombinedNoAutoCell_(context, cell.serviceDate, cell.postId)) {
+      // 第一百一十八輪批次 ZB 組：合堂主日的主席、報告不找替補，留待執事會通知
+      workingByKey[key].assignSource = ASSIGN_SOURCE.SKIPPED;
+      workingByKey[key].ruleFlags = [COMBINED_NO_AUTO_FLAG];
+      clearedNotes.push(postLabel + ' 已清空，' + COMBINED_WAIT_TEXT_TC);
     } else {
       workingByKey[key].assignSource = ASSIGN_SOURCE.SKIPPED;
       workingByKey[key].ruleFlags = [RULE_IDS.ELIGIBILITY];

@@ -245,6 +245,9 @@ function apiGenerateDraftExecute_locked_(quarterId) {
     // 「這一季還要做的」各項（例如翻譯只計要翻譯的主日）仍然逐項列出，那是另一個問題（還要做甚麼）。
     manualPendingCount: result.blankBreakdown ? result.blankBreakdown.manualPendingCount : sumManualFillItems_(preQuarter),
     manualPostNames: result.manualPostNames || '',
+    // 第一百一十八輪批次 ZB 組：其中合堂主日留待執事會通知的格
+    combinedWaitCount: result.blankBreakdown ? (result.blankBreakdown.combinedWaitCount || 0) : 0,
+    combinedWaitText: COMBINED_WAIT_TEXT_TC,
     attemptsRun: result.attemptsRun,
     attemptsPlanned: result.attemptsPlanned,
     // 階段 A7：跑少咗次數一定要講出嚟，唔可以靜靜接受一個較差嘅結果。

@@ -415,6 +415,13 @@ function getConfigKeySeeds_() {
       editable: 'TRUE'
     },
     {
+      // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位
+      key: CONFIG_KEYS.COMBINED_NO_AUTO_POST_IDS, type: CONFIG_TYPES.STR, group: 'SYS',
+      defaultValue: 'CHAIR,ANNOUNCE',
+      description: '〔合堂主日〕設定了種類的主日，這些崗位生成時留空，畫面寫「合堂主日，留待執事會通知」；收到通知之後由幹事在職事表填。PostID，逗號分隔。留空＝退回預設；填 NONE＝全部崗位照常自動排。',
+      editable: 'TRUE'
+    },
+    {
       // 第九十輪批次 QA 組：同日不兼任的崗位（HARD_SAME_DAY_EXCLUSIVE）
       key: CONFIG_KEYS.SAME_DAY_EXCLUSIVE_POST_IDS, type: CONFIG_TYPES.STR, group: 'SYS',
       defaultValue: 'WORSHIP,PIANO',

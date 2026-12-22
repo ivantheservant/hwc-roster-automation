@@ -9,8 +9,12 @@
  *   ServiceDates.CombinedName＝名稱（自行輸入，可以留空；選了種類才可以填）
  *   兩欄空白＝不是合堂。舊試算表沒有這兩欄 ⇒ 第一次儲存時自動加（和每週標題同一做法）。
  *
+ * ── 生成 ─────────────────────────────────────────────────────────
+ * 第一百一十八輪批次 ZB 組：設定了種類的主日，Config COMBINED_NO_AUTO_POST_IDS 的崗位（預設主席、報告）
+ * 生成時留空，留待執事會通知（CombinedNoAuto.gs）。
+ *
  * ── 不改動職事表 ─────────────────────────────────────────────────
- * 不清空任何崗位、不改每週標題、不影響生成和規則；整季重設保留（LB）；季前資料列出（LF）。
+ * 不清空任何崗位、不改每週標題；整季重設保留（LB）；季前資料列出（LF）。
  */
 
 /** 預設種類（Config 留空或格式不對時用）。 */
@@ -120,7 +124,8 @@ function apiGetCombinedServices(quarterId) {
       quarterLabel: buildQuarterLabel_(id),
       kinds: readCombinedServiceKinds_(),
       weeks: readCombinedServices_(id, timezone),
-      note: COMBINED_SERVICE_NOTE_TC
+      // 第一百一十八輪批次 ZB 組：加一句哪些崗位不會自動排
+      note: COMBINED_SERVICE_NOTE_TC + readCombinedNoAutoNoteSafe_()
     };
   } finally {
     endSheetReadMemo_();
@@ -186,7 +191,7 @@ function saveCombinedServices_(quarterId, items) {
       oldValue: oldKind ? (valid[oldKind] || oldKind) + (oldName ? '：' + oldName : '') : '（不是合堂）',
       newValue: w.kind ? valid[w.kind] + (w.name ? '：' + w.name : '') : '（不是合堂）',
       source: 'apiSaveCombinedServices',
-      notes: '開季前準備〔合堂主日〕（只給週報系統讀，不改職事表）'
+      notes: '開季前準備〔合堂主日〕（給週報系統讀；不改已有的職事表）'
     });
   });
   return { ok: true, changed: changed, message: changed > 0 ? '已儲存 ' + changed + ' 週的合堂設定。' : '沒有改動。' };

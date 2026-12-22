@@ -15870,6 +15870,70 @@ const MUTATIONS = [
     find: "    followChair: announceFollowChairStats_(context),",
     replace: "    followChair: null,",
     tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_zb_skip",
+    why: "生成時不理會合堂主日 ⇒ 主席、報告照排",
+    file: "src/Generator.gs",
+    find: "  if (isCombinedNoAutoPost_(post, serviceDate)) {\n    return { ruleId",
+    replace: "  if (false) {\n    return { ruleId",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_config",
+    why: "崗位寫死，不看 Config",
+    file: "src/CombinedNoAuto.gs",
+    find: "  return (serviceDate.noAutoPostIds || []).indexOf(post.postId) !== -1;",
+    replace: "  return (serviceDate.noAutoPostIds || []).length > 0 && ['CHAIR', 'ANNOUNCE'].indexOf(post.postId) !== -1;",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_class",
+    why: "合堂留空的格當成「未能安排」",
+    file: "src/Generator.gs",
+    find: "!== -1 || isCombinedWaitFlags_(flags)) {",
+    replace: "!== -1) {",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_blank",
+    why: "檢查時把合堂留空的格當空格",
+    file: "src/FineTune.gs",
+    find: "    if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false;\n    return !isIntentionallyBlankCell_(",
+    replace: "    return !isIntentionallyBlankCell_(",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_replace",
+    why: "調整時自動填合堂主日的主席",
+    file: "src/FineTune.gs",
+    find: "  if (isCombinedNoAutoCell_(context, violation.serviceDate, violation.postId)) {",
+    replace: "  if (false) {",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_pair",
+    why: "換主席時一併更改合堂主日的報告",
+    file: "src/AnnounceChair.gs",
+    find: "  if (isCombinedNoAutoCell_(context, target.serviceDate, target.postId)) return null;",
+    replace: "",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_display",
+    why: "空格設定是「—」的崗位看不出要等通知",
+    file: "src/CombinedNoAuto.gs",
+    find: "isCombinedWaitFlags_(assignment.ruleFlags) ? POST_EMPTY_DISPLAY.PENDING : emptyDisplay;",
+    replace: "isCombinedWaitFlags_(assignment.ruleFlags) ? emptyDisplay : emptyDisplay;",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_zb_todo",
+    why: "「這一季還要做的」沒有列出等候的格",
+    file: "src/WebAppPreQuarter.gs",
+    find: "    combinedPosts: combinedPosts,\n",
+    replace: "    combinedPosts: [],\n",
+    tests: ["tests/round118_zb_combined_wait.test.js"]
   }
 ];
 

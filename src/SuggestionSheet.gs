@@ -151,6 +151,11 @@ function apiCheckMyChanges(quarterId) {
         };
       });
 
+    // 第一百一十八輪批次 ZB 組：合堂主日仍等候執事會通知的格（不算空格）
+    const combinedWaiting = listCombinedWaitingCells_(analysis.manualState || [], context).map(function (b) {
+      return { serviceDate: b.serviceDate, postNameTC: postNames[b.postId] || b.postId, slotIndex: b.slotIndex };
+    });
+
     // 第八十二輪批次 IB 組：〔請系統幫我調整〕之前要決定嘅項目（未勾嘅違反規則格、未決定嘅名）
     const undecidedCount = unresolved.filter(function (u) { return !u.checked; }).length
       + violations.filter(function (v) { return !v.checked && !v.released; }).length;
@@ -161,6 +166,8 @@ function apiCheckMyChanges(quarterId) {
       unresolved: unresolved,
       violations: violations,
       blanks: blanks,
+      combinedWaiting: combinedWaiting,
+      combinedWaitText: COMBINED_WAIT_TEXT_TC,
       undecidedCount: undecidedCount,
       // 第九十四輪批次 UD 組：調整確認窗那一句（有待確認的事奉人員申報才有）
       pendingAutoConfirmText: describePendingAutoConfirm_(countPendingSubmissionsForQuarterSafe_(quarterId)),
@@ -1908,6 +1915,7 @@ function proposeWeightFineTune_(context, state, opts) {
     const k = keyOf(s);
     if (protectedKeys[k] || movedKeys[k] || s.isManual) return false;
     if (autoByPost[s.postId] === false) return false;
+    if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false; // 第一百一十八輪批次 ZB 組
     const orig = originalByKey[k];
     if (orig && HUMAN_ASSIGN_SOURCES.indexOf(String(orig.assignSource || '')) !== -1) return false;
     return true;

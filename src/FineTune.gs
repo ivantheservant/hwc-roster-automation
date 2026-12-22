@@ -926,6 +926,10 @@ function substituteCell_(state, key, personId) {
  * @returns {{personId: string, reason: string, paired: ?Object}} 建議人選；找不到時 personId 為空字串
  */
 function findReplacementPerson_(violation, state, context, opts) {
+  // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位——不自動填，人手填了的亦不更改
+  if (isCombinedNoAutoCell_(context, violation.serviceDate, violation.postId)) {
+    return { personId: '', reason: COMBINED_WAIT_TEXT_TC + '，系統不會自動安排，需要人手處理' };
+  }
   // ⚠️ 第三十輪批次階段 A2：同 `findStateViolations_()` 一樣收 `(…, state, context)`。
   requireStateArg_('findReplacementPerson_', 2, state, 'context');
   requireContextArg_('findReplacementPerson_', 3, context, ['eligibility']);
@@ -1590,6 +1594,9 @@ function listGenuineBlankCells_(state, context) {
     // 本來就留畀幹事填，清空咗唔算「沒有人」——按 `Posts` 判斷，唔靠上一版嘅原因旗標
     //（上一版嗰格有名就冇旗標，先會被當成真空格）。
     if (autoByPost && autoByPost[s.postId] === false) return false;
+    // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知——按現時的合堂設定，不靠上一版的旗標
+    //（生成之後才設定合堂、或者之後取消合堂，都以現時設定為準）
+    if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false;
     return !isIntentionallyBlankCell_(
       flagsByKey[cellKey_(s.serviceDate, s.postId, s.slotIndex)]);
   }).map(function (s) {

@@ -1608,6 +1608,8 @@ const CONFIG_KEYS = {
   PRESEASON_EXTRA_RECIPIENTS: 'PRESEASON_EXTRA_RECIPIENTS',
   // 第八十五輪批次 LE 組：〔合堂主日〕可選的種類（代號=名稱，逗號分隔）
   COMBINED_SERVICE_KINDS: 'COMBINED_SERVICE_KINDS',
+  // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位（PostID，逗號分隔）
+  COMBINED_NO_AUTO_POST_IDS: 'COMBINED_NO_AUTO_POST_IDS',
   // 第九十輪批次 QA 組：同日不兼任的崗位（PostID，逗號分隔）
   SAME_DAY_EXCLUSIVE_POST_IDS: 'SAME_DAY_EXCLUSIVE_POST_IDS',
   // 第九十輪批次 QB 組：詩班名單用哪一個 Posts 行（PostID，預設 CHOIR）

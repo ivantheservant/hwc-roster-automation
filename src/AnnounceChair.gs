@@ -238,6 +238,7 @@ function swapAnnounceWithChair_(state, chairCell, chairPersonId, context, opts) 
     return s.serviceDate === chairCell.serviceDate && s.postId === pair.announcePostId && s.personId;
   })[0];
   if (!target || target.kept || (opts.isLocked && opts.isLocked(target))) return null;
+  if (isCombinedNoAutoCell_(context, target.serviceDate, target.postId)) return null; // 批次 ZB 組：合堂主日的報告不自動改
   const chairKey = cellKey_(chairCell.serviceDate, chairCell.postId, chairCell.slotIndex);
   const targetKey = cellKey_(target.serviceDate, target.postId, target.slotIndex);
   const withChair = substituteCell_(state, chairKey, chairPersonId);

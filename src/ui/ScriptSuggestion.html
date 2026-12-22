@@ -109,6 +109,15 @@
       nodes.push(box);
     }
 
+    // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知的格（不算空格）
+    const waiting = r.combinedWaiting || [];
+    if (waiting.length > 0) {
+      nodes.push(make('div', {
+        text: r.combinedWaitText + '：' + waiting.map((b) => humanDate(b.serviceDate) + ' ' + b.postNameTC).join('、'),
+        className: 'muted'
+      }));
+    }
+
     openModal('檢查我的改動', nodes, [
       button('知道了', () => closeModal(), ''),
       button('請系統幫我調整', () => { closeModal(); openBuildSuggestion(); }, 'secondary')

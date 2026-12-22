@@ -521,7 +521,12 @@ function parsePostMaxPerPerson_(raw) {
  * @returns {Object[]} 正規化後的主日物件陣列
  */
 function readServiceDatesNormalized_(quarterId, timezone) {
+  // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位（有合堂主日才讀 Config）
+  let noAuto = null;
   const rows = readServiceDates_(quarterId).map(function (row) {
+    const kind = row[COLUMNS.SERVICE_DATES.COMBINED_KIND];
+    const combinedKind = String(kind === undefined || kind === null ? '' : kind).trim().toUpperCase();
+    if (combinedKind && noAuto === null) noAuto = readCombinedNoAutoPostIds_();
     return {
       serviceDateId: row[COLUMNS.SERVICE_DATES.SERVICE_DATE_ID],
       serviceDate: toDateString_(row[COLUMNS.SERVICE_DATES.SERVICE_DATE], timezone),
@@ -531,7 +536,9 @@ function readServiceDatesNormalized_(quarterId, timezone) {
       specialId: row[COLUMNS.SERVICE_DATES.SPECIAL_ID],
       autoGenerate: isTrueValue_(row[COLUMNS.SERVICE_DATES.AUTO_GENERATE]),
       // 第九十輪批次 QB 組：詩班獻詩（欄不存在 ⇒ false）
-      choirSinging: isTrueValue_(row[COLUMNS.SERVICE_DATES.CHOIR_SINGING])
+      choirSinging: isTrueValue_(row[COLUMNS.SERVICE_DATES.CHOIR_SINGING]),
+      combinedKind: combinedKind,
+      noAutoPostIds: combinedKind ? noAuto.slice() : []
     };
   });
   rows.sort(function (a, b) { return a.weekIndex - b.weekIndex; });

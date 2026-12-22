@@ -303,7 +303,9 @@ function buildImportPlan_(quarterId) {
       const typed = text === IMPORT_NA_MARK ? '' : text;
       if (typed === '') {
         // 講員／翻譯／獻花留空係「待填」，唔算空格（AH 組同一個定義——靠 ruleFlags）
-        const flags = r.post.autoGenerate === false ? [RULE_IDS.NO_AUTO_GENERATE] : [];
+        // 第一百一十八輪批次 ZB 組：合堂主日的主席、報告留空 ⇒ 留待執事會通知
+        const flags = r.post.autoGenerate === false ? [RULE_IDS.NO_AUTO_GENERATE]
+          : (isCombinedNoAutoPost_(r.post, d) ? [COMBINED_NO_AUTO_FLAG] : []);
         state.push(Object.assign({}, base, { personId: '', isManual: false, assignSource: ASSIGN_SOURCE.SKIPPED, ruleFlags: flags }));
         assignments.push(Object.assign({}, base, { personId: '', personName: '', assignSource: ASSIGN_SOURCE.SKIPPED, ruleFlags: flags }));
         return;

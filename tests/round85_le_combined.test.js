@@ -54,7 +54,9 @@ console.log('\n=== LE2／LE3：儲存、不改動職事表 ===');
   const before = JSON.stringify(sc.rows(0).map((r) => [r[C.ROSTER_ASSIGNMENTS.POST_ID], r[C.ROSTER_ASSIGNMENTS.PERSON_ID]]));
   const open1 = g.apiGetCombinedServices(sc.Q);
   check('★★★★ 每個主日一行，預設不是合堂', open1.weeks.length === 4 && open1.weeks.every((w) => w.kind === ''), JSON.stringify(open1.weeks));
-  check('★★★★★ 說明句', open1.note === '這個設定會傳給週報系統，不會改動職事表；合堂時不需要的崗位，請在職事表自行清空。');
+  // 第一百一十八輪批次 ZB 組（刻意改動）：加一句哪些崗位不會自動排（按 Config 及 Posts 列名；這個場景沒有報告崗位）
+  check('★★★★★ 說明句', open1.note === '這個設定會傳給週報系統，不會改動職事表；合堂時不需要的崗位，請在職事表自行清空。'
+    + '這些主日的主席不會自動排，留待執事會通知；收到通知之後，在職事表直接填。', open1.note);
   const res = g.apiSaveCombinedServices(sc.Q, [
     { serviceDate: D[0], kind: '', name: '' },
     { serviceDate: D[1], kind: 'BAPTISM', name: '' },

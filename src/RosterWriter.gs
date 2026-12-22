@@ -255,7 +255,7 @@ function resolveGridCellText_(assignment, cellClass, emptyDisplay, labels, speci
   if (cellClass === GRID_CELL_CLASS.STRUCTURAL_NA) return labels.na;
   if (cellClass === GRID_CELL_CLASS.SPECIAL_SKIP) return String(specialSkipText || '').trim() || labels.specialSkip;
   if (cellClass === GRID_CELL_CLASS.GENUINE_GAP) return labels.gap;
-  return resolveEmptyDisplayText_(emptyDisplay, labels.pending, labels.na);
+  return resolveEmptyDisplayText_(emptyDisplayOfCell_(assignment, emptyDisplay), labels.pending, labels.na);
 }
 
 /**
@@ -496,6 +496,9 @@ function applyCellMarks_(sheet, layout, warningIndex) {
       notes[r][c] = cellWarnings.map(function (w) {
         return w.reason;
       }).join('\n');
+    } else if (cellClass === GRID_CELL_CLASS.MANUAL_PENDING && assignment && isCombinedWaitFlags_(assignment.ruleFlags)) {
+      // 第一百一十八輪批次 ZB 組：這一格為甚麼留空（批註不會印在 PDF 上）
+      notes[r][c] = COMBINED_WAIT_TEXT_TC;
     }
   });
 

@@ -661,7 +661,8 @@ function apiGetRosterGrid(quarterId, versionNo) {
         // 'gap' 係本輪新增嘅狀態，前端樣式見 ui/Style.html
         row.push({ text: text, state: 'gap', title: cell.flagsText });
       } else if (cellClass !== GRID_CELL_CLASS.ASSIGNED) {
-        row.push({ text: text, state: 'skipped', title: cell.flagsText });
+        row.push({ text: text, state: 'skipped',
+          title: isCombinedWaitFlags_(cell.ruleFlags) ? COMBINED_WAIT_TEXT_TC : cell.flagsText });
       } else if (cell.assignSource === ASSIGN_SOURCE.FORCED) {
         row.push({ text: text, state: 'forced', title: cell.flagsText });
       } else {

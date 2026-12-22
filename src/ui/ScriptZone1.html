@@ -209,9 +209,14 @@
     ];
 
     // -1 ＝ 算唔到。唔可以當成 0（0 等於話「檢查過，冇嘢要填」）。
-    if (res.manualPendingCount > 0) {
+    // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知的格分開寫
+    const combinedWait = res.combinedWaitCount || 0;
+    if (combinedWait > 0) {
+      nodes.push(make('div', { text: '另有 ' + combinedWait + ' 格是' + res.combinedWaitText + '，這不算問題。', className: 'muted' }));
+    }
+    if (res.manualPendingCount > 0 && res.manualPendingCount > combinedWait) {
       nodes.push(make('div', {
-        text: '另有 ' + res.manualPendingCount + ' 格是' + manualPostsPhrase(res.manualPostNames) + '，要你人手填，'
+        text: '另有 ' + (res.manualPendingCount - combinedWait) + ' 格是' + manualPostsPhrase(res.manualPostNames) + '，要你人手填，'
           + '這不算問題。',
         className: 'muted'
       }));

@@ -122,7 +122,7 @@ function classifyRosterOutputCell_(assignment, emptyDisplay, externalOwner) {
   }
   if (cls === GRID_CELL_CLASS.STRUCTURAL_NA) return { kind: ROSTER_OUTPUT_CELL_KIND.BLANK, text: '' };
   if (cls === GRID_CELL_CLASS.MANUAL_PENDING) {
-    const v = String(emptyDisplay || '').trim().toUpperCase();
+    const v = String(emptyDisplayOfCell_(assignment, emptyDisplay) || '').trim().toUpperCase();
     if (v === POST_EMPTY_DISPLAY.BLANK || v === POST_EMPTY_DISPLAY.NA) return { kind: ROSTER_OUTPUT_CELL_KIND.BLANK, text: '' };
     return { kind: ROSTER_OUTPUT_CELL_KIND.MISSING, text: '' };
   }

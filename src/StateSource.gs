@@ -286,8 +286,8 @@ function materialiseManualEdits_(context, changes, state, source, opts) {
       // ⚠️ 第七十六輪批次 DA 組：人手**清空**一格「本來就唔由系統排」嘅崗位（`Posts.AutoGenerate = FALSE`，
       // 例如講員）⇒ 補返「不自動排」原因，否則冇原因嘅空格會被分類成「⚠ 未能安排」。
       ruleFlags: s.isManual
-        ? ((!s.personId && !manualFreeText && context.gridRender
-          && context.gridRender.autoGenerateByPostId[s.postId] === false) ? [RULE_IDS.NO_AUTO_GENERATE] : [])
+        // 第一百一十八輪批次 ZB 組：合堂主日留待通知的格清空了一樣補返原因
+        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : [])
         : ((originalRow.ruleFlags || []).slice())
     };
   });
