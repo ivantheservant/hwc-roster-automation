@@ -118,7 +118,7 @@ console.log('\n=== RA5：收件人標記 ===');
 
 console.log('\n=== RA6：介面 ===');
 {
-  const ui = loadUiScripts(['Script.html', 'ScriptZone2.html']);
+  const ui = loadUiScripts(['Script.html', 'ScriptZone2.html', 'ScriptBatchInput.html']);
   vm.runInContext("currentQuarterId = '2099T1';", ui);
   const calls = [];
   ui.callServerMutating = async (fn, q, entries) => { calls.push({ fn, entries }); return { ok: true, message: 'ok', view: null }; };
@@ -130,13 +130,17 @@ console.log('\n=== RA6：介面 ===');
   })}; renderManualEmails_();`, ui);
   const body = ui.document.getElementById('modalBody');
   check('★★★★★★ 有「指定寄信電郵（優先）：1 位」一組', /指定寄信電郵（優先）：1 位/.test(body.textContent));
-  const inputs = body.flatten().filter((n) => n.tagName === 'INPUT');
-  const selects = body.flatten().filter((n) => n.tagName === 'SELECT');
-  check('（前置）一個已設定的輸入框＋加一位的輸入框', inputs.length === 2 && selects.length === 1);
-  check('★★★★★ 加一位的選單不列已設定的人', selects[0].children.map((o) => o.value).join(',') === ',P2', selects[0].children.map((o) => o.value).join(','));
-  inputs[0].value = '';                       // 清除 P1
-  selects[0].value = 'P2';
-  inputs[1].value = 'p2@example.invalid';    // 加 P2
+  // 第一百二十一輪批次 CD 組刻意改動：「加一位」由一個下拉改為可以重複按的〔加一位〕，選人改為打字篩選（完整的測試見 round121_cd_emails）
+  const inputs = () => body.flatten().filter((n) => n.tagName === 'INPUT');
+  check('（前置）一個已設定的輸入框', inputs().length === 1);
+  inputs()[0].value = '';                       // 清除 P1
+  inputs()[0].fire('input');
+  body.flatten().filter((n) => n.tagName === 'BUTTON' && n.textContent === '加一位')[0].fire('click');
+  check('★★★★★ 加一位的選人不列已設定的人', vm.runInContext("preferredEmailPeople_().map((p) => p.personId).join(',')", ui) === 'P2');
+  const picker = inputs().filter((n) => n.type === 'text')[0];
+  picker.value = '乙'; picker.fire('keydown', { key: 'Enter' });
+  const mail = inputs().filter((n) => n.placeholder === '指定寄信電郵')[0];
+  mail.value = 'p2@example.invalid'; mail.fire('input');    // 加 P2
   const edits = vm.runInContext('collectManualEmailEdits_()', ui);
   check('★★★★★★ 清除＝送空白（kind PREFERRED）；加一位＝送 kind PREFERRED',
     edits.length === 2 && edits.some((e) => e.personId === 'P1' && e.email === '' && e.kind === 'PREFERRED')

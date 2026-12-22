@@ -147,7 +147,7 @@ function buildManualEmailPostSummaries_(quarterId) {
  *   missing：這一季可能用到、沒有實際電郵的人 {personId, nameTC, posts, why}
  *   filled：已有 ManualEmail 的人 {personId, nameTC, manualEmail, posts, superseded, note}
  *   preferred：第一百零五輪批次 RA 組——已設定指定寄信電郵的人 {personId, nameTC, preferredEmail, posts}
- *   people：可以設定指定寄信電郵的人（這一季可能用到的人＋已設定的人）{personId, nameTC}
+ *   people：可以設定指定寄信電郵的人（這一季可能用到的人＋已設定的人）{personId, nameTC, nameEN, aliases}
  */
 function apiGetManualEmailView(quarterId) {
   assertWebAppRequestAllowed_('apiGetManualEmailView');
@@ -163,6 +163,8 @@ function apiGetManualEmailView(quarterId) {
     const filled = [];
     const preferredList = [];
     const people = [];
+    const pickable = {};
+    readPeopleForPicker_().forEach(function (p) { pickable[p.personId] = p; });
     readPeople_().forEach(function (row) {
       const personId = String(row[M.PERSON_ID] || '').trim();
       if (!personId) return;
@@ -171,7 +173,7 @@ function apiGetManualEmailView(quarterId) {
       if (preferred) {
         preferredList.push({ personId: personId, nameTC: nameTC, preferredEmail: preferred, posts: posts[personId] || '' });
       }
-      if (preferred || candidates[personId]) people.push({ personId: personId, nameTC: nameTC });
+      if (preferred || candidates[personId]) people.push(pickable[personId] || { personId: personId, nameTC: nameTC, nameEN: '', aliases: [] });
       const manual = String(row[M.MANUAL_EMAIL] === null || row[M.MANUAL_EMAIL] === undefined ? '' : row[M.MANUAL_EMAIL]).trim();
       if (manual) {
         const superseded = effectivePersonEmail_(row) !== manual;
@@ -193,54 +195,84 @@ function apiGetManualEmailView(quarterId) {
 }
 
 /**
- * 供前端呼叫：〔儲存〕補填的電郵。**會寫入 NameMapping（只寫 ManualEmail 欄）＋AuditLog。**
+ * 供前端呼叫：〔儲存〕補填的電郵。**會寫入 NameMapping（只寫 ManualEmail／PreferredEmail 欄）＋AuditLog。**
+ *
+ * 第一百二十一輪批次 CD 組：先核對每一項，有任何一項不合格就全部不寫（以前找不到的人會略過，其餘照寫）。
  * @param {string} quarterId 季度 ID（只用來刷新畫面）
- * @param {Object[]} entries 每項 {personId, email, kind}；email 空白＝清除；
- *   kind：第一百零五輪批次 RA 組——'PREFERRED'＝指定寄信電郵（PreferredEmail），其他／不填＝補填（ManualEmail）
- * @returns {{ok: boolean, saved: number, cleared: number, message: string, view: Object}}
+ * @param {Object[]} entries 每項 {personId, email, kind, was}；email 空白＝清除；
+ *   kind：第一百零五輪批次 RA 組——'PREFERRED'＝指定寄信電郵（PreferredEmail），其他／不填＝補填（ManualEmail）；
+ *   was：打開畫面時的電郵（不填＝不核對）
+ * @returns {{ok: boolean, saved: number, cleared: number, message: string, bad: Object[], view: ?Object, refreshError: string}}
+ *   bad：不合格的項目 {personId, kind, what}
  */
 function apiSaveManualEmails(quarterId, entries) {
   assertWebAppRequestAllowed_();
-  return withMutationLock_('補填電郵', function () {
+  const saved = withMutationLock_('補填電郵', function () {
     return saveManualEmails_locked_(quarterId, entries);
   });
+  if (!saved.ok) return saved;
+  // 放鎖之後才讀更新後的畫面；讀不到不代表沒有儲存
+  try {
+    return Object.assign(saved, { view: apiGetManualEmailView(quarterId), refreshError: '' });
+  } catch (err) {
+    log_('WARN', '補填電郵已經儲存，但讀不到更新後的畫面：' + err.message);
+    return Object.assign(saved, { view: null, refreshError: err.message });
+  }
 }
 
 function saveManualEmails_locked_(quarterId, entries) {
   const list = (Array.isArray(entries) ? entries : []).map(function (e) {
     return { personId: String((e && e.personId) || '').trim(), email: String((e && e.email) || '').trim(),
-      preferred: String((e && e.kind) || '').toUpperCase() === 'PREFERRED' };
+      preferred: String((e && e.kind) || '').toUpperCase() === 'PREFERRED',
+      was: e && e.was !== undefined ? String(e.was || '').trim() : null };
   }).filter(function (e) { return e.personId; });
   if (list.length === 0) {
-    return { ok: false, saved: 0, cleared: 0, message: buildThreePartMessage_('沒有任何改動。', '甚麼都沒有寫入。',
+    return { ok: false, saved: 0, cleared: 0, bad: [], message: buildThreePartMessage_('沒有任何改動。', '甚麼都沒有寫入。',
       ['在名單上填電郵（或清除已補填的），再按〔儲存〕']) };
   }
-  const bad = list.filter(function (e) { return e.email && !isPlausibleEmail_(e.email); });
-  if (bad.length > 0) {
-    return { ok: false, saved: 0, cleared: 0, message: buildThreePartMessage_(
-      '有 ' + bad.length + ' 個電郵看起來不正確：' + bad.map(function (e) { return e.email; }).join('、'),
-      '甚麼都沒有寫入。', ['改正或清空那一格，再按〔儲存〕']) };
-  }
   const M = COLUMNS.NAME_MAPPING;
+  const rows = indexSheetRowsById_(SHEETS.NAME_MAPPING, M.PERSON_ID);
+  const bad = [];
+  const seen = {};
+  const refuse = function (e, what) {
+    const row = rows[e.personId];
+    bad.push({ personId: e.personId, kind: e.preferred ? 'PREFERRED' : '', what: what,
+      name: String((row && row.record[M.NAME_TC]) || '').trim() || e.personId });
+  };
+  const current = function (e) {
+    const v = rows[e.personId].record[e.preferred ? M.PREFERRED_EMAIL : M.MANUAL_EMAIL];
+    return String(v === null || v === undefined ? '' : v).trim();
+  };
+  list.forEach(function (e) {
+    const key = e.personId + '|' + e.preferred;
+    if (!rows[e.personId]) refuse(e, '不在人員名單內');
+    else if (seen[key]) refuse(e, '同一個人出現多過一次');
+    else if (e.email && !isPlausibleEmail_(e.email)) refuse(e, '電郵「' + e.email + '」看起來不正確');
+    else if (e.was !== null && current(e) !== e.was && current(e) !== e.email) refuse(e, '打開畫面之後有人改過這個電郵，請重新打開再改');
+    seen[key] = true;
+  });
+  if (bad.length > 0) {
+    return { ok: false, saved: 0, cleared: 0, bad: bad, message: buildThreePartMessage_(
+      '有 ' + bad.length + ' 項不合格：' + bad.map(function (b) { return b.name + '（' + b.what + '）'; }).join('、') + '。',
+      '甚麼都沒有寫入。', ['改正或清空有顏色標示的一格，再按〔儲存〕']) };
+  }
   ensureNameMappingManualEmailColumn_();
   if (list.some(function (e) { return e.preferred; })) ensureNameMappingPreferredEmailColumn_();
   const opened = openSheetForEdit_(SHEETS.NAME_MAPPING);
   let saved = 0;
   let cleared = 0;
-  const notFound = [];
+  const audits = [];
   list.forEach(function (e) {
-    const found = findRowById_(SHEETS.NAME_MAPPING, M.PERSON_ID, e.personId);
-    if (found.sheetRow === -1) { notFound.push(e.personId); return; }
     // 第一百零五輪批次 RA 組：kind=PREFERRED ⇒ 寫 PreferredEmail（指定寄信電郵），否則照舊寫 ManualEmail
     const column = e.preferred ? M.PREFERRED_EMAIL : M.MANUAL_EMAIL;
-    const old = String(found.record[column] === null || found.record[column] === undefined
-      ? '' : found.record[column]).trim();
+    const old = current(e);
     if (old === e.email) return;
     const updates = {};
     updates[column] = e.email;
-    writeRowFields_(opened.sheet, opened.headers, found.sheetRow, updates);
+    writeRowFields_(opened.sheet, opened.headers, rows[e.personId].sheetRow, updates);
     if (e.email) saved++; else cleared++;
-    writeZone3Audit_({
+    audits.push({
+      source: WEBUI_AUDIT_SOURCE,
       action: e.preferred ? PREFERRED_EMAIL_AUDIT_ACTION : MANUAL_EMAIL_AUDIT_ACTION,
       targetSheet: SHEETS.NAME_MAPPING,
       targetKey: e.personId,
@@ -249,15 +281,14 @@ function saveManualEmails_locked_(quarterId, entries) {
       notes: e.preferred ? '〔補填電郵〕指定寄信電郵（優先；不寫入出席系統）' : '〔補填電郵〕（只供職事表寄信用，不寫入出席系統）'
     });
   });
+  if (audits.length > 0) writeAuditLogs_(audits);
   // 第九十六輪批次 WA 組：「沒有電郵」人數改了 ⇒ 狀態卡人數的快取要清除（簽名亦會變）
   clearDashboardCountsCache_(String(quarterId || '').trim());
   const parts = [];
-  if (saved) parts.push('補填了 ' + saved + ' 位');
+  if (saved) parts.push('儲存了 ' + saved + ' 位');
   if (cleared) parts.push('清除了 ' + cleared + ' 位');
   return {
-    ok: true, saved: saved, cleared: cleared, notFound: notFound,
+    ok: true, saved: saved, cleared: cleared, bad: [],
     message: (parts.length ? parts.join('，') : '沒有改動') + '。'
-      + (notFound.length ? '名單上找不到 ' + notFound.join('、') + '。' : ''),
-    view: apiGetManualEmailView(quarterId)
   };
 }

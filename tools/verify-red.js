@@ -11563,8 +11563,8 @@ const MUTATIONS = [
     id: "xa-save-no-format",
     why: "補填電郵不檢查格式",
     file: "src/ManualEmail.gs",
-    find: "  const bad = list.filter(function (e) { return e.email && !isPlausibleEmail_(e.email); });",
-    replace: "  const bad = [];",
+    find: "    else if (e.email && !isPlausibleEmail_(e.email)) refuse(",
+    replace: "    else if (false) refuse(",
     tests: ["tests/round97_xa_manual_email.test.js"]
   },
   {
@@ -13344,8 +13344,8 @@ const MUTATIONS = [
     id: "ra-ui-no-add-row",
     why: "「加一位」沒有送出",
     file: "src/ui/ScriptZone2.html",
-    find: "      out.push({ personId: add.select.value, email: String(add.input.value || '').trim(), kind: 'PREFERRED' });",
-    replace: "      void add;",
+    find: "    return manualEmailInputs_.filter(manualEmailChanged_).concat(preferredEmailAdds_.filter(preferredAddDirty_))\n      .map(",
+    replace: "    return manualEmailInputs_.filter(manualEmailChanged_)\n      .map(",
     tests: ["tests/round105_ra_preferred_email.test.js"]
   },
   {
@@ -17806,6 +17806,142 @@ const MUTATIONS = [
     find: "        ended(r) ? '填了「生效至」",
     replace: "        false ? '填了「生效至」",
     tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cd_allornone",
+    why: "有不合格的電郵仍然寫入其餘的",
+    file: "src/ManualEmail.gs",
+    find: "  if (bad.length > 0) {\n    return { ok: false, saved: 0, cleared: 0, bad: bad,",
+    replace: "  if (false) {\n    return { ok: false, saved: 0, cleared: 0, bad: bad,",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_dup",
+    why: "同一人在同一批次出現兩次沒有擋住",
+    file: "src/ManualEmail.gs",
+    find: "    else if (seen[key]) refuse(e, '同一個人出現多過一次');\n",
+    replace: "",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_dupkind",
+    why: "同一人的補填和指定當作重複",
+    file: "src/ManualEmail.gs",
+    find: "    const key = e.personId + '|' + e.preferred;",
+    replace: "    const key = e.personId;",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_stale",
+    why: "打開畫面之後有人改過，直接蓋過",
+    file: "src/ManualEmail.gs",
+    find: "    else if (e.was !== null && current(e) !== e.was && current(e) !== e.email) refuse(",
+    replace: "    else if (false) refuse(",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_after",
+    why: "已經寫好而讀不到畫面就變成儲存失敗",
+    file: "src/ManualEmail.gs",
+    find: "    return Object.assign(saved, { view: null, refreshError: err.message });",
+    replace: "    throw err;",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_guard",
+    why: "只可查看的人可以儲存電郵",
+    file: "src/ManualEmail.gs",
+    find: "function apiSaveManualEmails(quarterId, entries) {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiSaveManualEmails(quarterId, entries) {",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_people",
+    why: "可以選的人沒有英文名及別名",
+    file: "src/ManualEmail.gs",
+    find: "people.push(pickable[personId] || {",
+    replace: "people.push({",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_used",
+    why: "同一人可以加兩次",
+    file: "src/ui/ScriptZone2.html",
+    find: "((manualEmailData_ || {}).preferred || []).concat(preferredEmailAdds_).forEach(",
+    replace: "((manualEmailData_ || {}).preferred || []).forEach(",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_known",
+    why: "已經設定的人可以再加",
+    file: "src/ui/ScriptZone2.html",
+    find: "((manualEmailData_ || {}).preferred || []).concat(preferredEmailAdds_).forEach(",
+    replace: "preferredEmailAdds_.forEach(",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_uiformat",
+    why: "畫面沒有核對電郵格式",
+    file: "src/ui/ScriptZone2.html",
+    find: "      else if (email && !looksLikeEmail(email)) manualEmailBad_",
+    replace: "      else if (false) manualEmailBad_",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_noperson",
+    why: "沒有選人的行沒有擋住",
+    file: "src/ui/ScriptZone2.html",
+    find: "      if (!x.personId) manualEmailBad_[x.key] = '沒有選人';\n      else if (!email",
+    replace: "      if (!email",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_typed",
+    why: "重畫之後未儲存的輸入消失",
+    file: "src/ui/ScriptZone2.html",
+    find: "    manualEmailInputs_.forEach((x) => { typed[x.key] = x.input.value; });\n",
+    replace: "",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_typedadd",
+    why: "重畫之後新行已輸入的電郵消失",
+    file: "src/ui/ScriptZone2.html",
+    find: "() => { x.email = x.input.value; delete",
+    replace: "() => { delete",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_modalguard",
+    why: "有未儲存的電郵，關閉之前沒有提示",
+    file: "src/ui/ScriptZone2.html",
+    find: "    setModalGuard_({ count: countManualEmailEdits_, back: () => renderManualEmails_() });\n",
+    replace: "",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_badmark",
+    why: "伺服器拒絕之後沒有標示不合格的一行",
+    file: "src/ui/ScriptZone2.html",
+    find: "manualEmailBad_[x.key] = b.what; })",
+    replace: "void b; })",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_resend",
+    why: "已儲存而讀取失敗時仍然當作未儲存",
+    file: "src/ui/ScriptZone2.html",
+    find: "r.view || manualEmailDataAfterSave_(manualEmailData_, changed.map((x, i) => Object.assign({ nameTC: x.name }, entries[i])))",
+    replace: "r.view || manualEmailData_",
+    tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cd_viewonly",
+    why: "只可查看的人可以改電郵",
+    file: "src/ui/ScriptZone2.html",
+    find: "    input.disabled = viewOnly_;\n    input.addEventListener('input', onInput);",
+    replace: "    input.addEventListener('input', onInput);",
+    tests: ["tests/round121_cd_emails.test.js"]
   }
 ];
 

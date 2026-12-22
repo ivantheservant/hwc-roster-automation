@@ -162,7 +162,8 @@ console.log('\n=== XA5：儲存 ===');
     && JSON.stringify(audits).indexOf('p9707-manual@example.invalid') === -1 && /ManualEmail=/.test(audits[0][A.NEW_VALUE]), JSON.stringify(audits));
   const same = g.saveManualEmails_locked_(sc.Q, [{ personId: 'P9707', email: 'p9707-manual@example.invalid' }]);
   check('★★★★ 沒有改動 ⇒ 不寫 AuditLog', same.saved === 0 && sc.audits('MANUAL_EMAIL_SET').length === 1);
-  const c = g.saveManualEmails_locked_(sc.Q, [{ personId: 'P9707', email: '' }]);
+  // 第一百二十一輪批次 CD 組：更新後的畫面改為放鎖之後才讀 ⇒ 由入口呼叫
+  const c = g.apiSaveManualEmails(sc.Q, [{ personId: 'P9707', email: '' }]);
   check('★★★★★★ 清空＝清除', c.cleared === 1 && sc.cell('P9707', 'ManualEmail') === '');
   check('★★★★ 沒有任何項目 ⇒ 說明', g.saveManualEmails_locked_(sc.Q, []).ok === false);
   check('★★★★ 儲存之後回傳最新畫面', c.view && Array.isArray(c.view.missing));
@@ -178,7 +179,7 @@ console.log('\n=== XA6：權限 ===');
   check('★★★★★★ 儲存不在唯讀清單（只可查看的人不可以）', !/'apiSaveManualEmails'/.test(roList) && !/'apiSaveManualEmails'/.test(frontList));
   const me = read('src/ManualEmail.gs');
   check('★★★★★ 兩支 api 第一句檢查權限', /function apiGetManualEmailView\(quarterId\) \{\s*assertWebAppRequestAllowed_\('apiGetManualEmailView'\);/.test(me)
-    && /function apiSaveManualEmails\(quarterId, entries\) \{\s*assertWebAppRequestAllowed_\(\);\s*return withMutationLock_\(/.test(me));
+    && /function apiSaveManualEmails\(quarterId, entries\) \{\s*assertWebAppRequestAllowed_\(\);\s*const saved = withMutationLock_\(/.test(me));
   const z2 = read('src/ui/ScriptZone2.html');
   check('★★★★ 開季前準備有〔補填電郵〕；畫面〔儲存〕用 callServerMutating', /button\('補填電郵', \(\) => openManualEmails\(\)/.test(z2)
     && /callServerMutating\('apiSaveManualEmails', currentQuarterId, entries\)/.test(z2));

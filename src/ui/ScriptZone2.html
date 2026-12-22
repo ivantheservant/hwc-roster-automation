@@ -522,66 +522,125 @@
    * ============================================================ */
 
   let manualEmailData_ = null;
-  /** 畫面上的輸入框（{input, personId, original}）。 */
+  /** 畫面上的輸入框（{input, personId, name, original, kind, box, whatBox}）。 */
   let manualEmailInputs_ = [];
+  /** 第一百二十一輪批次 CD 組：〔加一位〕加入的行（{key, personId, name, email, input, box, whatBox}）；可以加多行。 */
+  let preferredEmailAdds_ = [];
+  /** 不合格的項目：'kind|personId' 或新行的 key → 原因。 */
+  let manualEmailBad_ = {};
+  let manualEmailError_ = '';
+  let manualEmailCount_ = null;
+  let preferredEmailSeq_ = 0;
 
   function openManualEmails() {
     runAction('讀取補填電郵', async () => {
       manualEmailData_ = await callServer('apiGetManualEmailView', currentQuarterId);
+      resetManualEmails_();
       renderManualEmails_();
     });
   }
 
-  /** 一行：姓名、崗位摘要、輸入框（已補填的再加一句說明）。kind：'PREFERRED'＝指定寄信電郵（第一百零五輪批次 RA 組） */
-  function manualEmailRow_(p, value, kind) {
-    const box = make('div', { className: 'prop' });
-    box.appendChild(make('div', { text: p.nameTC + (p.posts ? '　' + p.posts : ''), className: 'prop-head' }));
-    if (p.why) box.appendChild(make('div', { text: '（' + p.why + '）', className: 'muted' }));
-    if (p.note) box.appendChild(make('div', { text: p.note, className: 'muted' }));
+  /** 清除畫面上未儲存的輸入。 */
+  function resetManualEmails_() {
+    manualEmailInputs_ = []; preferredEmailAdds_ = []; manualEmailBad_ = {}; manualEmailError_ = '';
+  }
+
+  function manualEmailValue_(x) { return String(x.input.value || '').trim(); }
+
+  function manualEmailInput_(value, placeholder, onInput) {
     const input = document.createElement('input');
     input.type = 'email';
     input.className = 'manual-email-input';
     input.value = value || '';
-    input.placeholder = '電郵';
-    manualEmailInputs_.push({ input: input, personId: p.personId, original: value || '', kind: kind || '' });
-    box.appendChild(input);
-    return box;
+    input.placeholder = placeholder;
+    input.disabled = viewOnly_;
+    input.addEventListener('input', onInput);
+    return input;
   }
 
-  /** 第一百零五輪批次 RA 組：「加一位」——選人＋輸入指定寄信電郵。 */
-  let preferredEmailAdd_ = null;
-  function preferredEmailAddRow_(d) {
-    const already = {};
-    (d.preferred || []).forEach((p) => { already[p.personId] = true; });
-    const select = document.createElement('select');
-    const first = document.createElement('option');
-    first.value = '';
-    first.textContent = '（選一位）';
-    select.appendChild(first);
-    (d.people || []).filter((p) => !already[p.personId]).forEach((p) => {
-      const o = document.createElement('option');
-      o.value = p.personId;
-      o.textContent = p.nameTC;
-      select.appendChild(o);
-    });
-    const input = document.createElement('input');
-    input.type = 'email';
-    input.className = 'manual-email-input';
-    input.placeholder = '指定寄信電郵';
-    preferredEmailAdd_ = { select: select, input: input };
-    return make('div', { className: 'prop' }, [make('div', { text: '加一位', className: 'prop-head' }), select, input]);
+  /** 一行的顏色：未儲存的改動、不合格的原因。 */
+  function paintManualEmailRow_(x, dirty) {
+    const what = manualEmailBad_[x.key] || '';
+    x.box.className = 'prop br-row' + (dirty ? ' br-dirty' : '') + (what ? ' br-bad' : '');
+    x.whatBox.textContent = what;
+    x.whatBox.hidden = !what;
+  }
+  function manualEmailChanged_(x) { return manualEmailValue_(x) !== String(x.original || '').trim(); }
+  function preferredAddDirty_(x) { return !!(x.personId || manualEmailValue_(x)); }
+  function paintManualEmails_() {
+    manualEmailInputs_.forEach((x) => paintManualEmailRow_(x, manualEmailChanged_(x)));
+    preferredEmailAdds_.forEach((x) => paintManualEmailRow_(x, preferredAddDirty_(x)));
+    if (manualEmailCount_) paintUnsavedCount_(manualEmailCount_, countManualEmailEdits_());
+  }
+  function countManualEmailEdits_() {
+    return manualEmailInputs_.filter(manualEmailChanged_).length + preferredEmailAdds_.filter(preferredAddDirty_).length;
   }
 
-  function renderManualEmails_() {
+  /** 一行：姓名、崗位摘要、輸入框（已補填的再加一句說明）。kind：'PREFERRED'＝指定寄信電郵（第一百零五輪批次 RA 組） */
+  function manualEmailRow_(p, value, kind, typed) {
+    const key = (kind || '') + '|' + p.personId;
+    const x = { key: key, personId: p.personId, name: p.nameTC, original: value || '', kind: kind || '', box: make('div', {}),
+      whatBox: make('div', { className: 'ug-notfound' }) };
+    x.input = manualEmailInput_(typed[key] === undefined ? value : typed[key], '電郵', () => { delete manualEmailBad_[key]; paintManualEmails_(); });
+    manualEmailInputs_.push(x);
+    x.box.appendChild(make('div', { text: p.nameTC + (p.posts ? '　' + p.posts : ''), className: 'prop-head' }));
+    if (p.why) x.box.appendChild(make('div', { text: '（' + p.why + '）', className: 'muted' }));
+    if (p.note) x.box.appendChild(make('div', { text: p.note, className: 'muted' }));
+    x.box.appendChild(x.input);
+    x.box.appendChild(x.whatBox);
+    return x.box;
+  }
+
+  /** 可以加入「指定寄信電郵」的人：未設定、又未在新加的行選了的人（同一人不可以加兩次）。 */
+  function preferredEmailPeople_() {
+    const used = {};
+    ((manualEmailData_ || {}).preferred || []).concat(preferredEmailAdds_).forEach((p) => { if (p.personId) used[p.personId] = true; });
+    return ((manualEmailData_ || {}).people || []).filter((p) => !used[p.personId]);
+  }
+  function preferredEmailNotFoundText_(keyword) {
+    const known = matchPeople_((manualEmailData_ || {}).people || [], keyword)[0];
+    return known ? known.nameTC + ' 已經在「指定寄信電郵」的名單上，直接在那一行修改就可以。'
+      : '這一季可能用到的人之中找不到「' + String(keyword).trim() + '」，沒有加入。請核對寫法。';
+  }
+
+  /** 〔加一位〕加入的一行：選人＋輸入指定寄信電郵。 */
+  function preferredEmailAddRow_(x) {
+    x.box = make('div', {});
+    x.whatBox = make('div', { className: 'ug-notfound' });
+    x.input = manualEmailInput_(x.email, '指定寄信電郵', () => { x.email = x.input.value; delete manualEmailBad_[x.key]; paintManualEmails_(); });
+    if (x.personId) {
+      x.box.appendChild(make('div', { text: x.name, className: 'prop-head' }));
+    } else {
+      const picker = personPicker_({
+        people: preferredEmailPeople_, notFoundText: preferredEmailNotFoundText_, placeholder: '輸入名字（中文名、英文名或別名），按 Enter 選定',
+        onPick: (p) => { x.personId = p.personId; x.name = p.nameTC; delete manualEmailBad_[x.key]; renderManualEmails_(); x.input.focus(); }
+      });
+      x.picker = picker.input;
+      x.box.appendChild(picker.input);
+      x.box.appendChild(picker.suggest);
+    }
+    x.box.appendChild(x.input);
+    x.box.appendChild(button('移除', () => { preferredEmailAdds_ = preferredEmailAdds_.filter((y) => y !== x); renderManualEmails_(); }, 'link'));
+    x.box.appendChild(x.whatBox);
+    return x.box;
+  }
+
+  /** @param {string=} notice 最上面的一句（剛剛儲存了甚麼） */
+  function renderManualEmails_(notice) {
     const d = manualEmailData_ || { missing: [], filled: [] };
+    // 重畫之前已經輸入的內容照樣保留
+    const typed = {};
+    manualEmailInputs_.forEach((x) => { typed[x.key] = x.input.value; });
     manualEmailInputs_ = [];
-    const nodes = [para(d.explanation || '', 'muted')];
+    manualEmailCount_ = make('span', {});
+    const nodes = [batchErrorBox_(manualEmailError_), notice ? make('div', { text: notice, className: 'ug-notice' }) : null,
+      para(d.explanation || '', 'muted'), row([manualEmailCount_])];
     const missingBox = make('div', { className: 'sec' }, [sectionTitle('沒有電郵：' + d.missing.length + ' 位')]);
     if (d.missing.length === 0) missingBox.appendChild(para('這一季可能用到的人都有電郵。', 'muted'));
-    d.missing.forEach((p) => missingBox.appendChild(manualEmailRow_(p, '')));
+    d.missing.forEach((p) => missingBox.appendChild(manualEmailRow_(p, '', '', typed)));
     nodes.push(missingBox);
     const filledBox = make('div', { className: 'sec' }, [sectionTitle('已補填：' + d.filled.length + ' 位（清空那一格再儲存＝清除）')]);
-    d.filled.forEach((p) => filledBox.appendChild(manualEmailRow_(p, p.manualEmail)));
+    d.filled.forEach((p) => filledBox.appendChild(manualEmailRow_(p, p.manualEmail, '', typed)));
     nodes.push(filledBox);
     // 第一百零五輪批次 RA 組：指定寄信電郵（優先）——可以設定、修改、清除
     const preferred = d.preferred || [];
@@ -589,37 +648,81 @@
       sectionTitle('指定寄信電郵（優先）：' + preferred.length + ' 位（清空那一格再儲存＝清除）'),
       para(d.preferredExplanation || '', 'muted')
     ]);
-    preferred.forEach((p) => prefBox.appendChild(manualEmailRow_(p, p.preferredEmail, 'PREFERRED')));
-    prefBox.appendChild(preferredEmailAddRow_(d));
+    preferred.forEach((p) => prefBox.appendChild(manualEmailRow_(p, p.preferredEmail, 'PREFERRED', typed)));
+    preferredEmailAdds_.forEach((x) => prefBox.appendChild(preferredEmailAddRow_(x)));
+    prefBox.appendChild(row([button('加一位', () => {
+      const x = { key: 'new' + (++preferredEmailSeq_), personId: '', name: '', email: '', original: '', kind: 'PREFERRED' };
+      preferredEmailAdds_.push(x);
+      renderManualEmails_();
+      x.picker.focus();
+    }, 'secondary')]));
     nodes.push(prefBox);
     openModal('補填電郵：' + (d.quarterLabel || currentQuarterId), nodes, [
       button('儲存', () => saveManualEmails_(), ''),
-      button('關閉', () => closeModalAndRefresh(), 'secondary')
+      button('關閉', () => requestCloseModal(closeModalKeepScreen_), 'secondary')
     ]);
+    setModalGuard_({ count: countManualEmailEdits_, back: () => renderManualEmails_() });
+    paintManualEmails_();
   }
 
-  /** 改了的格（和原本不同的）。 */
+  /** 改了的格（和原本不同的）及〔加一位〕加入的行。 */
   function collectManualEmailEdits_() {
-    const out = manualEmailInputs_
-      .filter((x) => String(x.input.value || '').trim() !== String(x.original || '').trim())
-      .map((x) => ({ personId: x.personId, email: String(x.input.value || '').trim(), kind: x.kind || '' }));
-    // 第一百零五輪批次 RA 組：「加一位」
-    const add = preferredEmailAdd_;
-    if (add && add.select.value && String(add.input.value || '').trim()) {
-      out.push({ personId: add.select.value, email: String(add.input.value || '').trim(), kind: 'PREFERRED' });
-    }
-    return out;
+    return manualEmailInputs_.filter(manualEmailChanged_).concat(preferredEmailAdds_.filter(preferredAddDirty_))
+      .map((x) => ({ personId: x.personId, email: manualEmailValue_(x), kind: x.kind, was: String(x.original || '').trim() }));
   }
 
+  /** 按〔儲存〕：先核對，再顯示摘要；未寫入。 */
   function saveManualEmails_() {
-    const entries = collectManualEmailEdits_();
-    runAction('儲存補填電郵', async () => {
-      const r = await callServerMutating('apiSaveManualEmails', currentQuarterId, entries);
-      if (!r.ok) { showErrorModal('補填電郵', new Error(r.message)); return; }
-      manualEmailData_ = r.view;
-      renderManualEmails_();
-      setStatus(r.message);
+    const changed = manualEmailInputs_.filter(manualEmailChanged_).concat(preferredEmailAdds_.filter(preferredAddDirty_));
+    if (changed.length === 0) { setStatus('沒有改動，不用儲存。', true); return; }
+    manualEmailBad_ = {};
+    changed.forEach((x) => {
+      const email = manualEmailValue_(x);
+      if (!x.personId) manualEmailBad_[x.key] = '沒有選人';
+      else if (!email && preferredEmailAdds_.indexOf(x) !== -1) manualEmailBad_[x.key] = '沒有填電郵';
+      else if (email && !looksLikeEmail(email)) manualEmailBad_[x.key] = '電郵「' + email + '」看起來不正確';
     });
+    const bad = changed.filter((x) => manualEmailBad_[x.key]);
+    manualEmailError_ = bad.length === 0 ? '' : '有 ' + bad.length + ' 項未填好，未有儲存。請改正有顏色標示的一行：'
+      + bad.map((x) => (x.name || '新的一行') + '（' + manualEmailBad_[x.key] + '）').join('、') + '。';
+    if (bad.length > 0) { renderManualEmails_(); return; }
+    const entries = collectManualEmailEdits_();
+    openConfirm({
+      title: '確定要儲存嗎',
+      bodyNodes: [para('共 ' + changed.length + ' 項改動：'), make('div', { className: 'sec' }, changed.map((x) => make('div', {
+        text: x.name + '　' + (x.kind === 'PREFERRED' ? '指定寄信電郵' : '補填電郵') + '：由「' + (String(x.original || '').trim() || '（空白）') + '」改為「' + (manualEmailValue_(x) || '（空白，即清除）') + '」',
+        className: 'vio-row' })))],
+      confirmLabel: '確定儲存', cancelLabel: '返回繼續輸入',
+      onCancel: () => renderManualEmails_(),
+      onConfirm: () => runAction('儲存補填電郵', async () => {
+        const r = await callServerMutating('apiSaveManualEmails', currentQuarterId, entries);
+        refreshInBackgroundAfterAction();
+        if (!r.ok) {
+          manualEmailError_ = r.message;
+          (r.bad || []).forEach((b) => changed.filter((x) => x.personId === b.personId && x.kind === b.kind).forEach((x) => { manualEmailBad_[x.key] = b.what; }));
+          renderManualEmails_();
+          return;
+        }
+        resetManualEmails_();
+        manualEmailData_ = r.view || manualEmailDataAfterSave_(manualEmailData_, changed.map((x, i) => Object.assign({ nameTC: x.name }, entries[i])));
+        renderManualEmails_(savedNoticeText_('已經儲存：' + r.message, r));
+      })
+    });
+  }
+
+  /** 已經寫好但讀不到更新後的資料：在畫面現有的資料上套用剛剛儲存的內容。**純函式。** */
+  function manualEmailDataAfterSave_(d, saved) {
+    const out = Object.assign({}, d, { missing: d.missing.slice(), filled: d.filled.slice(), preferred: (d.preferred || []).slice() });
+    saved.forEach((e) => {
+      const other = (p) => p.personId !== e.personId;
+      const field = e.kind === 'PREFERRED' ? 'preferredEmail' : 'manualEmail';
+      const name = e.kind === 'PREFERRED' ? 'preferred' : 'filled';
+      const old = out[name].concat(out.missing).filter((p) => !other(p))[0] || { personId: e.personId, nameTC: e.nameTC, posts: '' };
+      if (e.email) out[name] = out[name].filter(other).concat([Object.assign({}, old, { why: '', [field]: e.email })]);
+      else out[name] = out[name].filter(other);
+      if (e.email) out.missing = out.missing.filter(other);
+    });
+    return out;
   }
 
   /** 第八十五輪批次 LD 組：「人手不足：N 個崗位（最少 M 格會留空）」 */
