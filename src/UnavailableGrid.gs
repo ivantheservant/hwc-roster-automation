@@ -3,10 +3,10 @@
  *
  * 左欄是名字、上方是這一季的主日，每格勾選；按〔儲存〕一次寫入。
  *
- *   ・只處理「全部崗位」的紀錄；只限指定崗位的紀錄（「部分崗位」）在這裏只顯示，不可以改。
- *   ・新增：連續的主日合併成一段（中間隔了一個主日就分開）。
- *   ・取消：不刪行，把涵蓋那一日的紀錄標為 CANCELLED，其餘仍然不能服侍的日子另寫新行
- *     （包括跨入其他季度的日子，不可以遺失）。
+ *   ・每格有三種狀態：沒有、全部崗位、一組指定崗位（第一百二十一輪批次 CA 組）。
+ *   ・新增：連續的主日而且崗位相同，才合併成一段（中間隔了一個主日就分開）。
+ *   ・取消或更改：不刪行，把涵蓋那一日的紀錄標為 CANCELLED，其餘仍然不能服侍的日子按原本的崗位及原因另寫新行
+ *     （包括跨入其他季度的日子，不可以遺失）。取消＝那一日完全沒有不能服侍的紀錄。
  *   ・只寫有改變的部分：伺服器重新讀一次現況，已經是那個狀態的格不寫。
  */
 
@@ -31,6 +31,40 @@ function buildUnavailableGridCells_(dates, records) {
     });
   });
   return cells;
+}
+
+/**
+ * 第一百二十一輪批次 CA 組：每人每個主日，「指定崗位」紀錄涉及哪些崗位（幾筆合起來，不重複）。**純函式。**
+ * 同一日另有「全部崗位」紀錄時照樣列出——取消那一格時，兩種紀錄都要取消，摘要也要寫明。
+ * @param {string[]} dates 這一季的主日
+ * @param {Object[]} records 生效中的紀錄
+ * @returns {Object.<string, Object.<string, string[]>>} personId → 日期 → 崗位編號
+ */
+function buildUnavailableGridPosts_(dates, records) {
+  const out = {};
+  (records || []).forEach(function (r) {
+    if (isUnavailableForAllPosts_(r.appliesTo) || !r.dateFrom) return;
+    dates.forEach(function (d) {
+      if (d < r.dateFrom || d > (r.dateTo || r.dateFrom)) return;
+      const mine = out[r.personId] || (out[r.personId] = {});
+      const ids = mine[d] || (mine[d] = []);
+      splitList_(r.postIds).forEach(function (id) { if (ids.indexOf(id) === -1) ids.push(id); });
+    });
+  });
+  return out;
+}
+
+/**
+ * 這一格現在是不是已經是想要的狀態。**純函式。**
+ * @param {string=} state 'ALL'／'POSTS'／沒有
+ * @param {string[]=} postIds 現時的指定崗位
+ * @param {?{all: boolean, postIds: string[]}} target null ＝ 沒有任何紀錄
+ * @returns {boolean}
+ */
+function unavailableCellIs_(state, postIds, target) {
+  if (!target) return !state;
+  if (target.all) return state === 'ALL';
+  return state === 'POSTS' && (postIds || []).slice().sort().join(',') === target.postIds.slice().sort().join(',');
 }
 
 /** 適用於全部崗位嗎（空白當作全部，與排表引擎一致）。 */
@@ -105,39 +139,97 @@ function dateRangeHasSunday_(from, to) {
  *
  * 用伺服器剛讀到的現況計算，不信畫面傳來的舊狀態：已經是那個狀態的格不會寫。
  * @param {string[]} dates 這一季的主日
- * @param {Object[]} records 生效中的紀錄 {row, unavailableId, personId, dateFrom, dateTo, appliesTo, reason}
- * @param {{personId: string, add: string[], remove: string[]}[]} changes 畫面上改了的格
- * @returns {{people: Object[], blocked: {personId: string, date: string}[]}}
- *   people：{personId, added, removed（主日）, addRows（要新增的段 {from,to,reason}）, cancel（要取消的紀錄）}
- *   blocked：那一格只限指定崗位，不可以在整表改
+ * @param {Object[]} records 生效中的紀錄 {row, unavailableId, personId, dateFrom, dateTo, appliesTo, postIds, reason}
+ * @param {Object[]} changes 畫面上改了的格 {personId, add（改為全部崗位的主日）, remove（改為沒有）,
+ *   posts（改為指定崗位）: {date, postIds}[]}
+ * @returns {{people: Object[]}} 每人 {personId, added, changed, removed（主日）,
+ *   addRows（要新增的段 {from, to, appliesTo, postIds, reason}）, cancel（要取消的紀錄）}
  */
 function planUnavailableGridWrites_(dates, records, changes) {
   const cells = buildUnavailableGridCells_(dates, records);
+  const posts = buildUnavailableGridPosts_(dates, records);
   const people = [];
-  const blocked = [];
   (changes || []).forEach(function (c) {
     const mine = cells[c.personId] || {};
-    const known = function (d) { return dates.indexOf(d) !== -1; };
-    const added = dates.filter(function (d) { return (c.add || []).indexOf(d) !== -1 && known(d) && mine[d] !== 'ALL'; });
-    const removed = dates.filter(function (d) { return (c.remove || []).indexOf(d) !== -1 && known(d) && mine[d] === 'ALL'; });
-    added.forEach(function (d) { if (mine[d] === 'POSTS') blocked.push({ personId: c.personId, date: d }); });
-    if (added.length === 0 && removed.length === 0) return;
-    const addRows = mergeConsecutiveServiceDates_(dates, added).map(function (s) {
-      return { from: s.from, to: s.to, reason: '' };
+    const myPosts = posts[c.personId] || {};
+    const target = {};
+    (c.add || []).forEach(function (d) { target[d] = { all: true, postIds: [] }; });
+    (c.remove || []).forEach(function (d) { target[d] = null; });
+    (c.posts || []).forEach(function (x) { target[x.date] = { all: false, postIds: x.postIds }; });
+    const touched = dates.filter(function (d) { return target[d] !== undefined && !unavailableCellIs_(mine[d], myPosts[d], target[d]); });
+    if (touched.length === 0) return;
+    const hits = (records || []).filter(function (r) {
+      return r.personId === c.personId
+        && touched.some(function (d) { return d >= r.dateFrom && d <= (r.dateTo || r.dateFrom); });
     });
-    const cancel = [];
-    (records || []).forEach(function (r) {
-      if (r.personId !== c.personId || !isUnavailableForAllPosts_(r.appliesTo)) return;
-      const to = r.dateTo || r.dateFrom;
-      if (!removed.some(function (d) { return d >= r.dateFrom && d <= to; })) return;
-      cancel.push(r);
-      subtractServiceDates_(r.dateFrom, to, removed, dates).forEach(function (s) {
-        addRows.push({ from: s.from, to: s.to, reason: r.reason || '' });
+
+    // 新的段落：崗位（及原有的原因）相同的主日才可以合併
+    const groups = [];
+    touched.filter(function (d) { return target[d]; }).forEach(function (d) {
+      const reason = hits.filter(function (r) { return d >= r.dateFrom && d <= (r.dateTo || r.dateFrom); })
+        .map(function (r) { return r.reason || ''; })
+        .filter(function (t, i, all) { return t && all.indexOf(t) === i; }).join('；');
+      const postIds = target[d].postIds.join(',');
+      const same = groups.filter(function (x) { return x.all === target[d].all && x.postIds === postIds && x.reason === reason; })[0];
+      if (same) same.dates.push(d);
+      else groups.push({ all: target[d].all, postIds: postIds, reason: reason, dates: [d] });
+    });
+    const addRows = [];
+    groups.forEach(function (x) {
+      mergeConsecutiveServiceDates_(dates, x.dates).forEach(function (s) {
+        addRows.push({ from: s.from, to: s.to, appliesTo: x.all ? UNAVAILABLE_VALUES.APPLIES_TO_ALL : 'POSTS', postIds: x.postIds, reason: x.reason });
       });
     });
-    people.push({ personId: c.personId, added: added, removed: removed, addRows: addRows, cancel: cancel });
+    // 涉及的紀錄全部取消（同一日可以有「全部崗位」及「指定崗位」兩筆），其餘日子按原本的崗位及原因另寫
+    hits.forEach(function (r) {
+      const all = isUnavailableForAllPosts_(r.appliesTo);
+      subtractServiceDates_(r.dateFrom, r.dateTo || r.dateFrom, touched, dates).forEach(function (s) {
+        addRows.push({ from: s.from, to: s.to, appliesTo: all ? UNAVAILABLE_VALUES.APPLIES_TO_ALL : r.appliesTo,
+          postIds: all ? '' : String(r.postIds || ''), reason: r.reason || '' });
+      });
+    });
+    people.push({
+      personId: c.personId,
+      added: touched.filter(function (d) { return target[d] && !mine[d]; }),
+      changed: touched.filter(function (d) { return target[d] && mine[d]; }),
+      removed: touched.filter(function (d) { return !target[d]; }),
+      addRows: addRows, cancel: hits
+    });
   });
-  return { people: people, blocked: blocked };
+  return { people: people };
+}
+
+/**
+ * 第一百二十一輪批次 CA 組：逐格核對，任何一格不合格就整次不寫。**純函式。**
+ * @param {string[]} dates 這一季的主日
+ * @param {Object[]} changes 畫面上改了的格
+ * @param {Object.<string, string>} nameIndex 人員編號 → 名字
+ * @param {string[]} postIds 可以選的崗位編號
+ * @returns {{personId: string, date: string, what: string}[]} 不合格的格（date 空白＝整行）
+ */
+function checkUnavailableGridChanges_(dates, changes, nameIndex, postIds) {
+  const bad = [];
+  const people = {};
+  changes.forEach(function (c) {
+    const id = String((c && c.personId) || '').trim();
+    if (!nameIndex[id]) { bad.push({ personId: id, date: '', what: '不在人員名單內' }); return; }
+    if (people[id]) { bad.push({ personId: id, date: '', what: '在這一次改動之中出現多過一次' }); return; }
+    people[id] = true;
+    const seen = {};
+    const cell = function (d, ids) {
+      const refuse = function (what) { bad.push({ personId: id, date: d, what: what }); };
+      if (dates.indexOf(d) === -1) { refuse('不是這一季的主日'); return; }
+      if (seen[d]) { refuse('同一日出現多過一次'); return; }
+      seen[d] = true;
+      if (!ids) return;
+      if (ids.length === 0) refuse('選了「指定崗位」，但沒有勾選崗位');
+      else if (ids.some(function (x) { return postIds.indexOf(x) === -1; })) refuse('有崗位不在崗位表內');
+    };
+    (c.add || []).forEach(function (d) { cell(d, null); });
+    (c.remove || []).forEach(function (d) { cell(d, null); });
+    (c.posts || []).forEach(function (x) { cell(String((x && x.date) || ''), (x && x.postIds) || []); });
+  });
+  return bad;
 }
 
 /**
@@ -145,25 +237,18 @@ function planUnavailableGridWrites_(dates, records, changes) {
  * 任何一部分讀不到 ⇒ `error` 有字，畫面照實講，不當成「沒有主日」。
  * @param {string} quarterId 季度 ID
  * @param {string} timezone 時區
- * @returns {{dates: string[], cells: Object, partial: Object, aliases: Object, versionNo: number, error: string}}
+ * @returns {{dates: string[], cells: Object, posts: Object, postNames: Object, aliases: Object, versionNo: number, error: string}}
+ *   posts：personId → 日期 → 指定崗位的編號；postNames：崗位編號 → 名稱
  */
 function buildUnavailableGrid_(quarterId, timezone) {
-  const out = { dates: [], cells: {}, partial: {}, aliases: {}, versionNo: -1, error: '' };
+  const out = { dates: [], cells: {}, posts: {}, postNames: {}, aliases: {}, versionNo: -1, error: '' };
   try {
     out.dates = readServiceDatesNormalized_(quarterId, timezone).map(function (d) { return d.serviceDate; }).sort();
     const active = readSheet_(SHEETS.UNAVAILABLE).map(function (row) { return unavailableRecordForGrid_(row, timezone); })
       .filter(function (rec) { return rec; });
     out.cells = buildUnavailableGridCells_(out.dates, active);
-    const postNames = readPostNameIndexAll_();
-    active.forEach(function (r) {
-      if (isUnavailableForAllPosts_(r.appliesTo)) return;
-      out.dates.forEach(function (d) {
-        if ((out.cells[r.personId] || {})[d] !== 'POSTS' || d < r.dateFrom || d > (r.dateTo || r.dateFrom)) return;
-        const mine = out.partial[r.personId] || (out.partial[r.personId] = {});
-        const text = describePostNamesById_(splitList_(r.postIds), postNames);
-        mine[d] = mine[d] ? mine[d] + '、' + text : text;
-      });
-    });
+    out.posts = buildUnavailableGridPosts_(out.dates, active);
+    out.postNames = readPostNameIndexAll_();
     const alias = readNameAlias_();
     Object.keys(alias).forEach(function (a) {
       const id = String(alias[a] || '').trim();
@@ -222,8 +307,9 @@ function unavailableRecordForGrid_(row, timezone) {
 
 /**
  * 〔整表輸入〕▸〔儲存〕：一次寫入。**會寫入。**
- * @param {{quarterId: string, changes: {personId: string, add: string[], remove: string[]}[]}} payload
- * @returns {Object} {ok, message, people, addedDates, removedDates, addedRows, cancelledRows, list, staffingNote, refreshError}
+ * @param {{quarterId: string, changes: Object[]}} payload changes 的格式見 `planUnavailableGridWrites_()`
+ * @returns {Object} {ok, message, bad, people, addedDates, changedDates, removedDates, addedRows, cancelledRows, list, staffingNote, refreshError}
+ *   bad：不合格的格 {personId, date, what}；有任何一格不合格就全部不寫
  */
 function apiSaveUnavailableGrid(payload) {
   assertWebAppRequestAllowed_();
@@ -252,18 +338,18 @@ function writeUnavailableGrid_(quarterId, changes) {
   if (dates.length === 0) return refuse('這一季（' + quarterId + '）沒有主日日期。', ['先核對頁頂選的季度']);
 
   const nameIndex = buildPersonNameIndex_();
-  const unknown = changes.filter(function (c) { return !c || !nameIndex[String(c.personId || '').trim()]; });
-  if (unknown.length > 0) {
-    return refuse('有 ' + unknown.length + ' 個人不在人員名單內。', ['關閉整表輸入，重新打開再試一次']);
+  const postNames = readPostNameIndexAll_();
+  const bad = checkUnavailableGridChanges_(dates, changes, nameIndex, readPosts_().map(function (row) {
+    return String(row[COLUMNS.POSTS.POST_ID] || '').trim();
+  }));
+  if (bad.length > 0) {
+    return Object.assign(refuse('有 ' + bad.length + ' 項不合格：' + bad.map(function (b) {
+      return (nameIndex[b.personId] || b.personId || '（沒有人員編號）') + (b.date ? ' ' + b.date : '') + '（' + b.what + '）';
+    }).join('、') + '。', ['改正有顏色標示的格，再按〔儲存〕', '仍然這樣，就關閉整表輸入，重新打開再試一次']), { bad: bad });
   }
   const current = readUnavailableRowsForGrid_(timezone);
   const plan = planUnavailableGridWrites_(dates, current.records, changes);
-  if (plan.blocked.length > 0) {
-    return refuse('以下的格只限指定崗位，不可以在整表改：'
-      + plan.blocked.map(function (b) { return nameIndex[b.personId] + ' ' + b.date; }).join('、') + '。',
-    ['在列表按那一筆的〔改〕修改', '其他的格可以照樣儲存']);
-  }
-  const out = { ok: true, message: '', people: plan.people.length, addedDates: 0, removedDates: 0, addedRows: 0, cancelledRows: 0 };
+  const out = { ok: true, message: '', people: plan.people.length, addedDates: 0, changedDates: 0, removedDates: 0, addedRows: 0, cancelledRows: 0 };
   if (plan.people.length === 0) return out;
 
   const stamp = compactTimestamp_();
@@ -279,8 +365,8 @@ function writeUnavailableGrid_(quarterId, changes) {
       record[U.PERSON_ID] = one.personId;
       record[U.DATE_FROM] = s.from;
       record[U.DATE_TO] = s.to;
-      record[U.APPLIES_TO] = UNAVAILABLE_VALUES.APPLIES_TO_ALL;
-      record[U.POST_IDS] = '';
+      record[U.APPLIES_TO] = s.appliesTo;
+      record[U.POST_IDS] = s.postIds;
       record[U.REASON] = sheetSafeText_(s.reason);
       record[U.STATUS] = UNAVAILABLE_VALUES.STATUS_ACTIVE;
       record[U.SOURCE] = WEBUI_AUDIT_SOURCE;
@@ -289,19 +375,24 @@ function writeUnavailableGrid_(quarterId, changes) {
       newRows.push(current.headers.map(function (h) { return record[h] === undefined ? '' : record[h]; }));
     });
     out.addedDates += one.added.length;
+    out.changedDates += one.changed.length;
     out.removedDates += one.removed.length;
     out.cancelledRows += one.cancel.length;
+    const scope = function (r) {
+      return isUnavailableForAllPosts_(r.appliesTo) ? '' : '（只限' + describePostNamesById_(splitList_(r.postIds), postNames) + '）';
+    };
     audits.push({
       action: 'UNAVAILABLE_GRID',
       targetSheet: SHEETS.UNAVAILABLE,
       targetKey: one.personId,
       oldValue: one.cancel.length === 0 ? '（沒有取消紀錄）'
-        : '取消紀錄：' + one.cancel.map(function (r) { return r.unavailableId + ' ' + r.dateFrom + ' 至 ' + r.dateTo; }).join('；'),
+        : '取消紀錄：' + one.cancel.map(function (r) { return r.unavailableId + ' ' + r.dateFrom + ' 至 ' + r.dateTo + scope(r); }).join('；'),
       newValue: one.addRows.length === 0 ? '（沒有新增紀錄）'
-        : '新增紀錄：' + one.addRows.map(function (s) { return s.from + ' 至 ' + s.to; }).join('；'),
+        : '新增紀錄：' + one.addRows.map(function (s) { return s.from + ' 至 ' + s.to + scope(s); }).join('；'),
       source: WEBUI_AUDIT_SOURCE,
       notes: '整表輸入：' + nameIndex[one.personId]
         + (one.added.length ? '　新增 ' + one.added.join('、') : '')
+        + (one.changed.length ? '　更改 ' + one.changed.join('、') : '')
         + (one.removed.length ? '　取消 ' + one.removed.join('、') : '')
     });
   });

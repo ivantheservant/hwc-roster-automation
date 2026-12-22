@@ -1,0 +1,99 @@
+<script>
+  /* ============================================================
+   * 第一百二十一輪批次：多筆輸入、一次儲存——各個輸入畫面共用的部分
+   * ============================================================
+   *
+   *   ・選人：打一兩個字（中文名、英文名、別名），Enter 加入，找不到即時寫明
+   *   ・伺服器說有不合格的項目 ⇒ 留在原本的畫面，最上面寫明，不合格的一行由各畫面自己標示
+   *   ・未儲存的改動、離開之前提示：用 Script.html 的 setModalGuard_()、requestCloseModal()
+   */
+
+  const PICKER_MAX_SUGGESTIONS = 8;
+
+  /**
+   * 篩選人員：中文名、英文名、別名。完全相同最先，其次開頭相同，再其次包含。**純函式。**
+   * @param {Object[]} people {personId, nameTC, nameEN, aliases}
+   * @param {string} keyword
+   * @returns {Object[]}
+   */
+  function matchPeople_(people, keyword) {
+    const k = String(keyword || '').trim().toLowerCase();
+    if (!k) return [];
+    const rank = (p) => {
+      const texts = [p.nameTC, p.nameEN].concat(p.aliases || []).map((t) => String(t || '').toLowerCase());
+      if (texts.indexOf(k) !== -1) return 0;
+      if (texts.some((t) => t.indexOf(k) === 0)) return 1;
+      return texts.some((t) => t.indexOf(k) !== -1) ? 2 : 9;
+    };
+    return (people || []).map((p) => ({ p: p, r: rank(p) })).filter((x) => x.r < 9)
+      .sort((a, b) => a.r - b.r).map((x) => x.p);
+  }
+
+  function personNotFoundText_(keyword) {
+    return '人員名單內找不到「' + String(keyword).trim() + '」，沒有加入。請核對寫法，或者先在人員名單加入這個人。';
+  }
+
+  /**
+   * 選人的輸入框及下面的建議。
+   * @param {Object} opts
+   *   people {Function} 回傳可以選的人；onPick(person) 選了之後做甚麼；placeholder；
+   *   notFoundText(keyword) 找不到時的一句（預設見 `personNotFoundText_`）
+   * @returns {{input: Node, suggest: Node, clear: Function}}
+   */
+  function personPicker_(opts) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.placeholder = opts.placeholder || '輸入名字（中文名、英文名或別名），按 Enter';
+    input.className = 'ug-input';
+    input.disabled = viewOnly_;
+    const suggest = make('div', { className: 'ug-suggestbox' });
+    const pick = (p) => { input.value = ''; clear(suggest); opts.onPick(p); };
+    const show = () => {
+      const keyword = input.value;
+      clear(suggest);
+      if (!String(keyword || '').trim()) return;
+      const found = matchPeople_(opts.people(), keyword);
+      if (found.length === 0) {
+        suggest.appendChild(make('div', { text: (opts.notFoundText || personNotFoundText_)(keyword), className: 'ug-notfound' }));
+        return;
+      }
+      found.slice(0, PICKER_MAX_SUGGESTIONS).forEach((p, i) => suggest.appendChild(
+        button(p.nameTC + (p.nameEN ? '　' + p.nameEN : ''), () => pick(p), i === 0 ? 'ug-suggest ug-first' : 'ug-suggest secondary')));
+      if (found.length > PICKER_MAX_SUGGESTIONS) {
+        suggest.appendChild(make('span', { text: '另有 ' + (found.length - PICKER_MAX_SUGGESTIONS) + ' 人，請多打一個字', className: 'muted' }));
+      }
+    };
+    input.addEventListener('input', show);
+    input.addEventListener('keydown', (e) => {
+      // 中文輸入法選字時的 Enter 不算
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      const found = matchPeople_(opts.people(), input.value);
+      if (found.length === 0) show(); else pick(found[0]);
+    });
+    return { input: input, suggest: suggest };
+  }
+
+  /** 伺服器（或畫面）說有不合格的項目：放在輸入畫面最上面，已輸入的內容全部保留。 */
+  function batchErrorBox_(message) {
+    if (!message) return null;
+    const parsed = parseThreePartMessage(message);
+    const nodes = parsed
+      ? [make('div', { text: parsed.what, className: 'vio-head' }), make('div', { text: parsed.state, className: 'vio-row' })]
+        .concat(parsed.actions.map((a) => make('div', { text: '・' + a, className: 'vio-row' })))
+      : [make('div', { text: message, className: 'vio-head' })];
+    return make('div', { className: 'vio vio-hard batch-error' }, nodes);
+  }
+
+  /** 「有 N 項未儲存」。 */
+  function paintUnsavedCount_(node, n) {
+    node.textContent = n > 0 ? '有 ' + n + ' 項未儲存' : '沒有未儲存的改動';
+    node.className = n > 0 ? 'ug-count ug-count-on' : 'ug-count';
+  }
+
+  /** 儲存之後的一句；已經寫好但讀不到更新後的資料，要寫明「已經儲存」。 */
+  function savedNoticeText_(text, res) {
+    return text + (res.refreshError ? SAVED_NOT_REFRESHED_TITLE + '；關閉後再打開就會見到最新的列表。' : '');
+  }
+</script>

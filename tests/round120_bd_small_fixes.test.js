@@ -135,7 +135,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 async function settle() { for (let i = 0; i < 25; i++) await tick(); }
 
 function makeUi() {
-  const ui = loadUiScripts(['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptUnavailableGrid.html']);
+  const ui = loadUiScripts(['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptBatchInput.html', 'ScriptUnavailableGrid.html']);
   ui.setTimeout = () => 0; ui.setInterval = () => 0; ui.clearInterval = () => {}; ui.clearTimeout = () => {};
   const env = { ui: ui, calls: [], dash: 0, load: null, inserted: null };
   // 假 DOM 對不存在的元素會自動造一個；這一行要和真瀏覽器一樣，未插入之前找不到
@@ -212,7 +212,7 @@ function makeUi() {
   }
   {
     // 用真正的 loadDashboard()：背景更新失敗，狀態卡仍然標示過時
-    const ui = loadUiScripts(['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptUnavailableGrid.html']);
+    const ui = loadUiScripts(['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptBatchInput.html', 'ScriptUnavailableGrid.html']);
     ui.setTimeout = () => 0; ui.setInterval = () => 0; ui.clearInterval = () => {}; ui.clearTimeout = () => {};
     const q = (e) => vm.runInContext(e, ui);
     q("currentQuarterId = '2099T1'; dashboardState_ = { quarterId: '2099T1' }; dashboardStale_ = true");

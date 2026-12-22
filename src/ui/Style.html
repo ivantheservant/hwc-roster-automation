@@ -206,7 +206,9 @@
   .ug-cell.ug-dirty { box-shadow: inset 0 0 0 3px var(--warn-border); }
   .ug-cell.ug-dirty:not(.ug-on) { background: var(--warn-bg); color: var(--warn-fg); }
   .ug-cell.ug-on:focus { outline-color: var(--fg); }
-  .ug-cell.ug-locked { cursor: not-allowed; background: var(--disabled-bg); color: var(--muted); font-size: var(--fs-tiny); }
+  .ug-cell.ug-posts { background: var(--card-off); color: var(--fg); font-size: var(--fs-tiny); font-weight: 600; }
+  .ug-cell.ug-posts.ug-dirty { background: var(--warn-bg); color: var(--warn-fg); }
+  .ug-cell.ug-bad { box-shadow: inset 0 0 0 3px var(--danger); }
   .modal-title {
     font-size: var(--fs-title); font-weight: 600; padding: 16px 20px 10px;
     border-bottom: 1px solid var(--border);

@@ -80,14 +80,18 @@ const live = () => sc.unav().filter((r) => r[U.STATUS] === 'ACTIVE').map((r) => 
 
   g.appendRowFields_(sheet, sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0], {
     [U.UNAVAILABLE_ID]: 'PART', [U.PERSON_ID]: 'P9704', [U.DATE_FROM]: A, [U.DATE_TO]: A, [U.APPLIES_TO]: 'POSTS', [U.POST_IDS]: 'WORSHIP', [U.STATUS]: 'ACTIVE' });
-  const m = sc.unav().length;
+  // 第一百二十一輪批次 CA 組刻意改動：之前「部分崗位」的格鎖定（整次不寫），現在可以直接改為全部崗位（詳細測試在 round121_ca_grid_posts）
   const r3 = g.apiSaveUnavailableGrid({ quarterId: Q1, changes: [{ personId: 'P9704', add: [A, B], remove: [] }] });
-  check('★★★★★★ 部分崗位的格不可以在整表改 ⇒ 整次不寫，講明是哪一格', r3.ok === false && /指定崗位/.test(r3.message) && r3.message.indexOf('假丁 ' + A) !== -1 && sc.unav().length === m, r3);
+  check('★★★★★★ 部分崗位的格改為全部崗位 ⇒ 原本的紀錄標為取消，另寫全部崗位一行', r3.ok && r3.addedDates === 1 && r3.changedDates === 1
+    && sc.unav().filter((r) => r[U.UNAVAILABLE_ID] === 'PART')[0][U.STATUS] === 'CANCELLED' && live().indexOf('P9704 ' + A + ' ' + B) !== -1, r3);
+  g.appendRowFields_(sheet, sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0], {
+    [U.UNAVAILABLE_ID]: 'PART2', [U.PERSON_ID]: 'P9706', [U.DATE_FROM]: A, [U.DATE_TO]: A, [U.APPLIES_TO]: 'POSTS', [U.POST_IDS]: 'WORSHIP', [U.STATUS]: 'ACTIVE' });
+  const m = sc.unav().length;
   const r4 = g.apiSaveUnavailableGrid({ quarterId: Q1, changes: [{ personId: 'P9799', add: [A], remove: [] }] });
   check('★★★★★★ 名單以外的人 ⇒ 拒絕，不寫', r4.ok === false && /人員名單/.test(r4.message) && sc.unav().length === m, r4);
   const list = g.apiListUnavailable(Q1, '不存在的名字');
   check('★★★★★ 整表資料不受搜尋字影響；部分崗位寫出崗位名稱', list.current.length === 0 && list.grid.cells.P9701[A] === 'ALL'
-    && list.grid.cells.P9704[A] === 'POSTS' && /\S/.test(list.grid.partial.P9704[A]) && list.grid.partial.P9704[A] !== 'WORSHIP', list.grid);
+    && list.grid.cells.P9706[A] === 'POSTS' && list.grid.posts.P9706[A].join() === 'WORSHIP' && /\S/.test(list.grid.postNames.WORSHIP) && list.grid.postNames.WORSHIP !== 'WORSHIP', list.grid);
 
   const orig = g.buildUnavailableList_;
   g.buildUnavailableList_ = () => { throw new Error('讀不到'); };
@@ -115,7 +119,7 @@ console.log('\n=== AC3 權限 ===');
 // ── 介面 ──────────────────────────────────────────────────────────
 const tick = () => new Promise((r) => setImmediate(r));
 async function settle() { for (let i = 0; i < 20; i++) await tick(); }
-const FILES = ['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptUnavailableGrid.html'];
+const FILES = ['Script.html', 'ScriptZone1.html', 'ScriptZone2.html', 'ScriptZone3.html', 'ScriptBatchInput.html', 'ScriptUnavailableGrid.html'];
 
 function makeUi() {
   const ui = loadUiScripts(FILES);
@@ -128,7 +132,7 @@ function makeUi() {
     people: [{ personId: 'P9701', nameTC: '假甲', nameEN: 'Alpha' }, { personId: 'P9702', nameTC: '假乙', nameEN: 'Beta' },
       { personId: 'P9703', nameTC: '假丙', nameEN: 'Gamma' }, { personId: 'P9704', nameTC: '假甲乙', nameEN: 'Delta' }],
     current: [{ personId: 'P9702', personName: '假乙', unavailableId: 'U1', dateFrom: A, dateTo: A, appliesTo: 'ALL', postIds: [], inQuarter: true }],
-    grid: { dates: T1.slice(), cells: { P9702: { [A]: 'ALL', [C]: 'POSTS' } }, partial: { P9702: { [C]: '領詩' } }, aliases: { P9703: ['小三'] }, versionNo: -1, error: '' }
+    grid: { dates: T1.slice(), cells: { P9702: { [A]: 'ALL', [C]: 'POSTS' } }, posts: { P9702: { [C]: ['WORSHIP'] } }, postNames: { WORSHIP: '領詩' }, aliases: { P9703: ['小三'] }, versionNo: -1, error: '' }
   };
   env.serve = (fn) => Promise.resolve(fn === 'apiListUnavailable' ? JSON.parse(JSON.stringify(env.list)) : {});
   ui.callServerRaw_ = (fn, ...args) => { env.calls.push([fn].concat(args)); return env.serve(fn, ...args); };
@@ -154,16 +158,16 @@ function makeUi() {
   const e = makeUi();
   e.ui.openUnavailableGrid();
   await settle();
-  check('★★★★★ 打開：有現有紀錄的人一行，全部崗位的格預先打勾，部分崗位另外標明', e.title() === '不能服侍的日期：整表輸入'
-    && e.cell('P9702', A).textContent === '✓' && e.cell('P9702', C).textContent === '部分崗位' && !e.q('ugNodes_.cells').P9701, e.body());
+  check('★★★★★ 打開：有現有紀錄的人一行，全部崗位的格預先打勾，指定崗位的格寫崗位名稱', e.title() === '不能服侍的日期：整表輸入'
+    && e.cell('P9702', A).textContent === '✓' && e.cell('P9702', C).textContent === '領詩' && !e.q('ugNodes_.cells').P9701, e.body());
 
   const type = (text, enter) => { e.input().value = text; e.input().fire('input'); if (enter) e.input().fire('keydown', { key: 'Enter' }); };
   type('不存在');
   check('★★★★★★ 找不到 ⇒ 打字時即時寫明', e.body().indexOf('人員名單內找不到「不存在」，沒有加入') !== -1, e.body());
   type('不存在', true);
   check('★★★★★★ 找不到再按 Enter ⇒ 沒有加行，提示仍在', e.q('ug_.order.length') === 1 && e.body().indexOf('找不到「不存在」') !== -1);
-  same('★★★★★ 篩選：完全相同先於包含', e.q("ugMatches_('假甲').map((p) => p.personId)"), ['P9701', 'P9704']);
-  same('★★★★★ 篩選：英文名、別名都可以', [e.q("ugMatches_('gam')[0].personId"), e.q("ugMatches_('小三')[0].personId")], ['P9703', 'P9703']);
+  same('★★★★★ 篩選：完全相同先於包含', e.q("matchPeople_(ug_.people, '假甲').map((p) => p.personId)"), ['P9701', 'P9704']);
+  same('★★★★★ 篩選：英文名、別名都可以', [e.q("matchPeople_(ug_.people, 'gam')[0].personId"), e.q("matchPeople_(ug_.people, '小三')[0].personId")], ['P9703', 'P9703']);
   e.input().fire('keydown', { key: 'Enter', isComposing: true });
   type('假甲', true);
   check('★★★★★★ Enter 加一行（最上面），焦點跳到第一個主日，輸入框清空', e.q('ug_.order[0]') === 'P9701' && StubNode.focused === e.cell('P9701', A) && e.input().value === '');
@@ -190,16 +194,20 @@ function makeUi() {
   key(' ');
   check('★★★★★★ 空白鍵取消勾選；取消了的格有標示', e.cell('P9702', A).textContent === '－' && e.count() === '有 3 項未儲存', e.count());
   key('ArrowRight'); key('ArrowRight'); key(' ');
-  check('★★★★★★ 部分崗位的格按了沒有作用', StubNode.focused === e.cell('P9702', C) && e.cell('P9702', C).textContent === '部分崗位' && e.count() === '有 3 項未儲存');
+  // 第一百二十一輪批次 CA 組刻意改動：指定崗位的格不再鎖定。看過之後還原，下面的數字照舊
+  const restore = () => { e.q("ugSet_('P9702', '" + C + "', ugWas_('P9702', '" + C + "')); ugPaintCell_('P9702', '" + C + "'); ugPaintCount_()"); };
+  check('★★★★★★ 指定崗位的格按了 ⇒ 改為全部崗位', StubNode.focused === e.cell('P9702', C) && e.cell('P9702', C).textContent === '✓' && e.count() === '有 4 項未儲存');
+  restore();
   key('Enter');
   check('★★★★ 格內按 Enter 返回輸入名字', StubNode.focused === e.input());
 
   // 整季／清除
   const rowBtn = (label, i) => e.ui.document.getElementById('modalBody').flatten().filter((n) => n.tagName === 'BUTTON' && n.textContent === label)[i];
   rowBtn('整季', 1).fire('click');
-  check('★★★★★ 〔整季〕：部分崗位的格不變', e.cell('P9702', B).textContent === '✓' && e.cell('P9702', D).textContent === '✓' && e.cell('P9702', C).textContent === '部分崗位');
+  check('★★★★★ 〔整季〕：每一格都改為全部崗位', T1.every((d) => e.cell('P9702', d).textContent === '✓'));
   rowBtn('清除', 1).fire('click');
-  check('★★★★★ 〔清除〕', e.cell('P9702', B).textContent === '' && e.cell('P9702', A).textContent === '－');
+  check('★★★★★ 〔清除〕', e.cell('P9702', B).textContent === '' && e.cell('P9702', A).textContent === '－' && e.cell('P9702', C).textContent === '－');
+  restore();
 
   // 離開提示
   let left = 0;

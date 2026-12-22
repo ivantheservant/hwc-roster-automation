@@ -16331,32 +16331,32 @@ const MUTATIONS = [
     id: "z119_ac_diff_add",
     why: "已經是不能服侍的格重複寫入",
     file: "src/UnavailableGrid.gs",
-    find: "known(d) && mine[d] !== 'ALL'; });",
-    replace: "known(d); });",
+    find: "  if (target.all) return state === 'ALL';",
+    replace: "  if (target.all) return false;",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
     id: "z119_ac_diff_del",
     why: "本來可以服侍的格都當作取消",
     file: "src/UnavailableGrid.gs",
-    find: "known(d) && mine[d] === 'ALL'; });",
-    replace: "known(d); });",
+    find: "  if (!target) return !state;",
+    replace: "  if (!target) return false;",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
     id: "z119_ac_blocked",
-    why: "部分崗位的格可以在整表改成全部崗位",
+    why: "指定崗位的格改為全部崗位時，原本的紀錄沒有取消",
     file: "src/UnavailableGrid.gs",
-    find: "  if (plan.blocked.length > 0) {",
-    replace: "  if (false) {",
+    find: "addRows: addRows, cancel: hits",
+    replace: "addRows: addRows, cancel: hits.filter(function (r) { return isUnavailableForAllPosts_(r.appliesTo); })",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
     id: "z119_ac_unknown",
     why: "名單以外的人都寫入",
     file: "src/UnavailableGrid.gs",
-    find: "  if (unknown.length > 0) {",
-    replace: "  if (false) {",
+    find: "    if (!nameIndex[id]) { bad.push({ personId: id, date: '', what: '不在人員名單內' }); return; }",
+    replace: "    if (!nameIndex[id]) return;",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
@@ -16426,8 +16426,8 @@ const MUTATIONS = [
   {
     id: "z119_ac_notfound",
     why: "找不到名字時靜靜略過",
-    file: "src/ui/ScriptUnavailableGrid.html",
-    find: "      box.appendChild(make('div', { text: ugNotFoundText_(keyword), className: 'ug-notfound' }));\n",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "        suggest.appendChild(make('div', { text: (opts.notFoundText || personNotFoundText_)(keyword), className: 'ug-notfound' }));\n",
     replace: "",
     tests: ["tests/round119_ac_grid.test.js"]
   },
@@ -16457,10 +16457,10 @@ const MUTATIONS = [
   },
   {
     id: "z119_ac_locked",
-    why: "部分崗位的格可以在畫面上改",
+    why: "指定崗位的格按一下就清除，沒有改為全部崗位",
     file: "src/ui/ScriptUnavailableGrid.html",
-    find: "    if (ugLocked_(pid, d)) return;\n    const mine",
-    replace: "    const mine",
+    find: "(ugOn_(pid, d) === value ? false : value)",
+    replace: "(ugOn_(pid, d) ? false : value)",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
@@ -17163,16 +17163,16 @@ const MUTATIONS = [
     id: "z120_bd_cancel",
     why: "只有取消時又叫人避開日期",
     file: "src/ui/ScriptUnavailableGrid.html",
-    find: "changes.some((c) => c.add.length > 0)",
-    replace: "true",
+    find: "(changes.some((c) => c.add.length + c.posts.length > 0)",
+    replace: "(true",
     tests: ["tests/round120_bd_small_fixes.test.js"]
   },
   {
     id: "z120_bd_mixed",
     why: "有新增時沒有寫要避開日期",
     file: "src/ui/ScriptUnavailableGrid.html",
-    find: "changes.some((c) => c.add.length > 0)",
-    replace: "false",
+    find: "(changes.some((c) => c.add.length + c.posts.length > 0)",
+    replace: "(false",
     tests: ["tests/round120_bd_small_fixes.test.js"]
   },
   {
@@ -17238,6 +17238,198 @@ const MUTATIONS = [
     find: "    ], 'row row-right'));   // 第一百二十輪",
     replace: "    ], 'row-right'));   // 第一百二十輪",
     tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z121_ca_merge_posts",
+    why: "崗位不同的連續主日合併成一行",
+    file: "src/UnavailableGrid.gs",
+    find: "x.all === target[d].all && x.postIds === postIds && x.reason === reason",
+    replace: "x.all === target[d].all",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_rest_posts",
+    why: "拆開時其餘日子的崗位遺失",
+    file: "src/UnavailableGrid.gs",
+    find: "          postIds: all ? '' : String(r.postIds || ''), reason",
+    replace: "          postIds: '', reason",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_rest_scope",
+    why: "拆開時其餘日子變成全部崗位",
+    file: "src/UnavailableGrid.gs",
+    find: "appliesTo: all ? UNAVAILABLE_VALUES.APPLIES_TO_ALL : r.appliesTo,",
+    replace: "appliesTo: UNAVAILABLE_VALUES.APPLIES_TO_ALL,",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_same_order",
+    why: "崗位次序不同就當作有改動",
+    file: "src/UnavailableGrid.gs",
+    find: "(postIds || []).slice().sort().join(',')",
+    replace: "(postIds || []).join(',')",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_old_reason",
+    why: "更改崗位時原本的原因遺失",
+    file: "src/UnavailableGrid.gs",
+    find: "filter(function (t, i, all) { return t && all.indexOf(t) === i; }).join('；')",
+    replace: "filter(function () { return false; }).join('；')",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_allornone",
+    why: "有不合格的格仍然寫入其餘的格",
+    file: "src/UnavailableGrid.gs",
+    find: "  if (bad.length > 0) {\n    return Object.assign",
+    replace: "  if (false) {\n    return Object.assign",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_emptyposts",
+    why: "指定崗位而沒有崗位也接受",
+    file: "src/UnavailableGrid.gs",
+    find: "      if (ids.length === 0) refuse('選了「指定崗位」，但沒有勾選崗位');\n      else if",
+    replace: "      if",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_unkpost",
+    why: "崗位表沒有的崗位也接受",
+    file: "src/UnavailableGrid.gs",
+    find: "      else if (ids.some(function (x) { return postIds.indexOf(x) === -1; })) refuse('有崗位不在崗位表內');\n",
+    replace: "",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_badday",
+    why: "不是這一季的主日靜靜略過",
+    file: "src/UnavailableGrid.gs",
+    find: "      if (dates.indexOf(d) === -1) { refuse('不是這一季的主日'); return; }\n",
+    replace: "      if (dates.indexOf(d) === -1) return;\n",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_dupday",
+    why: "同一批次內同一日重複也接受",
+    file: "src/UnavailableGrid.gs",
+    find: "      if (seen[d]) { refuse('同一日出現多過一次'); return; }\n",
+    replace: "",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_dupperson",
+    why: "同一個人出現兩次也接受",
+    file: "src/UnavailableGrid.gs",
+    find: "    if (people[id]) { bad.push({ personId: id, date: '', what: '在這一次改動之中出現多過一次' }); return; }\n",
+    replace: "",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_write_posts",
+    why: "寫入時沒有寫崗位",
+    file: "src/UnavailableGrid.gs",
+    find: "      record[U.POST_IDS] = s.postIds;",
+    replace: "      record[U.POST_IDS] = '';",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_audit_posts",
+    why: "AuditLog 沒有寫明只限哪些崗位",
+    file: "src/UnavailableGrid.gs",
+    find: "s.from + ' 至 ' + s.to + scope(s);",
+    replace: "s.from + ' 至 ' + s.to;",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_noscope",
+    why: "未勾任何崗位也可以勾格",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (ids.length === 0) {\n      setStatus('適用崗位",
+    replace: "    if (false) {\n      setStatus('適用崗位",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_scope_all",
+    why: "選了指定崗位仍然勾成全部崗位",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (ug_.scope.mode === 'ALL') return true;",
+    replace: "    if (true) return true;",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_canon",
+    why: "畫面上崗位次序不同就當作不同",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    return '#' + ids.slice().sort((a, b) => (order.indexOf(a) - order.indexOf(b)) || (a < b ? -1 : 1)).join(',');",
+    replace: "    return '#' + ids.join(',');",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_celltext",
+    why: "格內崗位太長時沒有縮短",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "names.length === 1 || all.length <= UG_MAX_CELL_TEXT ? all",
+    replace: "true ? all",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_was",
+    why: "摘要沒有寫明原本是哪些崗位",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "'（原本：' + ugWasText_(c.personId, d) + '）'",
+    replace: "''",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_was_both",
+    why: "同一日有兩種紀錄時摘要只寫一種",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "(extra ? '，另有只限' + ugPostNames_(extra).join('、') + '的紀錄' : '')",
+    replace: "''",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_send",
+    why: "指定崗位的改動沒有送出",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "c.posts.length ? { posts: c.posts } : {}",
+    replace: "{}",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_refused",
+    why: "伺服器拒絕之後不合格的格沒有標示",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "      (res.bad || []).forEach((b) => { ug_.bad[b.personId + '|' + b.date] = b.what; });\n",
+    replace: "",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_viewonly",
+    why: "只可查看的人可以在畫面上改格",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (viewOnly_) return;\n    const mine",
+    replace: "    const mine",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_errbox",
+    why: "伺服器拒絕的原因沒有寫在畫面上",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "openModal('不能服侍的日期：整表輸入', [batchErrorBox_(ug_.error), notice]",
+    replace: "openModal('不能服侍的日期：整表輸入', [notice]",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_savedtext",
+    why: "已儲存而讀取失敗時沒有寫明",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "(res.refreshError ? SAVED_NOT_REFRESHED_TITLE",
+    replace: "(false ? SAVED_NOT_REFRESHED_TITLE",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
   }
 ];
 
