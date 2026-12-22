@@ -15934,6 +15934,54 @@ const MUTATIONS = [
     find: "    combinedPosts: combinedPosts,\n",
     replace: "    combinedPosts: [],\n",
     tests: ["tests/round118_zb_combined_wait.test.js"]
+  },
+  {
+    id: "z118_ze_choir",
+    why: "當月只剩獻詩日時仍然選做組合週",
+    file: "src/PostTeams.gs",
+    find: "{ why = 'CHOIR'; return false; }",
+    replace: "{ why = ''; }",
+    tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_ze_cancel",
+    why: "做不到全組服侍仍當組合週 ⇒ 第 0 版有必須遵守的違反",
+    file: "src/Generator.gs",
+    find: "    if (undo && cancelIncompleteTeamWeeks_(teamPlan, context, serviceDate.serviceDate, weekByPerson).length > 0) {",
+    replace: "    if (false) {",
+    tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_ze_undo",
+    why: "重排之前沒有拿走上一次的格 ⇒ 重複派工",
+    file: "src/Generator.gs",
+    find: "      assignments.length = undo.assignments;",
+    replace: "",
+    tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_ze_reserve",
+    why: "組合週當日派成員做主席 ⇒ 組合週白白取消",
+    file: "src/Generator.gs",
+    find: "    + computeTeamWeekReserveBonus_(personId, state)",
+    replace: "",
+    tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_ze_hint",
+    why: "取消了的組合週沒有列入提示",
+    file: "src/PostTeams.gs",
+    find: "    entry.reasons.INCOMPLETE = (entry.reasons.INCOMPLETE || 0) + 1;",
+    replace: "",
+    tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_ze_notworse",
+    why: "補空格可以換來一定要遵守的違反",
+    file: "src/PostTeams.gs",
+    find: "  return a.length <= b.length && hardCount(a) <= hardCount(b);",
+    replace: "  return a.length <= b.length;",
+    tests: ["tests/round118_ze_team_choir.test.js"]
   }
 ];
 

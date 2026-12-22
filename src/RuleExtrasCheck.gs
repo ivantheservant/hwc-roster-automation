@@ -258,6 +258,9 @@ const TEAM_WEEK_BLOCK_LABELS = {
   PREASSIGNED: '已預先安排領詩或司琴',
   COMBINED: '合堂或這一週不用排',
   BACKING: '要做協唱',
+  // 第一百一十八輪批次 ZE 組
+  CHOIR: '詩班獻詩',
+  INCOMPLETE: '原定的組合週有成員排不到組合崗位',
   OTHER: '其他人已預先安排'
 };
 

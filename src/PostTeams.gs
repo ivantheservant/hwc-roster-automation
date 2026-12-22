@@ -5,7 +5,8 @@
  * 一行一位組合成員：TeamID、PersonID、PostIDs（逗號分隔，他在組合週做的崗位）、PerMonth（每月幾次，預設 1）、
  * OutsideTeamLevel（HARD＝組合週以外不可以做這些崗位；SOFT＝盡量避免，人手不足才做並提醒）、Notes、Active。
  *   ・生成時先為每個組合選定「組合週」：每個月 PerMonth 個主日，所有成員都可以做（沒有申報不能服侍、崗位當日有設、
- *     沒有預先安排了領詩／司琴等同日不兼任崗位、不是協唱不可以做崗位的日子）；盡量避開詩班獻詩日和緊接上一次組合週。
+ *     沒有預先安排了領詩／司琴等同日不兼任崗位、不是協唱不可以做崗位的日子、不是成員要獻詩的詩班獻詩日）；
+ *     盡量避開緊接上一次組合週。生成時做不到全組服侍 ⇒ 取消那一日的組合週，重排那一日（第一百一十八輪批次 ZE 組）。
  *     同一個種子（RANDOM_SEED）每次選同一批日子。
  *   ・組合週：這組的崗位由組合成員做（HARD 以外的情況做不到才排其他人並提醒：SEMI_POST_TEAM_WEEK）。
  *     有成員兼兩個或以上崗位的話，按崗位次序排最前的那一個（例如音響）可以交給名單上另一位：
@@ -303,6 +304,8 @@ function planTeamWeeks_(context) {
         });
         if (reserved) { why = 'PREASSIGNED'; return false; }
         return m.postIds.every(function (postId) {
+          // 第一百一十八輪批次 ZE 組：詩班獻詩日，詩班成員不做組合週（CHOIR_SUNDAY_ALLOWED 列了的照舊可以）
+          if (isChoirSundayConflict_(context, m.personId, !!sd.choirSinging, d, postId)) { why = 'CHOIR'; return false; }
           const post = findPost_(context.posts, postId);
           if (getSkipReason_(post, sd, { skipPostIds: special.skipPostIds || [], lockPostIds: special.lockPostIds || [] }, rules)) { why = 'COMBINED'; return false; }
           if ((special.lockPostIds || []).indexOf(postId) !== -1) { why = 'COMBINED'; return false; }
@@ -320,9 +323,6 @@ function planTeamWeeks_(context) {
       let c = 0;
       const leaders = preassignedLeadersOn_(context, d);
       members.forEach(function (m) {
-        m.postIds.forEach(function (postId) {
-          if (isChoirSundayConflict_(context, m.personId, !!sd.choirSinging, d, postId)) c += 10;
-        });
         if (backingSingerEntryFor_(context, m.personId, leaders)) c += 10;
       });
       const prev = chosen.length > 0 ? chosen[chosen.length - 1] : '';
@@ -354,6 +354,67 @@ function planTeamWeeks_(context) {
     plan.byTeam[team.teamId].sort();
   });
   return plan;
+}
+
+/**
+ * 第一百一十八輪批次 ZE 組：一日派完之後，計劃的組合週是不是全組都有做組合崗位（和儲存檢查同一個定義）。
+ * 做不到 ⇒ 從計劃取消那一日，記入找不到組合週的提示。**會改動 plan。**
+ * @param {Object} plan `planTeamWeeks_()` 的結果
+ * @param {Object} context 生成器 context
+ * @param {string} dateStr 主日
+ * @param {Object.<string, string[]>} weekByPerson 那一日已派人：{personId: [postId]}
+ * @returns {string[]} 取消了的組合（沒有 ⇒ []）
+ */
+function cancelIncompleteTeamWeeks_(plan, context, dateStr, weekByPerson) {
+  const cancelled = [];
+  ((context.teams && context.teams.list) || []).forEach(function (team) {
+    const weeks = plan.byTeam[team.teamId] || [];
+    if (weeks.indexOf(dateStr) === -1 || isFullTeamServing_(team, function (id) { return weekByPerson[id] || []; })) return;
+    plan.byTeam[team.teamId] = weeks.filter(function (d) { return d !== dateStr; });
+    const month = dateStr.slice(0, 7);
+    if (plan.missing[team.teamId].indexOf(month) === -1) plan.missing[team.teamId].push(month);
+    const detail = plan.missingDetail[team.teamId];
+    let entry = detail.filter(function (x) { return x.month === month; })[0];
+    if (!entry) { entry = { month: month, reasons: {} }; detail.push(entry); }
+    entry.reasons.INCOMPLETE = (entry.reasons.INCOMPLETE || 0) + 1;
+    cancelled.push(team.teamId);
+  });
+  return cancelled;
+}
+
+/**
+ * 組合週的定義：全部成員都做着自己最少一個組合崗位。**純函式。**
+ * @param {Object} team 組合
+ * @param {function(string): string[]} postsOf 某人那一日做的崗位
+ * @returns {boolean}
+ */
+function isFullTeamServing_(team, postsOf) {
+  return team.members.every(function (m) {
+    return postsOf(m.personId).some(function (postId) { return m.postIds.indexOf(postId) !== -1; });
+  });
+}
+
+/** 組合週當日，未做組合崗位的成員做其他崗位的扣分：大過軟規則及平均分配，小過準硬規則。 */
+const TEAM_WEEK_RESERVE_PENALTY = 900;
+
+/**
+ * 第一百一十八輪批次 ZE 組：組合週當日先留成員做組合崗位（主席等其他崗位先考慮其他人；沒有其他人仍然可以選）。
+ * @param {string} personId 候選人
+ * @param {Object} state 排表狀態
+ * @returns {number} 負數＝扣分；沒有影響 ⇒ 0
+ */
+function computeTeamWeekReserveBonus_(personId, state) {
+  const plan = state.teamPlan;
+  if (!plan) return 0;
+  const d = state.serviceDate.serviceDate;
+  const mine = (state.weekByPerson || {})[personId] || [];
+  const reserved = ((state.context.teams && state.context.teams.list) || []).some(function (team) {
+    if ((plan.byTeam[team.teamId] || []).indexOf(d) === -1) return false;
+    const m = team.members.filter(function (x) { return x.personId === personId; })[0];
+    return !!m && m.postIds.indexOf(state.post.postId) === -1
+      && !mine.some(function (postId) { return m.postIds.indexOf(postId) !== -1; });
+  });
+  return reserved ? -TEAM_WEEK_RESERVE_PENALTY : 0;
 }
 
 /* ───────────────────────── 生成時的檢查 ───────────────────────── */
@@ -455,10 +516,8 @@ function findTeamAndSingerConflicts_(cells, ctx) {
   const dateList = Object.keys(dates).sort();
   ((ctx.teams && ctx.teams.list) || []).forEach(function (team) {
     dateList.forEach(function (d) {
-      const holds = function (m) {
-        return (byDatePerson[d + '|' + m.personId] || []).some(function (c) { return m.postIds.indexOf(c.postId) !== -1; });
-      };
-      if (team.members.every(holds)) return;   // 組合週
+      const postsOf = function (id) { return (byDatePerson[d + '|' + id] || []).map(function (c) { return c.postId; }); };
+      if (isFullTeamServing_(team, postsOf)) return;   // 組合週
       team.members.forEach(function (m) {
         (byDatePerson[d + '|' + m.personId] || []).forEach(function (c) {
           if (m.postIds.indexOf(c.postId) === -1) return;
@@ -498,5 +557,11 @@ function findTeamAndSingerConflicts_(cells, ctx) {
  * @returns {boolean} true＝沒有變多
  */
 function teamAndSingerNotWorse_(ctx, before, after) {
-  return findTeamAndSingerConflicts_(after, ctx).length <= findTeamAndSingerConflicts_(before, ctx).length;
+  const a = findTeamAndSingerConflicts_(after, ctx);
+  const b = findTeamAndSingerConflicts_(before, ctx);
+  // 第一百一十八輪批次 ZE 組：「一定要遵守」的亦要分開比較，不可以用一項盡量避免的換一項一定要遵守的
+  const hardCount = function (list) {
+    return list.filter(function (x) { return ruleLevelOf_(ctx.rules || {}, x.ruleId) === RULE_LEVELS.HARD; }).length;
+  };
+  return a.length <= b.length && hardCount(a) <= hardCount(b);
 }

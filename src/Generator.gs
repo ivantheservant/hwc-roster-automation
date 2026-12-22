@@ -489,6 +489,12 @@ function buildRoster_(context) {
     /** @type {Object.<string, string[]>} 本週已派人：{personId: [postId...]} */
     const weekByPerson = {};
 
+    // 第一百一十八輪批次 ZE 組：這一日有計劃的組合週 ⇒ 先記下現況，做不到全組服侍就還原重排
+    const undo = Object.keys(teamPlan.byTeam).some(function (id) { return teamPlan.byTeam[id].indexOf(serviceDate.serviceDate) !== -1; })
+      ? { assignments: assignments.length, warnings: warnings.length,
+        maps: [quarterCount, postCount, lastServed, ratioState].map(function (m) { return { target: m, copy: Object.assign({}, m) }; }) }
+      : null;
+
     ratioState.weeksCounted++;
 
     // 第九十輪批次 QA 組：這一週鎖定格裏已經有人的同日不兼任崗位（領詩、司琴）——
@@ -586,6 +592,16 @@ function buildRoster_(context) {
       }
     }
 
+    if (undo && cancelIncompleteTeamWeeks_(teamPlan, context, serviceDate.serviceDate, weekByPerson).length > 0) {
+      assignments.length = undo.assignments;
+      warnings.length = undo.warnings;
+      undo.maps.forEach(function (m) {
+        Object.keys(m.target).forEach(function (k) { delete m.target[k]; });
+        Object.assign(m.target, m.copy);
+      });
+      w--;   // 重排同一個主日（每次最少取消一個組合，所以一定會完結）
+      continue;
+    }
     previousWeek = weekByPost;
   }
 
@@ -1090,6 +1106,8 @@ function computeBonus_(personId, state) {
     + computeChairPreferDualBonus_(personId, state)
     // 第一百一十八輪批次 ZA 組：選了這位主席，當日報告會排不到人 ⇒ 先考慮其他人
     + computeChairAnnounceGapBonus_(personId, state)
+    // 第一百一十八輪批次 ZE 組：組合週當日先留成員做組合崗位
+    + computeTeamWeekReserveBonus_(personId, state)
     // 第二十六輪批次階段 C：排表偏好。
     // ⚠️ 冇對應偏好行 ⇒ 回 0 ⇒ 加落去係恆等元 ⇒ 分數逐個位元不變。
     // 而且**結構上唔可能壓過硬規則**：pickPerson_() 係先隔走
