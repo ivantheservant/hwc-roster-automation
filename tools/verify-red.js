@@ -213,8 +213,8 @@ const MUTATIONS = [
       + '——第三十八輪 E 組查出嘅真 bug：填過講員但個名冇咗嘅格會被講成「未能安排」'
       + '（現場 2027T3 v7 嗰個「37 + 2 = 39」指紋）',
     file: 'src/Generator.gs',
-    find: "  if (flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1) {",
-    replace: "  if (assignment.assignSource === ASSIGN_SOURCE.SKIPPED\n    && flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1) {",
+    find: "  if (flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1 || isCombinedWaitFlags_(flags)) {",
+    replace: "  if (assignment.assignSource === ASSIGN_SOURCE.SKIPPED\n    && (flags.indexOf(RULE_IDS.NO_AUTO_GENERATE) !== -1 || isCombinedWaitFlags_(flags))) {",
     tests: ['tests/classify_call_sites.test.js']
   },
   {
@@ -677,8 +677,8 @@ const MUTATIONS = [
       + '——即係第四十三輪之前嘅行為：一格根本冇人唔算違反，'
       + '所以由頭到尾冇被睇過一眼',
     file: 'src/SuggestionSheet.gs',
-    find: '  const gap = proposeGapFills_(context, workingState);',
-    replace: '  const gap = { proposals: [], unfillable: [], capped: false, gapCount: 0 };',
+    find: "  const gap = proposeGapFills_(context, workingState, { isLocked: isPairLocked });",
+    replace: "  const gap = { proposals: [], unfillable: [], capped: false, gapCount: 0 };",
     tests: ['tests/round43_field_fixes.test.js']
   },
   {
@@ -6567,15 +6567,15 @@ const MUTATIONS = [
     id: "da-clear-shows-gap",
     why: "清空講員格變成「⚠ 未能安排」",
     file: "src/StateSource.gs",
-    find: "          && context.gridRender.autoGenerateByPostId[s.postId] === false) ? [RULE_IDS.NO_AUTO_GENERATE] : [])",
-    replace: "          && false) ? [RULE_IDS.NO_AUTO_GENERATE] : [])",
+    find: "        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : [])",
+    replace: "        ? []",
     tests: ["tests/round76_da_clear_name_cells.test.js"]
   },
   {
     id: "da-req-clear-gap",
     why: "有申報嗰條儲存路清空講員格冇補原因",
     file: "src/RequestsApply.gs",
-    find: "        ? [RULE_IDS.NO_AUTO_GENERATE] : (ruleFlagsByKey[key] || [])",
+    find: "        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : (ruleFlagsByKey[key] || [])",
     replace: "        ? (ruleFlagsByKey[key] || []) : (ruleFlagsByKey[key] || [])",
     tests: ["tests/round76_da_clear_name_cells.test.js"]
   },
@@ -6695,8 +6695,8 @@ const MUTATIONS = [
     id: "ea-release-on-start",
     why: "之後各季都用：解除舊行填季初（唔係季初前一日），上一季會受影響",
     file: "src/WebAppWeightEdit.gs",
-    find: "        wasAdjust: r.adjust, effectiveTo: dayBefore,",
-    replace: "        wasAdjust: r.adjust, effectiveTo: quarter.startDate,",
+    find: "        wasAdjust: r.adjust, wasTargetCount: hasFixedTarget_(r) ? r.targetCount : null, effectiveTo: dayBefore,",
+    replace: "        wasAdjust: r.adjust, wasTargetCount: hasFixedTarget_(r) ? r.targetCount : null, effectiveTo: quarter.startDate,",
     tests: ["tests/round77_ea_weight_scope.test.js"]
   },
   {
@@ -7891,8 +7891,8 @@ const MUTATIONS = [
     id: "ic-allow-new-viol",
     why: "偏好微調唔理新違規",
     file: "src/SuggestionSheet.gs",
-    find: "    return introduced.length > 0 ? null : trial;",
-    replace: "    return trial;",
+    find: "    if (isCleanTrial(trial)) return { state: trial, pair: null };",
+    replace: "    return { state: trial, pair: null };",
     tests: ["tests/round82_ib_ic_adjust_all.test.js"]
   },
   {
@@ -8259,8 +8259,8 @@ const MUTATIONS = [
     id: "jc-confirm-ids",
     why: "確認窗印代號",
     file: "src/ui/ScriptZone3.html",
-    find: "        text: weightPersonPostLabel(parts[0], parts[1]) + '　→ ' + (choice ? choice.label : c.adjust)",
-    replace: "        text: parts[0] + '　' + parts[1] + '　→ ' + (choice ? choice.label : c.adjust)",
+    find: "        text: weightPersonPostLabel(parts[0], parts[1]) + '　→ ' + weightChoiceLabel(c)",
+    replace: "        text: parts[0] + '　' + parts[1] + '　→ ' + weightChoiceLabel(c)",
     tests: ["tests/round83_jc_weight_gap_names.test.js"]
   },
   {
@@ -11718,7 +11718,7 @@ const MUTATIONS = [
     id: "ya-gen-skip-special",
     why: "特別主日不設的格照樣放入",
     file: "src/Generator.gs",
-    find: "  if (skipReason && skipReason.ruleId !== RULE_IDS.NO_AUTO_GENERATE) return null;\n",
+    find: "  if (skipReason && skipReason.ruleId !== RULE_IDS.NO_AUTO_GENERATE\n      && skipReason.ruleId !== COMBINED_NO_AUTO_FLAG) return null;\n",
     replace: "",
     tests: ["tests/round98_ya_preassign.test.js"]
   },
@@ -13680,8 +13680,8 @@ const MUTATIONS = [
     id: "rd-check-together-some",
     why: "只要一位成員在就當組合週",
     file: "src/PostTeams.gs",
-    find: "      if (team.members.every(holds)) return;   // 組合週",
-    replace: "      if (team.members.some(holds)) return;   // 組合週",
+    find: "      if (isFullTeamServing_(team, postsOf)) return;   // 組合週",
+    replace: "      if (team.members.some(function (m) { return isFullTeamServing_({ members: [m] }, postsOf); })) return;   // 組合週",
     tests: ["tests/round105_rd_team_rules.test.js"]
   },
   {
@@ -13728,8 +13728,8 @@ const MUTATIONS = [
     id: "rd-gen-no-plan",
     why: "生成器沒有組合週計劃",
     file: "src/Generator.gs",
-    find: "          random: random,\n          teamPlan: teamPlan\n",
-    replace: "          random: random,\n          teamPlan: null\n",
+    find: "          assignments: assignments,\n          teamPlan: teamPlan\n",
+    replace: "          assignments: assignments,\n          teamPlan: null\n",
     tests: ["tests/round105_rd_team_rules.test.js"]
   },
   {
