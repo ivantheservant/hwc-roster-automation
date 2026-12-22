@@ -108,6 +108,12 @@ function assertOfficialNotFromAutomationTrigger_(quarterId) {
  *   'SKIPPED_*'（各種略過原因，見 judgeGenerateAction_()／judgeRemindStuckAction_()）
  */
 function dailyAutomationCheck_() {
+  // 第一百一十九輪批次 AD 組：和幹事的動作排隊，不會兩邊同時加行
+  return withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_);
+}
+
+/** 每日自動排程檢查的內容（見 `dailyAutomationCheck_()`）。 */
+function runDailyAutomationSteps_() {
   AUTOMATION_TRIGGER_CONTEXT_ACTIVE = true;
   try {
     const config = readConfig_();

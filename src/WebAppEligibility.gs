@@ -215,6 +215,12 @@ function apiGetEligibilityMatrix() {
  */
 function apiSaveEligibilityBatch(changes, quarterId) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('儲存崗位資格', function () { return saveEligibilityBatchLocked_(changes, quarterId); });
+}
+
+/** `apiSaveEligibilityBatch()` 的內容（在鎖之內執行）。 */
+function saveEligibilityBatchLocked_(changes, quarterId) {
   const list = changes || [];
   const q = String(quarterId || '').trim();
   if (list.length === 0) {
@@ -290,7 +296,7 @@ function apiSaveEligibilityBatch(changes, quarterId) {
     if (!wantEligible) { skipped++; return; }
 
     const record = {};
-    record[E.ELIGIBILITY_ID] = 'ELIG-' + compactTimestamp_() + '-' + (added + 1);
+    record[E.ELIGIBILITY_ID] = 'ELIG-' + compactTimestamp_() + '-' + randomIdSuffix_() + '-' + (added + 1);
     record[E.PERSON_ID] = personId;
     record[E.POST_ID] = postId;
     record[E.ELIGIBLE] = BOOLEAN_TEXT.TRUE;

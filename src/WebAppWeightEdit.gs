@@ -584,6 +584,12 @@ function pickLatestWeightRow_(rows) {
  */
 function apiSavePersonPostWeightBatch(changes, options) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('儲存排表偏好', function () { return savePersonPostWeightBatchLocked_(changes, options); });
+}
+
+/** `apiSavePersonPostWeightBatch()` 的內容（在鎖之內執行）。 */
+function savePersonPostWeightBatchLocked_(changes, options) {
   const list = changes || [];
   const opts = options || {};
   if (list.length === 0) {
@@ -689,7 +695,7 @@ function apiSavePersonPostWeightBatch(changes, options) {
 
   plan.adds.forEach(function (a, i) {
     const record = {};
-    record[W.WEIGHT_ID] = 'WGT-' + compactTimestamp_() + '-' + (i + 1);
+    record[W.WEIGHT_ID] = 'WGT-' + compactTimestamp_() + '-' + randomIdSuffix_() + '-' + (i + 1);
     record[W.PERSON_ID] = a.personId;
     record[W.POST_ID] = a.postId;
     record[W.ADJUST] = a.adjust;

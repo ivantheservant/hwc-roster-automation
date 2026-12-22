@@ -459,7 +459,7 @@ function runSeasonRehearsalResume_() {
 
   SpreadsheetApp.getActiveSpreadsheet().toast('接續中，可能要幾分鐘…', title, 300);
 
-  const record = executeSeasonRehearsalResume_(state);
+  const record = withMutationLock_('接續演練', function () { return executeSeasonRehearsalResume_(state); });
   const rows = buildRehearsalResumeRows_(record);
   const reportName = seasonRehearsalReportName_(record.segment);
   const wrote = tryWriteDiagnosticsDetailed_(reportName, rows);

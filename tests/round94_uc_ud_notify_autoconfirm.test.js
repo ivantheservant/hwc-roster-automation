@@ -162,7 +162,7 @@ console.log('\n=== UD4：其他入口（靜態）===');
 {
   const trig = read('src/Trigger.gs');
   check('★★★★★ 每日排程自動生成：先自動確認再生成', /autoConfirmPendingSubmissionsForQuarter_\(quarterId, UNAVAILABLE_AUTO_CONFIRM_BY\.GENERATE\);\s*const gen = performRosterGeneration_\(quarterId\);/.test(trig));
-  check('★★★★ 選單版生成：先自動確認再生成', /autoConfirmPendingSubmissionsForQuarter_\(quarterId, UNAVAILABLE_AUTO_CONFIRM_BY\.GENERATE\);\s*const result = performRosterGeneration_\(quarterId\);/.test(read('src/FourStageFlow.gs')));
+  check('★★★★ 選單版生成：先自動確認再生成', /autoConfirmPendingSubmissionsForQuarter_\(quarterId, UNAVAILABLE_AUTO_CONFIRM_BY\.GENERATE\);\s*const generated = performRosterGeneration_\(quarterId\);/.test(read('src/FourStageFlow.gs')));
   const others = ['src/WebAppSaveConfirm.gs', 'src/RosterImport.gs', 'src/WebAppRollback.gs'].filter((f) => /autoConfirmPendingSubmissionsForQuarter_/.test(read(f)));
   check('★★★★★ 儲存、匯入、用舊版本作起點不會自動確認', others.length === 0, others.join());
   const z1 = read('src/ui/ScriptZone1.html');

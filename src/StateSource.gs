@@ -395,8 +395,9 @@ function runMaterialiseManualEdits_() {
     ui.ButtonSet.YES_NO);
   if (confirm !== ui.Button.YES) return;
 
-  const result = materialiseManualEdits_(
-    recomputed.context, recomputed.changes, recomputed.state, 'manualEditsMenu');
+  const result = withMutationLock_('把人手改動寫成新版本', function () {
+    return materialiseManualEdits_(recomputed.context, recomputed.changes, recomputed.state, 'manualEditsMenu');
+  });
 
   ui.alert('把工作表的人手改動寫成新版本（完成）',
     '已建立 ' + result.sheetName + '（v' + result.versionNo + '），'

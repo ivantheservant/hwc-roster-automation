@@ -349,7 +349,7 @@ function apiRepublishPublicLink(quarterId) {
     };
   }
   try {
-    publishPublicRoster_(quarterId);
+    withMutationLock_('更新公開連結', function () { return publishPublicRoster_(quarterId); });
     const state = readPublicLinkState_(quarterId);
     return { ok: true, fileUrl: state.fileUrl, versionNo: versionNo };
   } catch (err) {

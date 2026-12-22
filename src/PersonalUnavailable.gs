@@ -370,11 +370,6 @@ function jsonForInlineScript_(obj) {
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-/** @returns {string} 6 個十六進位字元（編號用，避免同一秒撞號） */
-function randomIdSuffix_() {
-  return Utilities.getUuid().split('-').join('').slice(0, 6);
-}
-
 /** @returns {{timezone: string, today: string}} */
 function personalUnavailableToday_() {
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);

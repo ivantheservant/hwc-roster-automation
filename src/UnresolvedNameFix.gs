@@ -52,6 +52,12 @@
  */
 function apiAddPersonForUnresolvedName(payload) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('加入人員', function () { return addPersonForUnresolvedNameLocked_(payload); });
+}
+
+/** `apiAddPersonForUnresolvedName()` 的內容（在鎖之內執行）。 */
+function addPersonForUnresolvedNameLocked_(payload) {
   const p = payload || {};
   const nameTC = String(p.nameTC || '').trim();
   if (!nameTC) {

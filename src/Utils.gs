@@ -760,6 +760,15 @@ function writeAuditLogs_(entries) {
 }
 
 /**
+ * 編號用的短隨機尾碼（6 個十六進位字元），避免同一秒撞號。
+ * 第一百一十九輪批次 AD 組由 PersonalUnavailable.gs 搬來，所有加行的入口共用。
+ * @returns {string}
+ */
+function randomIdSuffix_() {
+  return ('00000' + Math.floor(Math.random() * 0x1000000).toString(16)).slice(-6);
+}
+
+/**
  * 把位元組數格式化為人看得懂的檔案大小。
  * @param {number} bytes 位元組數
  * @returns {string} 例如 "128 KB"、"1.35 MB"

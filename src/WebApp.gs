@@ -546,6 +546,12 @@ function apiListVersions(quarterId) {
  */
 function apiGenerateRoster(quarterId) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('重新生成職事表', function () { return generateRosterLocked_(quarterId); });
+}
+
+/** `apiGenerateRoster()` 的內容（在鎖之內執行）。 */
+function generateRosterLocked_(quarterId) {
   requireQuarterStage_(quarterId, [QUARTER_STAGE.DRAFT], '生成職事表（Web UI）');
   const result = performRosterGeneration_(quarterId);
 
@@ -719,6 +725,12 @@ function apiVerifyRoster(quarterId, versionNo) {
  */
 function apiDetectChanges(quarterId, versionNo) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('檢查改動', function () { return detectChangesLocked_(quarterId, versionNo); });
+}
+
+/** `apiDetectChanges()` 的內容（在鎖之內執行）。 */
+function detectChangesLocked_(quarterId, versionNo) {
   const result = proposeMinimalFix_(quarterId, versionNo);
   const written = writeProposals_(result);
   const people = indexPeopleById_();

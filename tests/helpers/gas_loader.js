@@ -120,6 +120,11 @@ function buildGasStubs_() {
     // 沒有載入 WebApp.gs 的測試照舊可以直接呼叫那幾個 api；**載入了 WebApp.gs 就用真的那一支**
     //（函式宣告會蓋過這個預設）。權限本身由 tests/round87_nb_api_permission.test.js 測。
     assertSpreadsheetEditorCaller_: function () {},
+    // 第一百一十九輪批次 AD 組：同一做法——沒有載入 MutationLock.gs 的測試，鎖一律當作拿得到；
+    // 載入了就用真的那兩支（鎖本身由 tests/mutation_lock.test.js、round119_ad_locks.test.js 測）。
+    withMutationLock_: function (name, fn) { return fn(); },
+    withMutationLockOrContinue_: function (name, waitMs, fn) { return fn(); },
+    AUTOMATION_LOCK_WAIT_MS: 60000,
     LockService: {
       getDocumentLock: function () { return makeAlwaysAvailableLock_(); },
       getScriptLock: function () { return makeAlwaysAvailableLock_(); },

@@ -187,6 +187,12 @@ function apiSavePerson(payload) {
  */
 function apiAddPerson(payload) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('加入人員', function () { return addPersonLocked_(payload); });
+}
+
+/** `apiAddPerson()` 的內容（在鎖之內執行）。 */
+function addPersonLocked_(payload) {
   const p = payload || {};
   const M = COLUMNS.NAME_MAPPING;
 
@@ -325,6 +331,12 @@ function apiListAliases() {
  */
 function apiSaveAlias(payload) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('儲存別名', function () { return saveAliasLocked_(payload); });
+}
+
+/** `apiSaveAlias()` 的內容（在鎖之內執行）。 */
+function saveAliasLocked_(payload) {
   const p = payload || {};
   const A = COLUMNS.NAME_ALIAS;
 
@@ -371,7 +383,7 @@ function apiSaveAlias(payload) {
     return { ok: true, aliasId: existingId, created: false };
   }
 
-  const newId = 'ALIAS-' + compactTimestamp_();
+  const newId = 'ALIAS-' + compactTimestamp_() + '-' + randomIdSuffix_();
   updates[A.ALIAS_ID] = newId;
   updates[A.SOURCE] = WEBUI_AUDIT_SOURCE;
   appendRowFields_(opened.sheet, opened.headers, updates);

@@ -102,11 +102,19 @@ function withMutationLock_(actionName, fn) {
         '等超過兩分鐘都沒有反應，按「重新整理」看看那一個動作有沒有做完']));
   }
 
+  return runInsideMutationLock_(lock, actionName, fn);
+}
+
+/** 已經拿到鎖：執行，寫好之後放鎖。 */
+function runInsideMutationLock_(lock, actionName, fn) {
   mutationLockDepth_++;
   try {
     return fn();
   } finally {
     mutationLockDepth_--;
+    // 第一百一十九輪批次 AD 組：放鎖之前一定要寫到試算表。Apps Script 的寫入會先留在緩衝，
+    // 放了鎖才寫出的話，下一個動作讀到的最後一行仍是舊的，鎖就沒有作用。
+    try { SpreadsheetApp.flush(); } catch (err) { log_('WARN', 'withMutationLock_ 寫出緩衝失敗（' + actionName + '）：' + err.message); }
     try {
       lock.releaseLock();
     } catch (err) {
@@ -115,4 +123,31 @@ function withMutationLock_(actionName, fn) {
       log_('WARN', 'withMutationLock_ 放鎖失敗（' + actionName + '）：' + err.message);
     }
   }
+}
+
+/** 每日自動排程檢查最多等多久（毫秒）。 */
+const AUTOMATION_LOCK_WAIT_MS = 60000;
+
+/**
+ * 第一百一十九輪批次 AD 組：沒有人在畫面前的動作（每日自動排程）用——等一段時間拿鎖，等不到就照做並記錄。
+ *
+ * 不可以像 `withMutationLock_()` 那樣拒絕：沒有人會再按一次，拒絕就等於那一日的生成、提醒全部沒有做。
+ * 等不到的機會很低（有人同時在做一個超過一分鐘的動作），那時的情況和加鎖之前一樣。
+ * @param {string} actionName 動作名稱
+ * @param {number} waitMs 最多等多久
+ * @param {Function} fn
+ * @returns {*}
+ */
+function withMutationLockOrContinue_(actionName, waitMs, fn) {
+  if (mutationLockDepth_ > 0) return withMutationLock_(actionName, fn);
+  let lock = null;
+  try {
+    const l = LockService.getDocumentLock();
+    if (l.tryLock(waitMs)) lock = l;
+  } catch (err) {
+    log_('WARN', actionName + '：拿不到鎖（' + err.message + '）');
+  }
+  if (lock) return runInsideMutationLock_(lock, actionName, fn);
+  log_('WARN', actionName + '：等了 ' + Math.round(waitMs / 1000) + ' 秒仍有另一個動作在進行，照樣執行');
+  return fn();
 }

@@ -64,12 +64,16 @@ function runFourStageStep1_() {
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('生成中，請稍候…', '四階段流程', 300);
     // 第九十四輪批次 UD 組：同幹事介面〔生成初稿〕一樣，先自動確認該季的事奉人員申報（失敗 ⇒ 下面 catch 顯示錯誤，不生成）
-    autoConfirmPendingSubmissionsForQuarter_(quarterId, UNAVAILABLE_AUTO_CONFIRM_BY.GENERATE);
-    const result = performRosterGeneration_(quarterId);
-
-    // ⚠️ 第五十二輪批次 A 組：造完版本一定要更新公開連結。
-    // 呢條係另一條舊路，但佢造出嚟嘅版本同其餘三個入口一模一樣。
-    const publish = tryPublishPublicRoster_(quarterId);
+    // 第一百一十九輪批次 AD 組：確認申報、生成、更新公開連結在同一把鎖之內
+    let publish = null;
+    const result = withMutationLock_('生成職事表', function () {
+      autoConfirmPendingSubmissionsForQuarter_(quarterId, UNAVAILABLE_AUTO_CONFIRM_BY.GENERATE);
+      const generated = performRosterGeneration_(quarterId);
+      // ⚠️ 第五十二輪批次 A 組：造完版本一定要更新公開連結。
+      // 呢條係另一條舊路，但佢造出嚟嘅版本同其餘三個入口一模一樣。
+      publish = tryPublishPublicRoster_(quarterId);
+      return generated;
+    });
 
     const b = result.blankBreakdown;
     const lines = [

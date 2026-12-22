@@ -554,7 +554,7 @@ function runSeedConfigKeys_() {
   if (ui.alert('補建 Config 參數', lines.join('\n'), ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const written = seedConfigKeys_(plan.missing);
+    const written = withMutationLock_('補建 Config 參數', function () { return seedConfigKeys_(plan.missing); });
     const addedKeys = plan.missing.map(function (s) { return s.key; }).join('\n　');
     writeAuditLog_({
       action: '補建 Config 參數',
@@ -964,12 +964,15 @@ function runGenerateRoster_() {
     SpreadsheetApp.getActiveSpreadsheet().toast('多次生成中，請稍候…', '職事表系統', 300);
 
     // 生成多份候選揀最貼近歷史基準的一份，並建立版本；與 Web UI、自動排程共用同一入口
-    const result = performRosterGeneration_(quarterId);
-
-    // ⚠️ 第五十二輪批次 A 組：造完版本一定要更新公開連結。
-    // 呢個舊入口仍然撳得到（試算表選單），而佢造出嚟嘅版本
-    // 同 Web UI 造嘅完全一樣——所以公開連結一樣要跟住走。
-    const publish = tryPublishPublicRoster_(quarterId);
+    let publish = null;
+    const result = withMutationLock_('生成職事表', function () {
+      const generated = performRosterGeneration_(quarterId);
+      // ⚠️ 第五十二輪批次 A 組：造完版本一定要更新公開連結。
+      // 呢個舊入口仍然撳得到（試算表選單），而佢造出嚟嘅版本
+      // 同 Web UI 造嘅完全一樣——所以公開連結一樣要跟住走。
+      publish = tryPublishPublicRoster_(quarterId);
+      return generated;
+    });
 
     // 第十六輪批次階段 D3：未確認日期的特殊主日要喺完成畫面明確標示出嚟
     // （同「四階段流程 ▸ 步驟 1」嗰個畫面一致，兩邊讀同一個回傳值）。
@@ -1415,7 +1418,7 @@ function runSendStage_() {
 
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('處理中，請稍候…', '職事表系統', 60);
-    const result = sendStage_(target.quarterId, target.versionNo, stage);
+    const result = withMutationLock_('寄送（測試模式）', function () { return sendStage_(target.quarterId, target.versionNo, stage); });
     // 第一百零九輪批次 SA 組：時間預算用完 ⇒ 不可以靜靜停，講明餘下幾位、去哪裏接着寄
     if (result.incomplete) { ui.alert('寄送（測試模式）（未寄完）', describeIncompleteSendForMenu_(result), ui.ButtonSet.OK); return; }
 
@@ -1475,7 +1478,7 @@ function runDetectChanges_() {
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('分析中，請稍候…', '職事表系統', 60);
     const result = proposeMinimalFix_(target.quarterId, target.versionNo);
-    const written = writeProposals_(result);
+    const written = withMutationLock_('檢查改動', function () { return writeProposals_(result); });
 
     const softCount = result.violations.filter(function (v) {
       return v.severity === RULE_LEVELS.SOFT;
@@ -1587,7 +1590,7 @@ function runApplyDecisions_() {
 
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('套用中，請稍候…', '職事表系統', 60);
-    const result = applyDecisions_(batchId);
+    const result = withMutationLock_('套用決定', function () { return applyDecisions_(batchId); });
     const lines = [
       '已建立新版本 ' + result.sheetName,
       '',
@@ -2569,7 +2572,7 @@ function runSeedEmailTemplates_() {
   if (ui.alert('補齊 Email 範本', lines.join('\n'), ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const written = seedEmailTemplates_(plan.missing);
+    const written = withMutationLock_('補齊 Email 範本', function () { return seedEmailTemplates_(plan.missing); });
     ui.alert('補齊 Email 範本', '已新增 ' + written + ' 行範本。', ui.ButtonSet.OK);
   } catch (err) {
     log_('ERROR', 'runSeedEmailTemplates_ 失敗: ' + err.message);

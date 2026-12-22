@@ -139,7 +139,7 @@ console.log('\n=== C 按人分組、精簡清單 ＋「修改」模式 ===');
 console.log('\n=== C 單行寫入：四條區三規矩 ===');
 {
   const save = bodyOf(backend, 'apiSaveRole');
-  const add = bodyOf(backend, 'apiAddRole');
+  const add = bodyOf(backend, 'addRoleLocked_');
   check('★★★★★ 改一行用 writeRowFields_（只改該行該欄，唔整行覆寫）',
     /writeRowFields_\(opened\.sheet, opened\.headers, found\.sheetRow, newValues\)/.test(save));
   check('★★★★★ 用 ID 重新搵列號，唔信前端傳嚟嗰個',

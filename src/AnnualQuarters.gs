@@ -336,7 +336,7 @@ function runAnnualQuartersWizard_() {
     ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const result = executeAnnualQuarters_(plans);
+    const result = withMutationLock_('產生年度季度', function () { return executeAnnualQuarters_(plans); });
     writeAuditLog_({
       action: '產生年度季度',
       targetSheet: SHEETS.QUARTERS,

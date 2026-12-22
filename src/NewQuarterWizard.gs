@@ -307,7 +307,7 @@ function runNewQuarterWizard_() {
   if (ui.alert(title + '（確認）', lines.join('\n'), ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const result = executeNewQuarterWizard_(plan);
+    const result = withMutationLock_('建立新季度', function () { return executeNewQuarterWizard_(plan); });
     ui.alert(
       title + '（完成）',
       '已建立 ' + plan.quarterId + '：Quarters 新增 1 列，ServiceDates 新增 '

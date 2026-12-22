@@ -303,6 +303,13 @@ function apiPreviewUnavailableImpact(payload) {
  */
 function apiSaveUnavailable(payload) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：寫入在鎖之內；更新後的列表在放鎖之後才讀，不阻礙下一筆
+  const saved = withMutationLock_('儲存不能服侍的日期', function () { return saveUnavailableLocked_(payload); });
+  return saved.ok ? Object.assign(saved, readUnavailableAfterSave_((payload || {}).quarterId)) : saved;
+}
+
+/** `apiSaveUnavailable()` 的寫入部分（在鎖之內執行）。 */
+function saveUnavailableLocked_(payload) {
   const p = payload || {};
   const U = COLUMNS.UNAVAILABLE;
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
@@ -381,11 +388,10 @@ function apiSaveUnavailable(payload) {
       newValue: describeFields_(newValues, FIELDS),
       notes: '幹事介面改動：' + personName
     });
-    return Object.assign({ ok: true, unavailableId: existingId, personName: personName, created: false },
-      readUnavailableAfterSave_(p.quarterId));
+    return { ok: true, unavailableId: existingId, personName: personName, created: false };
   }
 
-  const newId = 'UNAV-' + compactTimestamp_();
+  const newId = 'UNAV-' + compactTimestamp_() + '-' + randomIdSuffix_();
   newValues[U.UNAVAILABLE_ID] = newId;
   newValues[U.SOURCE] = WEBUI_AUDIT_SOURCE;
   newValues[U.CREATED_AT] = nowTimestamp_();
@@ -399,8 +405,7 @@ function apiSaveUnavailable(payload) {
     newValue: describeFields_(newValues, FIELDS),
     notes: '幹事介面新增：' + personName
   });
-  return Object.assign({ ok: true, unavailableId: newId, personName: personName, created: true },
-    readUnavailableAfterSave_(p.quarterId));
+  return { ok: true, unavailableId: newId, personName: personName, created: true };
 }
 
 /**

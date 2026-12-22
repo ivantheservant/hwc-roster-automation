@@ -120,7 +120,7 @@ console.log('\n=== D 打錯 PostID 要標出嚟 ===');
 console.log('\n=== D 四條區三規矩 ===');
 {
   const save = bodyOf(backend, 'apiSaveExclusion');
-  const add = bodyOf(backend, 'apiAddExclusion');
+  const add = bodyOf(backend, 'addExclusionLocked_');
   check('★★★★★ 只改該行該欄（writeRowFields_）',
     /writeRowFields_\(opened\.sheet, opened\.headers, found\.sheetRow, newValues\)/.test(save));
   check('★★★★★ 用 ID 重新搵列號，唔信前端傳嚟嗰個',

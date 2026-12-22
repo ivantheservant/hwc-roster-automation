@@ -134,7 +134,9 @@ function runCreateChoirGroup_() {
     const confirm = ui.alert(title, '會在 Posts 加一行：' + choirPostId + '（詩班），只作名單組別'
       + '（ShowInRoster=FALSE、AutoGenerate=FALSE），不會在職事表顯示。\n\n確定要加嗎？', ui.ButtonSet.YES_NO);
     if (confirm !== ui.Button.YES) return;
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+    withMutationLock_('加入詩班名單組別', function () {
+      sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+    });
     writeAuditLog_({
       action: 'CHOIR_GROUP_CREATED',
       targetSheet: SHEETS.POSTS,

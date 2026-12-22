@@ -1053,7 +1053,7 @@ function runSeasonRehearsal_() {
 
   SpreadsheetApp.getActiveSpreadsheet().toast('演練中，可能要幾分鐘…', title, 300);
 
-  const record = executeSeasonRehearsal_(quarterId);
+  const record = withMutationLock_('演練', function () { return executeSeasonRehearsal_(quarterId); });
   const rows = buildSeasonRehearsalRows_(record);
   // ⚠️ 第三十輪批次階段 C2-1：**要接住回傳值**，但個名唔可以令人誤會成行數。
   //

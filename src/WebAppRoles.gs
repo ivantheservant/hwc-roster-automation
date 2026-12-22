@@ -217,6 +217,12 @@ function readExistingRoleIds_() {
  */
 function apiAddRole(payload) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('加入身分', function () { return addRoleLocked_(payload); });
+}
+
+/** `apiAddRole()` 的內容（在鎖之內執行）。 */
+function addRoleLocked_(payload) {
   const p = payload || {};
   const R = COLUMNS.ROLES;
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);

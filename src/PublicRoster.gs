@@ -498,7 +498,7 @@ function runPublishPublicRoster_() {
   if (ui.alert(title, confirmLines.join('\n'), ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const result = publishPublicRoster_(quarterId);
+    const result = withMutationLock_('更新公開連結', function () { return publishPublicRoster_(quarterId); });
     const lines = [
       '✅ 已發佈 ' + result.quarterId + ' v' + result.versionNo,
       '',

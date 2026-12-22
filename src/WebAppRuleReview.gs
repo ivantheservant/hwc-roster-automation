@@ -75,6 +75,12 @@ function apiAnnualQuartersPlan(year) {
  */
 function apiAnnualQuartersExecute(year, confirmText) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('產生年度季度', function () { return annualQuartersExecuteLocked_(year, confirmText); });
+}
+
+/** `apiAnnualQuartersExecute()` 的內容（在鎖之內執行）。 */
+function annualQuartersExecuteLocked_(year, confirmText) {
   if (String(confirmText || '').trim() !== ANNUAL_TOOL_CONFIRM_TEXT) {
     return {
       ok: false,
@@ -166,6 +172,12 @@ function apiAnnualCombinedPlan(year) {
  */
 function apiAnnualCombinedExecute(year, confirmText) {
   assertWebAppRequestAllowed_();
+  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
+  return withMutationLock_('產生年度合堂建議', function () { return annualCombinedExecuteLocked_(year, confirmText); });
+}
+
+/** `apiAnnualCombinedExecute()` 的內容（在鎖之內執行）。 */
+function annualCombinedExecuteLocked_(year, confirmText) {
   if (String(confirmText || '').trim() !== ANNUAL_TOOL_CONFIRM_TEXT) {
     return {
       ok: false,

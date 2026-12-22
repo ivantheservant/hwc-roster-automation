@@ -593,7 +593,7 @@ function runMakeupSendExecute_locked_() {
 
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('補寄中，請稍候…', '補寄未收到的人', 120);
-    const result = executeMakeupSend_(plan);
+    const result = withMutationLock_('補寄未收到的人', function () { return executeMakeupSend_(plan); });
     ui.alert('執行補寄未收到的人（完成）',
       (result.isDryRun ? '模式：DRY_RUN（沒有真正寄出任何電郵）' : '模式：正式寄出') + '\n\n'
         + '嘗試補寄：' + result.attempted + ' 位\n'

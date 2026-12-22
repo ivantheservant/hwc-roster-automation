@@ -2258,16 +2258,16 @@ const MUTATIONS = [
     why: '試算表選單嗰個入口造完版本冇更新公開連結'
       + '——舊入口仍然撳得到，而佢造出嚟嘅版本同 Web UI 造嘅一模一樣',
     file: 'src/Menu.gs',
-    find: '    const publish = tryPublishPublicRoster_(quarterId);',
-    replace: '    const publish = { failed: false, message: \'\' };',
+    find: '      publish = tryPublishPublicRoster_(quarterId);',
+    replace: '      publish = { failed: false, message: \'\' };',
     tests: ['tests/generate_publishes_link.test.js']
   },
   {
     id: 'pub-four-skip',
     why: '四階段流程步驟 1 造完版本冇更新公開連結',
     file: 'src/FourStageFlow.gs',
-    find: '    const publish = tryPublishPublicRoster_(quarterId);',
-    replace: '    const publish = { failed: false, message: \'\' };',
+    find: '      publish = tryPublishPublicRoster_(quarterId);',
+    replace: '      publish = { failed: false, message: \'\' };',
     tests: ['tests/generate_publishes_link.test.js']
   },
   {
@@ -2760,9 +2760,9 @@ const MUTATIONS = [
     why: '幹事撳「重試發佈」嗰粒都經埋「已經係最新就唔使再發」'
       + '——一個「發佈失敗但版本號啱」嘅情況就永遠重試唔到',
     file: 'src/WebAppGuards.gs',
-    find: '    publishPublicRoster_(quarterId);' + '\n'
+    find: 'return publishPublicRoster_(quarterId); });' + '\n'
       + '    const state = readPublicLinkState_(quarterId);',
-    replace: '    tryPublishPublicRoster_(quarterId);' + '\n'
+    replace: 'return tryPublishPublicRoster_(quarterId); });' + '\n'
       + '    const state = readPublicLinkState_(quarterId);',
     tests: ['tests/every_version_publishes.test.js']
   },
@@ -16419,8 +16419,8 @@ const MUTATIONS = [
     id: "z119_ac_single_list",
     why: "逐筆儲存的回覆沒有帶回列表",
     file: "src/WebAppUnavailable.gs",
-    find: "personName: personName, created: true },\n    readUnavailableAfterSave_(p.quarterId));",
-    replace: "personName: personName, created: true });",
+    find: "return saved.ok ? Object.assign(saved, readUnavailableAfterSave_((payload || {}).quarterId)) : saved;",
+    replace: "return saved;",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
@@ -16550,6 +16550,110 @@ const MUTATIONS = [
     find: "while (dashboardStale_ && seen !== staleSeq_ && runActionDepth_ === 0);",
     replace: "while (false);",
     tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ad_unav",
+    why: "逐筆儲存不能服侍的日期沒有加鎖",
+    file: "src/WebAppUnavailable.gs",
+    find: "withMutationLock_('儲存不能服侍的日期', function () { return saveUnavailableLocked_(payload); });",
+    replace: "saveUnavailableLocked_(payload);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_role",
+    why: "加入身分沒有加鎖",
+    file: "src/WebAppRoles.gs",
+    find: "  return withMutationLock_('加入身分', function () { return addRoleLocked_(payload); });",
+    replace: "  return addRoleLocked_(payload);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_elig",
+    why: "儲存崗位資格沒有加鎖",
+    file: "src/WebAppEligibility.gs",
+    find: "  return withMutationLock_('儲存崗位資格', function () { return saveEligibilityBatchLocked_(changes, quarterId); });",
+    replace: "  return saveEligibilityBatchLocked_(changes, quarterId);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_weight",
+    why: "儲存排表偏好沒有加鎖",
+    file: "src/WebAppWeightEdit.gs",
+    find: "  return withMutationLock_('儲存排表偏好', function () { return savePersonPostWeightBatchLocked_(changes, options); });",
+    replace: "  return savePersonPostWeightBatchLocked_(changes, options);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_generate",
+    why: "重新生成職事表沒有加鎖",
+    file: "src/WebApp.gs",
+    find: "  return withMutationLock_('重新生成職事表', function () { return generateRosterLocked_(quarterId); });",
+    replace: "  return generateRosterLocked_(quarterId);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_menu",
+    why: "選單的寄送沒有加鎖",
+    file: "src/Menu.gs",
+    find: "withMutationLock_('寄送（測試模式）', function () { return sendStage_(target.quarterId, target.versionNo, stage); });",
+    replace: "sendStage_(target.quarterId, target.versionNo, stage);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_quarter",
+    why: "建立新季度沒有加鎖",
+    file: "src/NewQuarterWizard.gs",
+    find: "withMutationLock_('建立新季度', function () { return executeNewQuarterWizard_(plan); });",
+    replace: "executeNewQuarterWizard_(plan);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_publish",
+    why: "重試發佈公開連結沒有加鎖",
+    file: "src/WebAppGuards.gs",
+    find: "withMutationLock_('更新公開連結', function () { return publishPublicRoster_(quarterId); });",
+    replace: "publishPublicRoster_(quarterId);",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_daily",
+    why: "每日自動排程沒有加鎖",
+    file: "src/Trigger.gs",
+    find: "  return withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_);",
+    replace: "  return runDailyAutomationSteps_();",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_daily_skip",
+    why: "排程等不到鎖就當日全部不做",
+    file: "src/MutationLock.gs",
+    find: "秒仍有另一個動作在進行，照樣執行');\n  return fn();",
+    replace: "秒仍有另一個動作在進行，照樣執行');\n  return null;",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_flush",
+    why: "放鎖之前沒有寫出緩衝",
+    file: "src/MutationLock.gs",
+    find: "    try { SpreadsheetApp.flush(); }",
+    replace: "    try { }",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_suffix",
+    why: "編號沒有隨機尾碼 ⇒ 同一秒撞號",
+    file: "src/WebAppUnavailable.gs",
+    find: "'UNAV-' + compactTimestamp_() + '-' + randomIdSuffix_();",
+    replace: "'UNAV-' + compactTimestamp_();",
+    tests: ["tests/round119_ad_locks.test.js"]
+  },
+  {
+    id: "z119_ad_read_in",
+    why: "讀更新後的列表時仍鎖住，下一筆要等",
+    file: "src/WebAppUnavailable.gs",
+    find: "function () { return saveUnavailableLocked_(payload); });",
+    replace: "function () { const r = saveUnavailableLocked_(payload); return r.ok ? Object.assign(r, readUnavailableAfterSave_(payload.quarterId)) : r; });",
+    tests: ["tests/round119_ad_locks.test.js"]
   }
 ];
 

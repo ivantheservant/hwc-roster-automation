@@ -479,7 +479,7 @@ function runAnnualCombinedWizard_() {
   if (ui.alert(title + '（確認）', lines.join('\n'), ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   try {
-    const result = writeAnnualCombinedSundays_(plan);
+    const result = withMutationLock_('產生年度合堂建議', function () { return writeAnnualCombinedSundays_(plan); });
     writeAuditLog_({
       action: '產生年度合堂建議',
       targetSheet: SHEETS.SPECIAL_SUNDAYS,

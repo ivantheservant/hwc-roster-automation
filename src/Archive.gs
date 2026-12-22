@@ -475,7 +475,7 @@ function runArchiveExecute_() {
 
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast('封存中，請稍候…', '封存舊季度資料', 120);
-    const result = executeArchive_(plan);
+    const result = withMutationLock_('封存舊季度資料', function () { return executeArchive_(plan); });
     writeAuditLog_({
       action: '封存舊季度資料',
       targetSheet: SHEETS.SEND_LOG + '／' + SHEETS.ROSTER_ASSIGNMENTS,
