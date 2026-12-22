@@ -71,7 +71,7 @@ check('★★★★★ FineTune 的建議原因亦用 joinReasonParts_（不會�
 
 // 建議表格註：原因以「。」結尾時不會「。。」
 check('★★★★★ 建議表格註接「。原本是」之前先去掉原因結尾的標點',
-  /'系統改了這一格。原因：' \+ trimSentenceEnd_\(p\.reason \|\| p\.brokenRuleId\)/.test(read('src/SuggestionSheet.gs')));
+  /'系統改了這一格。原因：' \+ trimSentenceEnd_\(p\.reason \|\| RULE_REASON_UNKNOWN_TEXT\)/.test(read('src/SuggestionSheet.gs')));
 
 // 全域：src 使用者可見字串（引號內）沒有「。；」「；。」「。。」
 {

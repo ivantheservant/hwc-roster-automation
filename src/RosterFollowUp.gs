@@ -1,7 +1,7 @@
 /**
  * 第一百一十九輪批次 AF 組：生成之後「有沒有問題、是哪一格、為甚麼、可以怎樣做」。
  *
- * 完成窗和狀態卡用同一個計算：讀最新一版的派工紀錄，再用生成器現有的逐人規則判斷
+ * 完成窗、狀態卡、職事表工作表「⚠ 未能安排」一格的備註（第一百二十輪 BD 組）用同一個計算：讀最新一版的派工紀錄，再用生成器現有的逐人規則判斷
  * （`evaluateViolations_()`）即時計算，不另寫一套規則，亦不記住生成當時的文字——
  * 所以那些格填好、儲存之後，提示自然消失。
  *
@@ -39,6 +39,10 @@ const FOLLOW_UP_RULE_TEXT = {
 };
 
 const FOLLOW_UP_AVAILABLE_LABEL = '當日可以做';
+/** 特別主日鎖定了崗位，而那一格沒有現有的人。 */
+const LOCKED_GAP_REASON_TEXT = '這個特別主日鎖定了這個崗位，但沒有現有的人可以保留。';
+/** 計算不到逐人原因時的說法（不可以退回規則代號）。 */
+const GAP_REASON_FALLBACK_TEXT = '系統找不到當日可以擔任這個崗位的人，需要人手處理。';
 
 /**
  * 一個崗位某一格的名稱（多過一格才加編號）。
@@ -142,6 +146,81 @@ function explainGapCell_(state) {
     reason: '名單上 ' + pool.length + ' 人：' + order.map(function (l) { return counts[l] + ' 人' + l; }).join('、') + '。',
     people: people
   };
+}
+
+/**
+ * 一格派工紀錄 ⇒ 排不到人的原因。完成窗、狀態卡、工作表備註全部經這裏。**純函式。**
+ * @param {function(Object): Object} stateOf `followUpStateBuilder_()` 的結果
+ * @param {Object} cell 派工紀錄
+ * @returns {{reason: string, people: string[]}}
+ */
+function explainGapAssignment_(stateOf, cell) {
+  return cell.assignSource === ASSIGN_SOURCE.LOCKED
+    ? { reason: LOCKED_GAP_REASON_TEXT, people: [] }
+    : explainGapCell_(stateOf(cell));
+}
+
+/**
+ * 逐格寫出排不到人的原因，供工作表備註使用。計算失敗不可以令生成或套用失敗 ⇒ 改用一句通用說明。
+ * @param {Object} context 生成器或 fine-tune context
+ * @param {Object[]} assignments 全季派工（最後結果）
+ * @returns {function({serviceDate: string, postId: string, slotIndex: number}): ?string}
+ *   回傳 null ＝ 那一格不是「未能安排」
+ */
+function gapReasonLookup_(context, assignments) {
+  const keyOf = function (c) { return cellKey_(c.serviceDate, c.postId, c.slotIndex); };
+  const gaps = {};
+  try {
+    summariseBlankAssignments_(assignments).genuineGapCells.forEach(function (c) { gaps[keyOf(c)] = true; });
+  } catch (err) {
+    log_('WARN', 'gapReasonLookup_：分不出哪些格排不到人：' + err.message);
+  }
+  let byKey = null;
+  let stateOf = null;
+  return function (cell) {
+    const key = keyOf(cell);
+    if (!gaps[key]) return null;
+    try {
+      if (!stateOf) {
+        // fine-tune context 沒有個人配額（「盡量」規則才用到，不影響排不到人的原因）
+        stateOf = followUpStateBuilder_(Object.assign({ quotaByPerson: {} }, context), assignments);
+        byKey = {};
+        assignments.forEach(function (a) { byKey[keyOf(a)] = a; });
+      }
+      return explainGapAssignment_(stateOf, byKey[key]).reason;
+    } catch (err) {
+      log_('WARN', 'gapReasonLookup_：' + key + ' 計算不到原因：' + err.message);
+      return GAP_REASON_FALLBACK_TEXT;
+    }
+  };
+}
+
+/**
+ * 套用申報之後找不到替補的格：在原有的說明後面加上名單上各人的情況。就地修改。
+ * @param {Object} context fine-tune context（已包括今次申報的不能服侍日子）
+ * @param {Object[]} assignments 套用之後的全季派工
+ * @param {Array<{serviceDate: string, postId: string, slotIndex: number, reason: string}>} cells 待補格
+ * @returns {void}
+ */
+function addGapReasons_(context, assignments, cells) {
+  if (cells.length === 0) return;
+  const reasonOf = gapReasonLookup_(context, assignments);
+  cells.forEach(function (c) { c.reason += '。' + (reasonOf(c) || GAP_REASON_FALLBACK_TEXT); });
+}
+
+/**
+ * 生成之後：排不到人的格，警告（＝工作表備註）改用最後結果計算的原因。
+ * 生成途中的原因只反映當時排到哪裏，和完成窗、狀態卡按整份表計算的不會一樣。
+ * @param {Object} context 生成器 context
+ * @param {{assignments: Object[], warnings: Object[]}} roster `buildRoster_()` 的結果
+ * @returns {Object[]} 新的警告清單
+ */
+function explainGapWarnings_(context, roster) {
+  const reasonOf = gapReasonLookup_(context, roster.assignments);
+  return roster.warnings.map(function (w) {
+    const reason = reasonOf(w);
+    return reason === null ? w : Object.assign({}, w, { reason: reason });
+  });
 }
 
 /** 一項違規 ⇒ 短句。同日已有其他崗位的，寫出是哪個崗位。 */
@@ -253,9 +332,7 @@ function buildRosterFollowUp_(context, assignments) {
 
   const gaps = gapCells.map(function (c) {
     const cell = byKey[keyOf(c)];
-    const why = cell.assignSource === ASSIGN_SOURCE.LOCKED
-      ? { reason: '這個特別主日鎖定了這個崗位，但沒有現有的人可以保留。', people: [] }
-      : explainGapCell_(stateOf(cell));
+    const why = explainGapAssignment_(stateOf, cell);
     return { serviceDate: c.serviceDate, postId: c.postId, slotIndex: c.slotIndex,
       label: sameDayHumanDate_(c.serviceDate) + '　' + followUpCellName_(context.posts, c.postId, c.slotIndex),
       reason: why.reason, people: why.people };

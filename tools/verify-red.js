@@ -10221,8 +10221,8 @@ const MUTATIONS = [
     id: "rb-note-no-trim",
     why: "建議表格註原因後再加「。」",
     file: "src/SuggestionSheet.gs",
-    find: "'系統改了這一格。原因：' + trimSentenceEnd_(p.reason || p.brokenRuleId)",
-    replace: "'系統改了這一格。原因：' + (p.reason || p.brokenRuleId)",
+    find: "'系統改了這一格。原因：' + trimSentenceEnd_(p.reason || RULE_REASON_UNKNOWN_TEXT)",
+    replace: "'系統改了這一格。原因：' + (p.reason || RULE_REASON_UNKNOWN_TEXT)",
     tests: ["tests/round91_rb_wording.test.js"]
   },
   {
@@ -17086,6 +17086,158 @@ const MUTATIONS = [
     find: "    if (!m) throw new Error('認不出 git grep 的輸出格式，不可以當作沒有問題繼續');",
     replace: "    if (!m) return;",
     tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bd_note",
+    why: "生成後備註不再用狀態卡的原因",
+    file: "src/Generator.gs",
+    find: "  result.warnings = explainGapWarnings_(context, result);\n",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_apply",
+    why: "套用申報後待補格的備註沒有名單上各人的情況",
+    file: "src/RequestsApply.gs",
+    find: "  addGapReasons_(plan.context, assignments, pendingBackfillCells);\n",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_locked",
+    why: "鎖定而沒有人的格不用狀態卡同一句",
+    file: "src/RosterFollowUp.gs",
+    find: "  return cell.assignSource === ASSIGN_SOURCE.LOCKED\n",
+    replace: "  return false\n",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_fallback",
+    why: "計算不到原因時拋錯，令生成或套用失敗",
+    file: "src/RosterFollowUp.gs",
+    find: "      return GAP_REASON_FALLBACK_TEXT;\n",
+    replace: "      throw err;\n",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_keep",
+    why: "有人的格的規則提示都被改掉",
+    file: "src/RosterFollowUp.gs",
+    find: "    if (!gaps[key]) return null;\n",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_mutex",
+    why: "同日互斥的原因又寫崗位代號",
+    file: "src/Generator.gs",
+    find: "clash.map(function (id) { return findPost_(state.context.posts, id).postNameTC; }).join('、')",
+    replace: "clash.join('、')",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_consec",
+    why: "連續兩週的原因又寫設定欄名稱",
+    file: "src/Generator.gs",
+    find: "        '上一週同崗位已是此人'));",
+    replace: "        '上一週同崗位已是此人（Posts.AllowConsecutive=' + post.allowConsecutive + '）'));",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_unknown",
+    why: "建議表備註沒有原因時退回規則代號",
+    file: "src/SuggestionSheet.gs",
+    find: "'這一格違反了規則（' + (p.reason || RULE_REASON_UNKNOWN_TEXT)",
+    replace: "'這一格違反了規則（' + (p.reason || p.brokenRuleId)",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_fill",
+    why: "做法沒有寫明要勾「保留我的安排」",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "不在這個崗位名單的人，要勾「保留我的安排」；",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_cancel",
+    why: "只有取消時又叫人避開日期",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "changes.some((c) => c.add.length > 0)",
+    replace: "true",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_mixed",
+    why: "有新增時沒有寫要避開日期",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "changes.some((c) => c.add.length > 0)",
+    replace: "false",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_closegrid",
+    why: "整表輸入關閉後，過時的狀態卡沒有更新",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "requestCloseModal(closeModalKeepScreen_)",
+    replace: "requestCloseModal()",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_closelist",
+    why: "列表關閉時又鎖住整個畫面",
+    file: "src/ui/ScriptZone3.html",
+    find: "      openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalKeepScreen_(), '')]);\n      return;",
+    replace: "      openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalAndRefresh(), '')]);\n      return;",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_closeall",
+    why: "全部季度的列表關閉時又鎖住整個畫面",
+    file: "src/ui/ScriptZone3.html",
+    find: "      nodes.push(box);\n    }\n\n    openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalKeepScreen_(), '')]);",
+    replace: "      nodes.push(box);\n    }\n\n    openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalAndRefresh(), '')]);",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_always",
+    why: "已經是最新仍然再載入一次",
+    file: "src/ui/Script.html",
+    find: "    if (dashboardStale_ || dashboardLoadFailed_) refreshDashboardInBackground_();",
+    replace: "    refreshDashboardInBackground_();",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_retry",
+    why: "上一次更新失敗，關閉時不再試",
+    file: "src/ui/Script.html",
+    find: "    if (dashboardStale_ || dashboardLoadFailed_) refreshDashboardInBackground_();",
+    replace: "    if (dashboardStale_) refreshDashboardInBackground_();",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_mark",
+    why: "背景更新期間沒有寫明是舊資料",
+    file: "src/ui/Script.html",
+    find: "    showDashboardUpdating_(true);\n",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_unmark",
+    why: "更新完成後標示不消失",
+    file: "src/ui/Script.html",
+    find: "      showDashboardUpdating_(false);\n",
+    replace: "",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
+  },
+  {
+    id: "z120_bd_gap",
+    why: "兩個按鈕之間又沒有間距",
+    file: "src/ui/ScriptZone3.html",
+    find: "    ], 'row row-right'));   // 第一百二十輪",
+    replace: "    ], 'row-right'));   // 第一百二十輪",
+    tests: ["tests/round120_bd_small_fixes.test.js"]
   }
 ];
 

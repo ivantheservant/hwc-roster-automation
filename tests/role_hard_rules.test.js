@@ -277,7 +277,8 @@ console.log('\n=== B3 路徑一：全部候選人都唔符合身分時，留空�
   const cell = result.assignments[0];
   checkEqual('★★★★★ 冇任何合資格身分嘅人時，格子留空（絕不為咗填滿而違反硬規則）', cell.personId, '');
   check('★★★ 留空原因講得出係身分規則（唔係一句含糊嘅「排唔到」）',
-    result.warnings.some((w) => String(w.reason || '').indexOf('HARD_ROLE_REQUIRED') !== -1),
+    // 第一百二十輪 BD 組：原因改為白話，不寫規則代號（和完成窗、狀態卡同一個函式）
+    result.warnings.some((w) => /當日沒有所需身分/.test(w.reason || '') && !/[A-Z]{2,}_[A-Z]/.test(w.reason)),
     JSON.stringify(result.warnings.map((w) => w.reason)));
 }
 

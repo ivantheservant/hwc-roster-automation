@@ -1041,6 +1041,7 @@
   async function refreshDashboardInBackground_(failText) {
     if (backgroundRefreshing_) return;
     backgroundRefreshing_ = true;
+    showDashboardUpdating_(true);
     try {
       let seen;
       do { seen = staleSeq_; await loadDashboard({ keepModal: true }); } while (dashboardStale_ && seen !== staleSeq_ && runActionDepth_ === 0);
@@ -1048,7 +1049,23 @@
       if (modalOpen) setStatus(failText || (SAVED_NOT_REFRESHED_TITLE + '（狀態卡）。不用再儲存一次；關閉這個視窗後按頁頂的「重新整理」。'), true);
     } finally {
       backgroundRefreshing_ = false;
+      showDashboardUpdating_(false);
     }
+  }
+
+  /**
+   * 第一百二十輪 BD 組：背景更新期間，狀態卡最上面寫明現在看到的是更新之前的資料。
+   * 更新失敗由 `loadDashboard()` 的頁頂通知寫明「畫面上的數字可能不是最新的」。
+   */
+  function showDashboardUpdating_(on) {
+    let note = document.getElementById('dashboardUpdating');
+    if (!note) {
+      if (!on) return;
+      note = make('div', { text: '正在更新狀態卡，現在看到的是更新之前的資料。', className: 'muted' });
+      note.id = 'dashboardUpdating';
+      el('statusText').insertAdjacentElement('beforebegin', note);
+    }
+    note.hidden = !on;
   }
 
   async function runAction(label, action, steps) {
@@ -2194,6 +2211,16 @@
     clear(el('modalActions'));
     clearModalStatus_();
     modalOpen = false;
+  }
+
+  /**
+   * 第一百二十輪 BD 組：關閉視窗而不鎖畫面。
+   * 儲存時已經在背景更新過狀態卡、之後沒有再改動 ⇒ 不用再載入一次（之前每次都要等 10 至 20 秒）。
+   * 仍然過時（之後再改動過，或者上一次更新失敗）⇒ 在背景更新。
+   */
+  function closeModalKeepScreen_() {
+    closeModal();
+    if (dashboardStale_ || dashboardLoadFailed_) refreshDashboardInBackground_();
   }
 
   /** 關彈窗＋重新載入整頁狀態。動作完成／取消一律行呢個。 */

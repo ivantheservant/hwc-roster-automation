@@ -242,7 +242,7 @@
     nodes.push(row([
       button('＋ 新增一筆', () => openUnavailableEditor(null), ''),
       button('整表輸入', () => openUnavailableGrid(), 'secondary')
-    ], 'row-right'));
+    ], 'row row-right'));   // 第一百二十輪 BD 組：只寫 row-right 沒有間距（間距由 .row 提供）
 
     // ── 第七十五輪批次 CM 組：預設只顯示呢一季 ───────────────────
     const showAll = unavailableShowAll_;
@@ -286,7 +286,7 @@
       }));
     }
     if (!showAll) {
-      openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalAndRefresh(), '')]);
+      openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalKeepScreen_(), '')]);
       return;
     }
 
@@ -319,7 +319,7 @@
       nodes.push(box);
     }
 
-    openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalAndRefresh(), '')]);
+    openModal('不能服侍的日期', nodes, [button('關閉', () => closeModalKeepScreen_(), '')]);
   }
 
   /* ══════════════════════════════════════════════════════════════

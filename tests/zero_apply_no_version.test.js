@@ -70,6 +70,7 @@ function runTail(opts) {
   gas.writeAssignments_ = function () { calls.push('writeAssignments_'); };
   gas.registerVersion_ = function () { calls.push('registerVersion_'); };
   gas.markPendingBackfillCells_ = function () { calls.push('markPendingBackfillCells_'); };
+  gas.addGapReasons_ = function () {};   // 第一百二十輪 BD 組：備註原因由 round120_bd_small_fixes 測
   gas.writeNewEligibilityRows_ = function () { calls.push('writeNewEligibilityRows_'); return 0; };
   gas.writeNewUnavailableRows_ = function () { calls.push('writeNewUnavailableRows_'); return 0; };
   gas.writeRequestOutcomes_ = function () { calls.push('writeRequestOutcomes_'); };

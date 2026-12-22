@@ -320,7 +320,7 @@
     ], [
       button('儲存', () => ugConfirmSave_(), ''),
       button('返回列表', () => requestCloseModal(() => renderUnavailable('')), 'secondary'),
-      button('關閉', () => requestCloseModal(), 'secondary')
+      button('關閉', () => requestCloseModal(closeModalKeepScreen_), 'secondary')
     ]);
     el('modalBackdrop').classList.add('modal-wide');
     setModalGuard_({ count: ugUnsavedCount_, back: renderUnavailableGrid });
@@ -345,7 +345,11 @@
     if (changes.some((c) => c.remove.length > 0)) nodes.push(para('取消的紀錄不會刪除，只會標示為「已取消」。', 'muted'));
     if (ug_.versionNo >= 0) {
       nodes.push(make('div', {
-        text: '這一季已經有職事表（第 ' + ug_.versionNo + ' 版），不會自己改。儲存之後要按〔請系統幫我調整〕，系統才會避開這些日期。',
+        // 第一百二十輪 BD 組：只有取消 ⇒ 沒有日期要避開，改為寫怎樣才會安排這些人
+        text: '這一季已經有職事表（第 ' + ug_.versionNo + ' 版），不會自己改。'
+          + (changes.some((c) => c.add.length > 0)
+            ? '儲存之後要按〔請系統幫我調整〕，系統才會避開這些日期。'
+            : '取消之後，要按〔請系統幫我調整〕或者自己在職事表填名字，才會安排這些人。'),
         className: 'vio vio-warn'
       }));
     }

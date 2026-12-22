@@ -176,8 +176,16 @@ const ALWAYS_LOADED = ['ArgShape.gs', 'SendWarnings.gs', 'EditableCopy.gs', 'Eli
   'PreAssign.gs', 'PreseasonChange.gs', 'RolloutAudience.gs', 'SendAudience.gs', 'UnavailableInvite.gs', 'AdminTools.gs',
   'RosterOutput.gs', 'SendBatch.gs', 'AnnounceChair.gs', 'CombinedNoAuto.gs', 'PostSpread.gs'];   // 第一百零九輪批次 SA 組：寄出路徑都會叫 SendBatch.gs   // 第一百零二輪批次 OA 組：AdminTools.gs〔補建設定及範本〕會叫 planPostOutputOrderSeed_()   // 第一百零一輪批次 ZB／ZE 組：RolloutAudience.gs（寄信、個人連結頁都會叫）
 
+// 第一百二十輪 BD 組：生成（Generator.gs）及套用申報（RequestsApply.gs）的工作表備註，
+// 和完成窗、狀態卡用同一個函式計算原因（RosterFollowUp.gs）。這個檔案最外層的常數要用到
+// Constants.gs，所以排在最後，不放在 ALWAYS_LOADED。
+const NEEDS_FOLLOW_UP = ['Generator.gs', 'RequestsApply.gs'];
+
 function loadGasSource(files, overrides) {
-  const requested = files || FILES_FOR_GENERATOR;
+  let requested = files || FILES_FOR_GENERATOR;
+  if (requested.indexOf('RosterFollowUp.gs') === -1 && NEEDS_FOLLOW_UP.some(function (n) { return requested.indexOf(n) !== -1; })) {
+    requested = requested.concat(['RosterFollowUp.gs']);
+  }
   const list = ALWAYS_LOADED.filter(function (n) {
     return requested.indexOf(n) === -1;
   }).concat(requested);

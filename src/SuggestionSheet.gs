@@ -442,7 +442,7 @@ function buildSuggestionState_(quarterId, start, allowedKeys) {
     if (!p.suggestedPersonId) {
       // 找不到替補：不改那一格，但要在備註講明——
       // 不講的話，幹事會以為系統看不到那個問題。
-      notes[key] = '這一格違反了規則（' + (p.reason || p.brokenRuleId)
+      notes[key] = '這一格違反了規則（' + (p.reason || RULE_REASON_UNKNOWN_TEXT)
         + '），但系統找不到任何合資格又沒有衝突的人可以換。要你自己決定。';
       return;
     }
@@ -465,7 +465,7 @@ function buildSuggestionState_(quarterId, start, allowedKeys) {
     notes[key] = p.kind === 'FILL_GAP'
       ? ('這一格本來排不出（⚠ 未能安排）。系統建議派 「'
         + (p.suggestedName || '（空白）') + '」。')
-      : ('系統改了這一格。原因：' + trimSentenceEnd_(p.reason || p.brokenRuleId)
+      : ('系統改了這一格。原因：' + trimSentenceEnd_(p.reason || RULE_REASON_UNKNOWN_TEXT)
         + '。原本是「' + (p.manualName || '（空白）') + '」，改成「'
         + (p.suggestedName || '（空白）') + '」。');
   });
@@ -1831,6 +1831,9 @@ function buildMyChangeRows_(context, changes, titleChanges) {
     })
   };
 }
+
+/** 沒有原因文字時的說法——備註不可以寫規則代號（第一百二十輪 BD 組）。 */
+const RULE_REASON_UNKNOWN_TEXT = '不符合排表規則';
 
 /**
  * 第八十三輪批次 JB 組：系統改一格嘅原因（人話）——「調整之前」同結果窗共用，唔各自寫。

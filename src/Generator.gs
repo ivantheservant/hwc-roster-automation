@@ -543,7 +543,7 @@ function buildRoster_(context) {
             : '';
           assignments.push(makeAssignment_(baseRow, lockedPersonId, lockedName, ASSIGN_SOURCE.LOCKED, []));
           if (!lockedPersonId) {
-            warnings.push(makeWarning_(baseRow, '', '此崗位在該特別主日被 LockPostIDs 鎖定，但沒有現有人選可保留，需人手填寫'));
+            warnings.push(makeWarning_(baseRow, '', '這個崗位在這個特別主日已鎖定，但沒有現有的人可以保留，需要人手填寫'));
           } else {
             registerAssigned_(lockedPersonId, post, serviceDate, weekByPost, weekByPerson, quarterCount, lastServed, postCount);
           }
@@ -611,6 +611,8 @@ function buildRoster_(context) {
   // 第八十五輪批次 LD 組：貪心法之後補空格——留空數不可以多過人手檢查的最少留空數
   const result = { assignments: assignments, warnings: warnings, teamPlan: teamPlan };
   result.blankRepair = repairRosterBlanksWithStaffingFlow_(context, result);
+  // 第一百二十輪 BD 組：排不到人的格，備註和完成窗、狀態卡用同一個原因（按補空格之後的整份表計算）
+  result.warnings = explainGapWarnings_(context, result);
   return result;
 }
 
@@ -862,19 +864,12 @@ function pickPerson_(state) {
 
   const clean = scored.filter(function (c) { return !c.hasHard; });
   if (clean.length === 0) {
-    const violatedRuleIds = {};
-    scored.forEach(function (c) {
-      c.violations.forEach(function (v) {
-        if (v.level === RULE_LEVELS.HARD) violatedRuleIds[v.ruleId] = true;
-      });
-    });
     return {
       personId: '',
       violations: [],
       forced: false,
-      reason: '此崗位合資格人選在本週全部違反 HARD 規則（'
-        + Object.keys(violatedRuleIds).sort().join('、') + '），系統選擇留空，'
-        + '不會為了填滿格子而違反硬規則'
+      // 第一百二十輪 BD 組：不寫規則代號。逐人原因在生成完成後按整份表計算（explainGapWarnings_）
+      reason: '名單上的人當日全部不能擔任這個崗位，系統留空，不會為了填滿而違反一定要遵守的規則'
     };
   }
   const finalists = clean;
@@ -1373,7 +1368,8 @@ function evaluateViolations_(personId, state) {
     });
     if (clash.length > 0) {
       violations.push(makeViolation_(rules, RULE_IDS.MUTEX_GROUP,
-        '本週已派同組崗位 (' + post.mutexGroup + '): ' + clash.join(',')));
+        '同日已安排' + clash.map(function (id) { return findPost_(state.context.posts, id).postNameTC; }).join('、')
+          + '，不可以再做這個崗位'));
     }
   }
 
@@ -1405,7 +1401,7 @@ function evaluateViolations_(personId, state) {
     const lastWeekSamePost = state.previousWeek[post.postId] || [];
     if (lastWeekSamePost.indexOf(personId) !== -1) {
       violations.push(makeViolation_(rules, RULE_IDS.NO_CONSECUTIVE,
-        '上一週同崗位已是此人（Posts.AllowConsecutive=' + post.allowConsecutive + '）'));
+        '上一週同崗位已是此人'));
     }
   }
 

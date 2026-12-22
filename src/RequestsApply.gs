@@ -745,6 +745,10 @@ function applyRequests_(plan, confirmedSheetRows, basis, versionNote, gridOverri
     };
   }
 
+  // 第一百二十輪 BD 組：待補格的備註寫明名單上各人的情況，和狀態卡同一個原因。
+  // 在寫入任何工作表之前計算（計算不到會改用通用說明，不會拋錯）。
+  addGapReasons_(plan.context, assignments, pendingBackfillCells);
+
   // 先建 grid 工作表：若名稱衝突會在寫入長表之前就中止，避免留下孤兒資料列
   // （同 MultiRun.gs 的 performRosterGeneration_() 既有慣例）。
   const sheetName = createRosterSheet_(plan.quarterId, newVersionNo, assignments, warnings);

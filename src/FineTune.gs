@@ -582,7 +582,7 @@ function findStateViolations_(state, context) {
     if (isRuleEnabled_(rules, RULE_IDS.NO_AUTO_GENERATE)
         && isNoAutoGenerateViolation_(post, sourceOf(cell))
         && !isCarriedOverFromBase_(cell, originalOf(cell))) {
-      add(cell, RULE_IDS.NO_AUTO_GENERATE, 'AutoGenerate=FALSE 的崗位被派人');
+      add(cell, RULE_IDS.NO_AUTO_GENERATE, '這個崗位由人手填寫，不應該由系統安排');
     }
 
     // ---- 第十六輪批次階段 B：教會新規則 1／2（身分限制）----
