@@ -28,7 +28,7 @@ const weights = function (list) {
 const fixed = function (id, postId, n) { return { personId: id, postId: postId, targetCount: n, target: n }; };
 const row = function (o) {
   const r = {};
-  r[W.WEIGHT_ID] = o.id || 'W1'; r[W.PERSON_ID] = o.personId || 'P001'; r[W.POST_ID] = o.postId || 'DEACON'; r[W.ADJUST] = o.adjust === undefined ? '' : o.adjust;
+  r[W.WEIGHT_ID] = o.id || 'W1'; r[W.PERSON_ID] = o.personId || 'P9001'; r[W.POST_ID] = o.postId || 'DEACON'; r[W.ADJUST] = o.adjust === undefined ? '' : o.adjust;
   if (o.target !== undefined) r[W.TARGET_COUNT] = o.target;
   r[W.REASON] = '堂委決議'; r[W.EFFECTIVE_FROM] = o.from || ''; r[W.EFFECTIVE_TO] = o.to || ''; r[W.ACTIVE] = 'TRUE'; r[W.CREATED_AT] = o.createdAt || '';
   return r;
@@ -37,32 +37,32 @@ const readRows = function (rows, base) {
   gas.readOptionalSheet_ = function () { return rows; };
   return gas.readActivePersonPostWeights_('2099-01-01', 'Pacific/Auckland', base);
 };
-const prevOf = function (n) { return { prev: { label: '上一季', byKey: { 'P001|DEACON': n } }, historicalByKey: {}, pastQuarterCount: 1 }; };
+const prevOf = function (n) { return { prev: { label: '上一季', byKey: { 'P9001|DEACON': n } }, historicalByKey: {}, pastQuarterCount: 1 }; };
 
 console.log('=== 讀取 ===');
 {
-  const targets = [0, 1, 5].map(function (n) { return readRows([row({ target: 2, adjust: -1 })], prevOf(n)).byKey['P001|DEACON'].target; });
+  const targets = [0, 1, 5].map(function (n) { return readRows([row({ target: 2, adjust: -1 })], prevOf(n)).byKey['P9001|DEACON'].target; });
   check('有填 TargetCount ⇒ 目標固定，不看上一季，Adjust 不計', J(targets) === '[2,2,2]', J(targets));
-  const old = [undefined, '', null].map(function (t) { return readRows([row({ target: t, adjust: 1 })], prevOf(2)).byKey['P001|DEACON']; });
+  const old = [undefined, '', null].map(function (t) { return readRows([row({ target: t, adjust: 1 })], prevOf(2)).byKey['P9001|DEACON']; });
   check('沒有這一欄、空白 ⇒ 照舊用 Adjust', old.every(function (e) { return e.target === 3 && e.targetCount === null; }), J(old));
-  const zero = readRows([row({ target: 0 })], prevOf(3)).byKey['P001|DEACON'];
+  const zero = readRows([row({ target: 0 })], prevOf(3)).byKey['P9001|DEACON'];
   check('填 0 是固定 0 次，不是空白', !!zero && zero.target === 0 && zero.targetCount === 0, J(zero));
-  const bad = readRows(['9', '-1', '1.5', 'x'].map(function (t, i) { return row({ target: t, id: 'W' + i, personId: 'P00' + (i + 1) }); }), prevOf(1));
+  const bad = readRows(['9', '-1', '1.5', 'x'].map(function (t, i) { return row({ target: t, id: 'W' + i, personId: 'P900' + (i + 1) }); }), prevOf(1));
   check('超出 0–8 或不是整數 ⇒ 不生效並列出', bad.rows.length === 0 && bad.invalid.length === 4 && bad.invalid[0].field === 'TargetCount' && /0 到 8/.test(bad.invalid[0].reason), J(bad));
   const own = readRows([row({ target: 2 }), row({ id: 'W2', adjust: 0, from: '2099-01-01', to: '2099-03-31' })], prevOf(1));
   check('這一季「照一般排」蓋過長期的固定次數', own.rows.length === 0, J(own.rows));
-  const noBase = readRows([row({ target: 2 }), row({ personId: 'P002', adjust: 1 })], undefined);
-  check('未有基準資料：固定次數照樣算得到，Adjust 照舊是 null', noBase.byKey['P001|DEACON'].target === 2 && noBase.byKey['P002|DEACON'].target === null, J(noBase.byKey));
+  const noBase = readRows([row({ target: 2 }), row({ personId: 'P9002', adjust: 1 })], undefined);
+  check('未有基準資料：固定次數照樣算得到，Adjust 照舊是 null', noBase.byKey['P9001|DEACON'].target === 2 && noBase.byKey['P9002|DEACON'].target === null, J(noBase.byKey));
 }
 
 console.log('=== 計分 ===');
 {
   const score = function (w, already) {
-    return gas.computePersonPostWeightBonus_('P001', { post: { postId: 'DEACON' }, postCount: { 'P001|DEACON': already }, context: { personPostWeights: weights([w]) } });
+    return gas.computePersonPostWeightBonus_('P9001', { post: { postId: 'DEACON' }, postCount: { 'P9001|DEACON': already }, context: { personPostWeights: weights([w]) } });
   };
-  const minus = { personId: 'P001', postId: 'DEACON', adjust: -1, target: 1 };
-  const plus = { personId: 'P001', postId: 'DEACON', adjust: 1, target: 1 };
-  check('固定次數、「少做」達標 ⇒ 扣分大過平均分配上限；再多扣更多', [fixed('P001', 'DEACON', 1), minus].every(function (w) {
+  const minus = { personId: 'P9001', postId: 'DEACON', adjust: -1, target: 1 };
+  const plus = { personId: 'P9001', postId: 'DEACON', adjust: 1, target: 1 };
+  check('固定次數、「少做」達標 ⇒ 扣分大過平均分配上限；再多扣更多', [fixed('P9001', 'DEACON', 1), minus].every(function (w) {
     return score(w, 0) === 45 && score(w, 1) === -700 && score(w, 2) === -745; }) && gas.PERSON_POST_TARGET_REACHED_PENALTY > gas.POST_SPREAD_PENALTY_CAP + 110);
   check('「多做」的計分不變（達標 0、超出每次 45）', score(plus, 0) === 45 && score(plus, 1) === 0 && score(plus, 2) === -45);
   const c = function (id, penalty, spread, bonus, semi) { return { personId: id, penalty: penalty, spread: spread, bonus: bonus, score: penalty + spread - bonus, hasHard: false,
@@ -86,21 +86,21 @@ console.log('=== 生成（仿 2027T1）===');
       const rows = run(ctxOf(seed, { ruleOverrides: OFF, personPostWeights: weights([fixed(heavy, 'DEACON', n)]) }));
       if (times(rows, heavy, 'DEACON') !== n || gaps(rows) !== gaps(base)) bad.push([seed, heavy, n, times(rows, heavy, 'DEACON')]);
     });
-    const three = run(ctxOf(seed, { personPostWeights: weights([fixed('P003', 'DEACON', 3)]) }));
-    if (times(three, 'P003', 'DEACON') !== 3) bad.push([seed, 'P003 三次', times(three, 'P003', 'DEACON')]);
+    const three = run(ctxOf(seed, { personPostWeights: weights([fixed('P9003', 'DEACON', 3)]) }));
+    if (times(three, 'P9003', 'DEACON') !== 3) bad.push([seed, 'P9003 三次', times(three, 'P9003', 'DEACON')]);
   });
   check('固定 1 次、2 次、3 次都準確（3 次時優先於平均分配），空格沒有變多', bad.length === 0 && maxOff >= 4, J([maxOff, bad]));
-  const minusOne = run(ctxOf(1, { personPostWeights: weights([{ personId: 'P003', postId: 'DEACON', adjust: -1, target: 1 }]) }));
-  check('「少一次」目標 1 次 ⇒ 結果是 1 次', times(minusOne, 'P003', 'DEACON') === 1, times(minusOne, 'P003', 'DEACON'));
-  const c = ctxOf(1, { janAway: false, personPostWeights: weights([fixed('P001', 'DEACON', 1)]) });
+  const minusOne = run(ctxOf(1, { personPostWeights: weights([{ personId: 'P9003', postId: 'DEACON', adjust: -1, target: 1 }]) }));
+  check('「少一次」目標 1 次 ⇒ 結果是 1 次', times(minusOne, 'P9003', 'DEACON') === 1, times(minusOne, 'P9003', 'DEACON'));
+  const c = ctxOf(1, { janAway: false, personPostWeights: weights([fixed('P9001', 'DEACON', 1)]) });
   c.unavailable = D.M.buildUnavailable(D.HOLDERS.slice(1), c.serviceDates[0].serviceDate, c.serviceDates[12].serviceDate, ['DEACON']);
   gas.findPost_(c.posts, 'DEACON').allowConsecutive = 'ALLOW';
   const alone = run(c);
-  check('其他人全部不能做 ⇒ 仍然排第 2 次或以上', times(alone, 'P001', 'DEACON') >= 6, times(alone, 'P001', 'DEACON'));
+  check('其他人全部不能做 ⇒ 仍然排第 2 次或以上', times(alone, 'P9001', 'DEACON') >= 6, times(alone, 'P9001', 'DEACON'));
   check('沒有偏好 ⇒ 逐格相同', J(run(ctxOf(2))) === J(run(ctxOf(2, { personPostWeights: weights([]) }))));
-  const cells = ctxOf(1).serviceDates.slice(0, 3).map(function (d) { return { serviceDate: d.serviceDate, postId: 'DEACON', slotIndex: 1, personId: 'P003' }; });
+  const cells = ctxOf(1).serviceDates.slice(0, 3).map(function (d) { return { serviceDate: d.serviceDate, postId: 'DEACON', slotIndex: 1, personId: 'P9003' }; });
   const over = function (w) { return gas.postSpreadStats_(ctxOf(1, { personPostWeights: weights(w) }), cells).filter(function (s) { return s.postId === 'DEACON'; })[0].over; };
-  check('多次生成選優：固定 3 次的人做 3 次不算不平均', over([]) === 1 && over([fixed('P003', 'DEACON', 3)]) === 0);
+  check('多次生成選優：固定 3 次的人做 3 次不算不平均', over([]) === 1 && over([fixed('P9003', 'DEACON', 3)]) === 0);
 }
 
 console.log('=== 文字、報告 ===');
@@ -108,10 +108,10 @@ console.log('=== 文字、報告 ===');
   check('寫法一致', gas.describeWeightPreference_({ adjust: 0, targetCount: 2 }) === '固定約 2 次' && gas.describeWeightPreference_({ adjust: -1 }) === '少 1 次'
     && gas.describeWeightPreference_({ adjust: 0 }) === '一般');
   const rep = function (w, n) {
-    const rows = []; for (let i = 0; i < n; i++) rows.push({ personId: 'P001', postId: 'DEACON', serviceDate: '2099-01-0' + (i + 1) });
+    const rows = []; for (let i = 0; i < n; i++) rows.push({ personId: 'P9001', postId: 'DEACON', serviceDate: '2099-01-0' + (i + 1) });
     return gas.buildPersonPostWeightReport_(rows, weights([w]), {}, {}, null);
   };
-  const r = rep(fixed('P001', 'DEACON', 2), 1); const o = rep(fixed('P001', 'DEACON', 1), 2);
+  const r = rep(fixed('P9001', 'DEACON', 2), 1); const o = rep(fixed('P9001', 'DEACON', 1), 2);
   check('目標、未達標原因照樣列出', r.rows[0].targetCount === 2 && /^未達標：/.test(r.rows[0].gapText) && /上一季 不看（固定次數）　偏好 固定約 2 次　今季目標 2 次/.test(r.lines.join('\n')), J(r));
   check('多過目標：寫明先排其他人、沒有人可以做才再排', /^比目標多 1 次：.*系統會先排其他當日可以做的人/.test(o.rows[0].gapText), o.rows[0].gapText);
   check('畫面：固定次數不寫上一季', gas.describeWeightBaseline_({ baseline: 5, source: 'PREV_QUARTER', label: 'x' }, '當值堂委', 2, true) === '固定次數（不看上一季）　→　今季目標 2 次');
@@ -120,8 +120,8 @@ console.log('=== 文字、報告 ===');
 console.log('=== 儲存、還原、範圍 ===');
 {
   const quarter = { startDate: '2099-01-01', endDate: '2099-03-31' };
-  const plan = function (change, rows, future) { return gas.planPersonPostWeightWrites_([Object.assign({ personId: 'P001', postId: 'DEACON', adjust: 0, reason: 'r' }, change)], rows, quarter, future); };
-  const have = [{ sheetRow: 3, weightId: 'W1', personId: 'P001', postId: 'DEACON', adjust: 0, targetCount: 2, effectiveFrom: '', effectiveTo: '', active: true }];
+  const plan = function (change, rows, future) { return gas.planPersonPostWeightWrites_([Object.assign({ personId: 'P9001', postId: 'DEACON', adjust: 0, reason: 'r' }, change)], rows, quarter, future); };
+  const have = [{ sheetRow: 3, weightId: 'W1', personId: 'P9001', postId: 'DEACON', adjust: 0, targetCount: 2, effectiveFrom: '', effectiveTo: '', active: true }];
   const a = plan({ targetCount: 1 }, [], false).adds[0];
   check('只限這一季：寫 TargetCount、Adjust=0、有結束日', a.targetCount === 1 && a.adjust === 0 && a.effectiveTo === '2099-03-31', J(a));
   const f = plan({ targetCount: 3 }, have, true);
@@ -149,7 +149,7 @@ console.log('=== 儲存、還原、範圍 ===');
   gas.appendRowFields_ = function (s, h, r) { saved.push(r); };
   gas.writeZone3Audit_ = function (e) { audits.push(e); };
   gas.readOptionalSheet_ = function () { return []; };
-  const save = function (change) { return gas.apiSavePersonPostWeightBatch([Object.assign({ personId: 'P001', postId: 'DEACON', adjust: 0, reason: 'r' }, change)], { quarterId: 'Q', applyToFuture: true }); };
+  const save = function (change) { return gas.apiSavePersonPostWeightBatch([Object.assign({ personId: 'P9001', postId: 'DEACON', adjust: 0, reason: 'r' }, change)], { quarterId: 'Q', applyToFuture: true }); };
   save({ adjust: 1, targetCount: '' });
   check('一般的偏好照舊儲存：TargetCount 留空，不會加欄', saved.length === 1 && saved[0][W.ADJUST] === 1 && saved[0][W.TARGET_COUNT] === '' && ensured === 0, J(saved));
   save({ targetCount: 2 });

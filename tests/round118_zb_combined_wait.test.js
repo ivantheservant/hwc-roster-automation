@@ -61,12 +61,12 @@ console.log('=== 調整、申報不自動填 ===');
   const chair = D.cellOf(st, day, 'CHAIR');
   const r = gas.findReplacementPerson_({ serviceDate: day, postId: 'CHAIR', slotIndex: 1, personId: '', serviceDateId: chair.serviceDateId }, st, c);
   check('找替補 ⇒ 不提議任何人，寫明原因', !r.personId && r.reason.indexOf(WAIT) === 0, J(r));
-  chair.personId = 'P001'; chair.isManual = true;
+  chair.personId = 'P9001'; chair.isManual = true;
   const ann = D.cellOf(st, day, 'ANNOUNCE');
-  ann.personId = 'P002'; ann.isManual = true;
-  check('人手填了主席 ⇒ 不會一併更改當日報告', !gas.findReplacementPerson_({ serviceDate: day, postId: 'ANNOUNCE', slotIndex: 1, personId: 'P002', serviceDateId: ann.serviceDateId }, st, c).personId
-    && !gas.swapAnnounceWithChair_(st, { serviceDate: day, postId: 'CHAIR', slotIndex: 1 }, 'P003', c, { isClean: function () { return true; } })
-    && !!gas.swapAnnounceWithChair_(st, { serviceDate: day, postId: 'CHAIR', slotIndex: 1 }, 'P003', D.contextOf(gas, { randomSeed: 1 }), { isClean: function () { return true; } }));
+  ann.personId = 'P9002'; ann.isManual = true;
+  check('人手填了主席 ⇒ 不會一併更改當日報告', !gas.findReplacementPerson_({ serviceDate: day, postId: 'ANNOUNCE', slotIndex: 1, personId: 'P9002', serviceDateId: ann.serviceDateId }, st, c).personId
+    && !gas.swapAnnounceWithChair_(st, { serviceDate: day, postId: 'CHAIR', slotIndex: 1 }, 'P9003', c, { isClean: function () { return true; } })
+    && !!gas.swapAnnounceWithChair_(st, { serviceDate: day, postId: 'CHAIR', slotIndex: 1 }, 'P9003', D.contextOf(gas, { randomSeed: 1 }), { isClean: function () { return true; } }));
   chair.personId = '';
   check('仍等候的格只列主席', J(gas.listCombinedWaitingCells_(st, c).map(function (x) { return x.serviceDate + x.postId; })) === J([day + 'CHAIR']));
 }

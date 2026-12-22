@@ -110,13 +110,14 @@ function buildServiceDates(quarterId, startDate, weekCount) {
 /**
  * 產生虛構人員。名稱格式「測甲01」——明顯是造出來的，不可能跟真實會友撞名。
  * @param {number} count 人數
+ * @param {string=} prefix PersonID 開頭（預設 P；第一百一十八輪起新測試傳 P9 ⇒ P9001，符合假資料代號慣例）
  * @returns {Object.<string, Object>} peopleById，形狀對照 indexPeopleById_()
  */
-function buildPeople(count) {
+function buildPeople(count, prefix) {
   const peopleById = {};
   for (let i = 1; i <= count; i++) {
     const num = i < 10 ? '0' + i : String(i);
-    const personId = 'P' + (i < 100 ? ('00' + i).slice(-3) : String(i));
+    const personId = (prefix || 'P') + (i < 100 ? ('00' + i).slice(-3) : String(i));
     peopleById[personId] = {
       personId: personId,
       nameTC: '測甲' + num,
@@ -269,7 +270,7 @@ function buildGeneratorContextMock(options) {
 
   const posts = o.posts || buildPosts();
   const serviceDates = buildServiceDates(quarterId, o.startDate || '2099-01-04', weekCount);
-  const peopleById = o.peopleById || buildPeople(peopleCount);
+  const peopleById = o.peopleById || buildPeople(peopleCount, o.personIdPrefix);
   const poolSizes = o.poolSizes || defaultPoolSizes();
   const eligibility = o.eligibility || buildEligibility(peopleById, poolSizes, o.eligibilityOptions);
   const rules = o.rules || buildRules(o.ruleOverrides);

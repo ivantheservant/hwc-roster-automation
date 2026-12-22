@@ -3,9 +3,9 @@
 // 1 月有 2 位堂委整個月不能服侍。日期用 2099 年（晚於新規則的生效日期）。
 const M = require('./mock_roster_data');
 
-const COMMITTEE = ['P001', 'P002', 'P003', 'P004', 'P005', 'P006'];
-const DEACONS = ['P007', 'P008'];
-const CHAIR_OTHERS = ['P009', 'P010', 'P011', 'P012', 'P013'];
+const COMMITTEE = ['P9001', 'P9002', 'P9003', 'P9004', 'P9005', 'P9006'];
+const DEACONS = ['P9007', 'P9008'];
+const CHAIR_OTHERS = ['P9009', 'P9010', 'P9011', 'P9012', 'P9013'];
 const HOLDERS = COMMITTEE.concat(DEACONS);
 
 const role = function (personId, roleCode, from, to) {
@@ -20,7 +20,7 @@ const params = function (o) { return { ParamJSON: JSON.stringify(o) }; };
  * @param {Object=} options 同 buildGeneratorContextMock()；另加 startDate、janAway（預設 true）
  */
 function contextOf(gas, options) {
-  const o = Object.assign({}, options || {});
+  const o = Object.assign({ personIdPrefix: 'P9' }, options || {});
   const ctx = M.buildGeneratorContextMock(o);
   ctx.posts.forEach(function (p) {
     if (p.postId === 'ANNOUNCE' || p.postId === 'DEACON') p.requiredRoles = 'COMMITTEE,DEACON';
@@ -45,7 +45,7 @@ function contextOf(gas, options) {
   }
   if (o.janAway !== false) {
     const y = ctx.serviceDates[0].serviceDate.slice(0, 4);
-    ctx.unavailable = ctx.unavailable.concat(M.buildUnavailable(['P005', 'P006'], y + '-01-01', y + '-01-31'));
+    ctx.unavailable = ctx.unavailable.concat(M.buildUnavailable(['P9005', 'P9006'], y + '-01-01', y + '-01-31'));
   }
   ctx.quotaByPerson = gas.computePersonQuotas_(E, ctx.peopleById, ctx.serviceDates, ctx.posts, ctx.rules, ctx.maxPerQuarterDefault);
   return ctx;

@@ -11,7 +11,7 @@ function check(name, ok, detail) {
 const J = JSON.stringify;
 const gas = loadGasSource(FILES_FOR_GENERATOR.concat(['RuleExtrasCheck.gs']));
 const T = gas.COLUMNS.POST_TEAMS;
-const A1 = 'P001'; const B1 = 'P009';
+const A1 = 'P9001'; const B1 = 'P9009';
 
 /** 影音組合：A1（堂委）做音響＋錄影（組合週以外不可以），B1（主席名單上的人）做 PPT（盡量避免）；PPT 和主席同日不可以兼任。 */
 function teamCtx(seed, change) {
@@ -109,7 +109,7 @@ console.log('=== 通用：第 0 版 0 個「一定要遵守」的違反（多 se
   const cases = {
     '有獻詩日、1 月兩位堂委不能服侍': function (c) { [2, 6, 11].forEach(function (i) { c.serviceDates[i].choirSinging = true; }); },
     '合堂主日': function (c) { c.serviceDates[4].combinedKind = 'COMBINED'; c.serviceDates[4].noAutoPostIds = ['CHAIR', 'ANNOUNCE']; },
-    '主席名單只有 3 人（人手緊張）': function (c) { c.eligibility.byPost.CHAIR = [B1, A1, 'P010']; },
+    '主席名單只有 3 人（人手緊張）': function (c) { c.eligibility.byPost.CHAIR = [B1, A1, 'P9010']; },
     '協唱': function (c) { c.backingSingers = [{ leaderId: c.eligibility.byPost.WORSHIP[0], singerId: B1, singerName: '', level: 'HARD' }]; }
   };
   Object.keys(cases).forEach(function (name) {
