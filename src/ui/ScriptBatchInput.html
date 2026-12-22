@@ -165,7 +165,7 @@
     const notice = br_.notice ? make('div', { text: br_.notice, className: 'ug-notice' }) : null;
     br_.notice = '';
     openModal(spec.title, [batchErrorBox_(br_.error), notice].concat(spec.header()).concat([
-      row([button('加一行', () => brAddRow_(), ''), br_.nodes.count]),
+      row([button('加一行', () => brAddRow_(), ''), br_.nodes.count], 'row br-tools'),
       br_.nodes.fresh,
       peopleSearchBox(br_.filter, (k) => { br_.filter = k; brShow_(); }),
       br_.nodes.list

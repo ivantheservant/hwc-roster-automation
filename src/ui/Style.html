@@ -218,7 +218,11 @@
   .br-field.br-wide { flex: 1 1 220px; }
   .br-field.br-full { flex: 1 1 100%; }
   .br-label { font-size: var(--fs-tiny); color: var(--muted); }
-  .br-field input[type=checkbox] { align-self: flex-start; }
+  .br-field > input[type=checkbox] { align-self: flex-start; margin: 8px 0; }
+  .br-field:not(.br-wide) > input[type=text] { width: 140px; }
+  .br-tools { margin-bottom: 8px; }
+  .manual-email-input { font: inherit; font-size: var(--fs-body); width: 100%; max-width: 420px; box-sizing: border-box; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: inherit; margin-top: 6px; }
   .br-fill { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 10px; margin: 0 0 8px; }
   .modal-title {
     font-size: var(--fs-title); font-weight: 600; padding: 16px 20px 10px;
