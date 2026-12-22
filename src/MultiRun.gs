@@ -64,6 +64,7 @@ function generateBest_(quarterId, attempts) {
       maxCount: evaluation.metrics.maxCount,
       hardViolations: evaluation.hardViolations,
       deviation: evaluation.deviation,
+      spreadOver: evaluation.spreadOver,
       histogramText: evaluation.histogramText,
       chiSquare: evaluation.chiSquare,
       warningCount: roster.warnings.length
@@ -163,6 +164,9 @@ function isBetterCandidate_(candidate, best) {
   if (candidate.hardViolations !== best.hardViolations) {
     return candidate.hardViolations < best.hardViolations;
   }
+  // 第一百一十八輪批次 ZC 組：平均分配的崗位，每人超過 2 次的總數較少者優先（規則沒有生效 ⇒ 兩邊都是 0）
+  const spreadGap = (candidate.spreadOver || 0) - (best.spreadOver || 0);
+  if (spreadGap !== 0) return spreadGap < 0;
   return candidate.deviation < best.deviation;
 }
 
@@ -197,14 +201,19 @@ function evaluateRosterQuality_(context, roster, scope, baseline) {
     metrics.announce = summary.announceRatio;
   }
 
+  // 第一百一十八輪批次 ZA 組：報告跟主席生效 ⇒ 主席、報告的比例由規則決定，不再同歷史基準比較
+  const followChair = (context.serviceDates || []).some(function (d) { return !!announceChairPairOn_(context, d.serviceDate); });
+  const compared = followChair ? Object.assign({}, metrics, { chairEq: null, announce: null }) : metrics;
+
   const histogram = buildCountHistogram_(values);
   return {
+    spreadOver: postSpreadStats_(context, roster.assignments).reduce(function (sum, s) { return sum + s.over; }, 0),
     metrics: metrics,
     histogram: histogram,
     histogramText: formatHistogram_(histogram),
     chiSquare: computeDistributionChiSquare_(histogram),
     hardViolations: countHardViolations_(context, roster),
-    deviation: computeTuneDeviation_(metrics, baseline)
+    deviation: computeTuneDeviation_(compared, baseline)
   };
 }
 

@@ -49,7 +49,8 @@ function checkEqual(label, actual, expected) {
 
 /** 用固定 fixture 跑一次，回傳可比對嘅簽章。 */
 function runWithBonus(bonus) {
-  const ctx = mock.buildGeneratorContextMock({ weekCount: 13, peopleCount: 60, randomSeed: 1 });
+  // 第一百一十八輪批次 ZC 組（刻意改動）：同一季平均分配預設開啟；這個測試的原意與平均分配無關 ⇒ 明確關掉
+  const ctx = mock.buildGeneratorContextMock({ weekCount: 13, peopleCount: 60, randomSeed: 1, ruleOverrides: { SOFT_POST_SPREAD: { Enabled: false } } });
   ctx.scoreWeights = { chairDualBonus: bonus, preferenceBonus: 50, selectionWeight: 45 };
   const result = gas.buildRoster_(ctx);
 

@@ -750,6 +750,13 @@ function getConfigKeySeeds_() {
       editable: 'TRUE'
     },
     {
+      // 第一百一十八輪批次 ZC 組：同一季平均分配的強度
+      key: CONFIG_KEYS.SCORE_POST_SPREAD, type: CONFIG_TYPES.INT, group: 'SCORE',
+      defaultValue: String(SCORE_DEFAULTS.POST_SPREAD),
+      description: 'SOFT_POST_SPREAD（主席、當值、報告同一季平均分配）的強度：比當日可以做的人之中做得最少的一位，每多做一次扣多少分。0＝不扣分。數字愈大愈平均；上限 450 分，不會勝過準硬規則。',
+      editable: 'TRUE'
+    },
+    {
       key: CONFIG_KEYS.SCORE_TIE_EPSILON, type: CONFIG_TYPES.DEC, group: 'SCORE',
       defaultValue: String(DEFAULTS.SCORE_TIE_EPSILON),
       description: '候選人分數相差多少以內視為「同分」，令 RANDOM_SEED 的隨機決勝真正生效。'

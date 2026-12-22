@@ -202,8 +202,12 @@ const applyAll = function (state, proposals) {
   check('勾了保留我的安排 ⇒ 不改', keep.proposals.length === 0 && keep.untouchedManual.length === 1, J(keep));
 
   // 主席當日不能服侍 ⇒ 主席、報告一併換，兩項連續列出
+  // 第一百一十八輪批次 ZC 組（刻意改動）：平均分配之後主席人選不同，改用主席是執事的主日——新主席無論是誰，報告都一定要換
+  const pairDate = ctx.serviceDates.map(function (d) { return d.serviceDate; }).filter(function (d) {
+    return D.DEACONS.indexOf(D.cellOf(st0, d, 'CHAIR').personId) !== -1; })[0];
+  const pairChair = D.cellOf(st0, pairDate, 'CHAIR').personId;
   const pairDay = function (kept) {
-    const c = D.contextOf(gas, { randomSeed: 1, unavailable: D.M.buildUnavailable([chair], day, day, ['CHAIR']) });
+    const c = D.contextOf(gas, { randomSeed: 1, unavailable: D.M.buildUnavailable([pairChair], pairDate, pairDate, ['CHAIR']) });
     return { c: c, r: fixOf(st0, c, kept) };
   };
   const x = pairDay();
@@ -213,9 +217,9 @@ const applyAll = function (state, proposals) {
   const after = applyAll(st0, ps);
   check('套用兩項之後，沒有任何新違反', gas.findStateViolations_(after, x.c).length === 0, J(gas.findStateViolations_(after, x.c)));
   const cc = Object.assign({}, x.c, { maxMoves: 20, original: [] });
-  const one = gas.findReplacementPerson_({ serviceDate: day, postId: 'CHAIR', slotIndex: 1, personId: chair }, st0, cc, { isLocked: function () { return true; } });
+  const one = gas.findReplacementPerson_({ serviceDate: pairDate, postId: 'CHAIR', slotIndex: 1, personId: pairChair }, st0, cc, { isLocked: function () { return true; } });
   check('報告那一格不可以動 ⇒ 不會只換主席而製造新違反', !one.paired && (!one.personId
-    || mineOf(gas.substituteCell_(st0, day + '|CHAIR|1', one.personId), x.c).length === 0), J(one));
+    || mineOf(gas.substituteCell_(st0, pairDate + '|CHAIR|1', one.personId), x.c).length === 0), J(one));
 }
 {
   // 排表偏好：P009 主席要多一次 ⇒ 換主席時報告一併換

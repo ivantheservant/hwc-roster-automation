@@ -15982,6 +15982,70 @@ const MUTATIONS = [
     find: "  return a.length <= b.length && hardCount(a) <= hardCount(b);",
     replace: "  return a.length <= b.length;",
     tests: ["tests/round118_ze_team_choir.test.js"]
+  },
+  {
+    id: "z118_zc_score",
+    why: "平均分配沒有計入選人分數",
+    file: "src/Generator.gs",
+    find: "    c.score = c.penalty + c.spread - c.bonus -",
+    replace: "    c.score = c.penalty - c.bonus -",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_effective",
+    why: "舊季度都用新規則 ⇒ 重新生成會不同",
+    file: "src/PostSpread.gs",
+    find: "|| !isRuleActiveOn_(rules, RULE_IDS.POST_SPREAD, dateStr)) return false;",
+    replace: "|| !isRuleEnabledAllowingDefault_(rules, RULE_IDS.POST_SPREAD)) return false;",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_follow",
+    why: "報告跟主席的日子都計次數",
+    file: "src/PostSpread.gs",
+    find: "if (!isPostSpreadCompared_(ctx, c.serviceDate, postId, [c.personId])) followed[c.serviceDate] = true;",
+    replace: "",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_chair_role",
+    why: "主席有報告身分的日子都比較報告次數",
+    file: "src/PostSpread.gs",
+    find: "  return !chairPersonIds.some(function (id) { return personHasAnyRoleOn_(roles, id, pair.roles, dateStr); });",
+    replace: "  return true;",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_cap",
+    why: "扣分沒有上限 ⇒ 可以勝過準硬規則",
+    file: "src/PostSpread.gs",
+    find: "    c.spread = Math.min(POST_SPREAD_PENALTY_CAP, ((counts[c.personId] || 0) - least) * strength);",
+    replace: "    c.spread = ((counts[c.personId] || 0) - least) * strength;",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_pref",
+    why: "排表偏好被平均分配蓋過",
+    file: "src/PostSpread.gs",
+    find: "    return !c.hasHard && !(entry && readPersonPostCount_(state, c.personId, postId) < entry.target);",
+    replace: "    return !c.hasHard;",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_replace",
+    why: "調整時不理會崗位次數",
+    file: "src/FineTune.gs",
+    find: "    if (ds !== 0) return ds;",
+    replace: "",
+    tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zc_best",
+    why: "多次生成選優不理會平均分配",
+    file: "src/MultiRun.gs",
+    find: "  if (spreadGap !== 0) return spreadGap < 0;",
+    replace: "",
+    tests: ["tests/round118_zc_post_spread.test.js"]
   }
 ];
 

@@ -334,6 +334,14 @@ function buildRuleReviewContext_() {
     log_('WARN', '規則審閱表讀不到報告跟主席的設定：' + err.message);
   }
 
+  // 第一百一十八輪批次 ZC 組：平均分配的崗位及生效日期
+  let postSpread = '';
+  try {
+    postSpread = describePostSpreadForReview_(readRules_(), readPostsNormalized_());
+  } catch (err) {
+    log_('WARN', '規則審閱表讀不到平均分配的設定：' + err.message);
+  }
+
   // 第九十一輪批次 RA 組：人手填寫的崗位（Posts.AutoGenerate=FALSE）
   const manualPostNames = readManualFillPostNamesSafe_();
 
@@ -355,6 +363,7 @@ function buildRuleReviewContext_() {
     sameDayExclusiveLabel: sameDayExclusiveLabel,
     manualPostNames: manualPostNames,
     announceChair: announceChair,
+    postSpread: postSpread,
     teamSummary: teamSummary,
     singerSummary: singerSummary,
     choirAllowedCount: choirAllowedCount,

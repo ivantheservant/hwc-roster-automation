@@ -596,6 +596,11 @@ function measureSoftRuleMetrics_(quarterId, versionNo) {
       HISTORICAL_BASELINE.MAX_PER_PERSON * thresholds.countToleranceRatio),
     consecutive: consecutive,
     manpower: manpower,
+    // 第一百一十八輪批次 ZC 組：平均分配的崗位（沒有生效 ⇒ []）
+    postSpread: postSpreadStats_(context, context.assignments || []).map(function (s) {
+      return Object.assign({ postNameTC: ruleExtrasPostNameOf_(context, s.postId),
+        unusedNames: s.unused.map(function (id) { return ruleExtrasNameOf_(context, id); }) }, s);
+    }),
     roleFocus: roleFocus
   };
 }
@@ -717,6 +722,12 @@ function buildSoftRuleMetricRows_(m) {
     rows.push(diagRow_('3. 服侍次數分佈（逐檔）', '服侍 ' + bucket.count + ' 次',
       '歷史 ' + (historical === undefined ? 0 : historical) + ' 人　→　本版 ' + bucket.people + ' 人',
       historical === undefined ? '歷史上沒有出現過這個次數' : ''));
+  });
+
+  // 第一百一十八輪批次 ZC 組：平均分配的崗位，每人次數分佈（規則沒有生效的季度不列）
+  (m.postSpread || []).forEach(function (s) {
+    rows.push(diagRow_('3. 同一季平均分配', s.postNameTC, '最多 ' + s.max + ' 次　分佈（次數:人數） ' + formatHistogram_(s.histogram),
+      s.unused.length === 0 ? '名單上每人都有排到' : '整季 0 次：' + s.unusedNames.join('、')));
   });
 
   // ---- 4. 準硬規則違反（含明細）----

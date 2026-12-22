@@ -240,7 +240,8 @@ console.log('\n=== 代價實測：改引擎分母 ⇒ 整張表變，目標指�
         return count < target * Math.max(0, weeksCounted - 1);
       };
     }
-    const ctx = mock.buildGeneratorContextMock({ gas: gas, randomSeed: seed });
+    // 第一百一十八輪批次 ZC 組（刻意改動）：同一季平均分配預設開啟；這個測試的原意與平均分配無關 ⇒ 明確關掉
+    const ctx = mock.buildGeneratorContextMock({ gas: gas, randomSeed: seed, ruleOverrides: { SOFT_POST_SPREAD: { Enabled: false } } });
     const roster = gas.buildRoster_(ctx);
     const soft = A.measureSoftRules(roster.assignments, ctx, POST.CHAIR, POST.ANNOUNCE);
     const pairs = ctx.serviceDates.length - 1;

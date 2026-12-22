@@ -589,6 +589,16 @@ function ruleReviewPlainEntry_(ruleId) {
       return ((ctx && ctx.announceChair) || {}).other || '有生效';
     }
   };
+  // 第一百一十八輪批次 ZC 組：同一季平均分配（PostSpread.gs）
+  table[RULE_IDS.POST_SPREAD] = {
+    text: '主席、當值等崗位，做兩次之前，名單上每人盡量先做一次',
+    what: '同一季之內，指定崗位先排當日可以做而做得較少的人；做得愈多，愈遲才再排到。報告跟主席由同一人負責的日子不計算在內。'
+      + '有排表偏好的人照偏好；人手不足時仍然會再排，不會因為平均而留空。',
+    current: function (rule, ctx) {
+      if (!isTrueValue_(rule[COLUMNS.RULE_SETTINGS.ENABLED])) return '已關掉';
+      return (ctx && ctx.postSpread) || '有生效';
+    }
+  };
   table[RULE_IDS.PERSON_POST_EXCLUDED] = {
     text: '堂委會決定暫時不做某崗位的人，不會被排到那個崗位',
     what: '在「暫時不做某崗位」登記了的人，在登記那段時間之內不會被排到那個崗位。解除是填一個解除日期，不是刪掉紀錄。',

@@ -149,7 +149,8 @@ console.log('\n=== G2 表格結構：三組、七欄 ===');
     // 第九十輪批次 QB 組（刻意改動）：「盡量遵守」組再多 SEMI_CHOIR_SUNDAY ⇒ 3＋5
     // 第一百零五輪批次 RD 組（刻意改動）：影音組合四條、協唱兩條 ⇒ 3＋11
     // 第一百一十八輪批次 ZA 組（刻意改動）：「報告跟主席」兩條 ⇒ 3＋13
-    && built.meta.filter((m) => !!m).length === 16);
+    // 第一百一十八輪批次 ZC 組（刻意改動）：「目標值」組多了 SOFT_POST_SPREAD ⇒ 3＋14
+    && built.meta.filter((m) => !!m).length === 17);
   check('★★★★★ 「堂委決定」同「備註」兩欄一律留空俾人填',
     built.rows.filter((r, i) => built.meta[i]).every((r) => r[5] === '' && r[6] === ''));
 }

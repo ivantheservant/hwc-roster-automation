@@ -1058,9 +1058,13 @@ function rankReplacementCandidates_(pool, violation, state, context) {
     if (sameDay[s.personId].indexOf(s.postId) === -1) sameDay[s.personId].push(s.postId);
   });
   const busy = function (id) { return sameDay[id] && sameDay[id].length > 0 ? 1 : 0; };
+  // 第一百一十八輪批次 ZC 組：同一季平均分配的崗位，先考慮這個崗位做得較少的人
+  const spread = postSpreadCountsForReplacement_(violation, state, context) || {};
   const order = pool.slice().sort(function (a, b) {
     const da = busy(a) - busy(b);
     if (da !== 0) return da;
+    const ds = (spread[a] || 0) - (spread[b] || 0);
+    if (ds !== 0) return ds;
     const dq = (quarterCount[a] || 0) - (quarterCount[b] || 0);
     if (dq !== 0) return dq;
     return a < b ? -1 : (a > b ? 1 : 0);

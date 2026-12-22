@@ -158,7 +158,9 @@ function buildContext(mode) {
       },
       HARD_DISTINCT_SLOT: {
         RuleID: 'HARD_DISTINCT_SLOT', Level: 'HARD', Enabled: 'TRUE', Priority: 10
-      }
+      },
+      // 第一百一十八輪批次 ZC 組（刻意改動）：同一季平均分配預設開啟；這個測試的原意與平均分配無關 ⇒ 明確關掉
+      SOFT_POST_SPREAD: { RuleID: 'SOFT_POST_SPREAD', Level: 'SOFT', Enabled: 'FALSE' }
     },
     priorWeeks: {}, existingAssignments: {}, quotaByPerson: {},
     maxPerQuarterDefault: 99, selectionStrategy: 'LONGEST_UNSERVED',

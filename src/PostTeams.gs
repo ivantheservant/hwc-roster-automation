@@ -394,8 +394,8 @@ function isFullTeamServing_(team, postsOf) {
   });
 }
 
-/** 組合週當日，未做組合崗位的成員做其他崗位的扣分：大過軟規則及平均分配，小過準硬規則。 */
-const TEAM_WEEK_RESERVE_PENALTY = 900;
+/** 組合週當日，未做組合崗位的成員做其他崗位的扣分：大過平均分配，兩者相加仍小過準硬規則（1000）。 */
+const TEAM_WEEK_RESERVE_PENALTY = 500;
 
 /**
  * 第一百一十八輪批次 ZE 組：組合週當日先留成員做組合崗位（主席等其他崗位先考慮其他人；沒有其他人仍然可以選）。

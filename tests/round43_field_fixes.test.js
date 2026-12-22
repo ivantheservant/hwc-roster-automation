@@ -433,7 +433,13 @@ console.log('\n=== B：舊版本嘅建議表要清走 ===');
   const v1 = gas.findLatestVersionNo_(Q);
   check('（前置）而家係 v' + v1, v1 >= 1, String(v1));
   check('（前置）喺 v1 改一格',
-    setGrid(gas.buildRosterSheetName_(Q, v1), DATES[4], 'CHAIR#1', PEOPLE.P9804));
+    // 第一百一十八輪批次 ZC 組（刻意改動）：平均分配之後，這一格可能本來就是 P9804 ⇒ 選一位和現時不同的人
+    setGrid(gas.buildRosterSheetName_(Q, v1), DATES[4], 'CHAIR#1',
+      (function () {
+        const sh = ss.getSheetByName(gas.buildRosterSheetName_(Q, v1));
+        const now = String(sh.getRange(rowOf(sh, DATES[4]), colOf(sh, 'CHAIR#1')).getValue());
+        return now === PEOPLE.P9804 ? PEOPLE.P9803 : PEOPLE.P9804;
+      })()));
   keepAllViolations();
   const built2 = gas.apiBuildSuggestion(Q, 'GRID');
   check('（前置）v1 有一張建議表', built2.ok === true,

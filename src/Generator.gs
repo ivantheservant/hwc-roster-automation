@@ -219,7 +219,8 @@ function readScoreWeights_(config) {
   return {
     chairDualBonus: readNumericConfig_(config, CONFIG_KEYS.SCORE_CHAIR_DUAL_BONUS, SCORE_DEFAULTS.CHAIR_DUAL_BONUS),
     preferenceBonus: readNumericConfig_(config, CONFIG_KEYS.SCORE_PREFERENCE_BONUS, SCORE_DEFAULTS.PREFERENCE_BONUS),
-    selectionWeight: readNumericConfig_(config, CONFIG_KEYS.SCORE_SELECTION_WEIGHT, SCORE_DEFAULTS.SELECTION_WEIGHT)
+    selectionWeight: readNumericConfig_(config, CONFIG_KEYS.SCORE_SELECTION_WEIGHT, SCORE_DEFAULTS.SELECTION_WEIGHT),
+    postSpread: readNumericConfig_(config, CONFIG_KEYS.SCORE_POST_SPREAD, SCORE_DEFAULTS.POST_SPREAD)
   };
 }
 
@@ -562,6 +563,7 @@ function buildRoster_(context) {
           lastServed: lastServed,
           ratioState: ratioState,
           random: random,
+          assignments: assignments,
           teamPlan: teamPlan
         });
 
@@ -845,12 +847,14 @@ function pickPerson_(state) {
     };
   });
   applySelectionScores_(scored, state.context.historicalWeight);
+  // 第一百一十八輪批次 ZC 組：同一季平均分配
+  applyPostSpread_(scored, state);
 
   // 選人分數要真正參與計分，而不是只做同分時的決勝。
   // 否則 SOFT_QUARTER_DISTRIBUTION 一旦扣分，任何選人偏好都會被壓過，
   // 令服侍次數卡在 3-5 次，永遠達不到歷史上核心事奉人員 8 次的水平。
   scored.forEach(function (c) {
-    c.score = c.penalty - c.bonus - (c.selectionScore * state.context.scoreWeights.selectionWeight);
+    c.score = c.penalty + c.spread - c.bonus - (c.selectionScore * state.context.scoreWeights.selectionWeight);
   });
 
   const clean = scored.filter(function (c) { return !c.hasHard; });
@@ -897,6 +901,7 @@ function pickPerson_(state) {
           personId: c.personId,
           penalty: c.penalty,
           bonus: c.bonus,
+          spread: c.spread,
           selectionScore: c.selectionScore,
           historicalCount: c.historicalCount,
           historicalForScore: c.historicalForScore,
