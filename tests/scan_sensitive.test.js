@@ -239,53 +239,31 @@ function scanKnownSecret(files) {
 // 這種寬鬆樣式——寬鬆樣式會連「主席」「音響」這些崗位名稱也一起抓進來，
 // 因為它們在文件裡也常常用頓號列舉，但那些是系統通用詞彙不是姓名。
 // =====================================================================
-const NB_BEFORE = '(?<![\\p{Script=Han}])';
-const NB_AFTER = '(?![\\p{Script=Han}])';
-// 職事表崗位名稱／系統通用詞彙——公開資訊，不是任何人的姓名，用來過濾
-// 上面樣式偶爾抓到的非姓名詞彙（例如「主席、讀經、領詩」這種頓號列舉）。
-const STRUCTURAL_STOPWORDS = new Set([
-  '主席', '讀經', '領詩', '司事', '司數', '司琴', '音響', '控制',
-  '交通指揮', '當值堂委', '特殊主日', '個崗位', '堂慶合堂',
-]);
+//
+// 第一百二十輪 BC 組：名單來源加上本機的職事表試算表（同樣在 git 以外），
+// 抽取及核對改用 tools/known-names.js 和 tools/scan-staged-secrets.js 的同一套函式，
+// 令 commit 前的關卡和這份測試不會各有各的漏洞。另外，姓名連稱謂
+// （姓氏＋1 至 3 個字＋稱謂）不論在不在名單之內，一律當作有問題。
+const { extractNamesFromRulesText } = require('../tools/known-names.js');
+const scanner = require('../tools/scan-staged-secrets.js');
 
 function extractNameCandidatesFromReferenceFile(refText) {
-  const CJK = '\\p{Script=Han}';
-  const patterns = [
-    new RegExp(`${NB_BEFORE}(${CJK}{2,4})(?=\\s*\\d+[(（])`, 'gu'),          // 假設的範例：陳大文 10(13%)
-    new RegExp(`${NB_BEFORE}(${CJK}{2,4})(?=、)`, 'gu'),                     // 、列舉（前段）
-    new RegExp(`(?<=、)(${CJK}{2,4})${NB_AFTER}`, 'gu'),                     // 、列舉（後段）
-    new RegExp(`${NB_BEFORE}(${CJK}{2,3})(?=牧師)`, 'gu'),                   // 假設的範例：李小明牧師
-    new RegExp(`${NB_BEFORE}(${CJK}{2,3})(?=\\s*[=≠]\\s*${CJK}{2,3}${NB_AFTER})`, 'gu'), // 假設的範例：王美美 = 王玫美
-    new RegExp(`(?<=[=≠]\\s*)(${CJK}{2,3})${NB_AFTER}`, 'gu'),
-  ];
-  const candidates = new Set();
-  for (const re of patterns) {
-    let m;
-    while ((m = re.exec(refText)) !== null) candidates.add(m[1]);
-  }
-  return Array.from(candidates).filter(c => !STRUCTURAL_STOPWORDS.has(c));
+  return extractNamesFromRulesText(refText, scanner.STRUCTURAL_STOPWORDS);
 }
 
-function scanKnownNames(files) {
-  const refPath = path.join(REPO_ROOT, '..', 'roster_patterns_rules.md');
-  if (!fs.existsSync(refPath)) {
-    note('roster_patterns_rules.md 參考檔不存在（本機環境沒有，可能是別的機器 clone 這個 repo），略過已知姓名交叉核對');
-    return [];
-  }
-  const refText = fs.readFileSync(refPath, 'utf8');
-  const names = extractNameCandidatesFromReferenceFile(refText);
-  if (names.length === 0) {
-    note('roster_patterns_rules.md 存在但抽取不到任何候選姓名，略過（可能是參考檔格式改變，需要人手檢查抽取邏輯）');
-    return [];
-  }
-  const findings = [];
-  for (const f of files) {
-    const text = readText(f.abs);
-    for (const n of names) {
-      if (text.indexOf(n) >= 0) findings.push({ file: f.rel });
-    }
-  }
-  return { findings, namesChecked: names.length };
+function toLines(files) {
+  const lines = [];
+  files.forEach(function (f) {
+    readText(f.abs).split('\n').forEach(function (text, i) {
+      lines.push({ file: f.rel, line: i + 1, text: text });
+    });
+  });
+  return lines;
+}
+
+/** 只列出檔案及行號，不印出姓名（測試輸出本身不可以變成洩漏管道）。 */
+function whereOnly(findings) {
+  return findings.map(f => `${f.file}:${f.line}（${f.kind}）`).join('\n      ');
 }
 
 // =====================================================================
@@ -372,13 +350,20 @@ const emailFindings = scanSuspiciousEmails(candidateFiles);
 check('★ 沒有非安全網域的電郵地址', emailFindings.length === 0,
   emailFindings.map(f => `${f.file}: ${f.email}`).join('\n      '));
 
-const nameResult = scanKnownNames(candidateFiles);
-if (Array.isArray(nameResult)) {
-  // 參考檔不存在，已經在 scanKnownNames 內印過 WARN，這裡不重複判斷 pass/fail
+const candidateLines = toLines(candidateFiles);
+const titledFindings = scanner.scanTitledNames(candidateLines);
+check('★ 沒有任何檔案含「姓名連稱謂」的寫法（虛構姓名除外）', titledFindings.length === 0,
+  whereOnly(titledFindings));
+
+const localNames = scanner.readLocalNames();
+if (localNames.sources === 0) {
+  note('找不到本機名單檔案（可能是別的機器 clone 這個 repo），略過已知姓名交叉核對');
 } else {
-  console.log(`（已知姓名交叉核對：從外部參考檔抽到 ${nameResult.namesChecked} 個候選姓名）`);
-  check('★ 沒有任何檔案含外部參考檔裡的已知真實姓名', nameResult.findings.length === 0,
-    nameResult.findings.map(f => `${f.file}: 命中已知姓名（不印出實際姓名，避免這份測試輸出本身變成洩漏管道）`).join('\n      '));
+  if (localNames.problems > 0) note(`有 ${localNames.problems} 個本機名單檔案讀不到`);
+  console.log(`（已知姓名交叉核對：從 ${localNames.sources} 個本機檔案抽到 ${localNames.names.length} 個候選姓名）`);
+  check('★ 本機有名單檔案時，一定抽取得到姓名（抽不到代表檔案格式改變）', localNames.names.length > 0);
+  const listedFindings = scanner.scanListedNames(candidateLines, localNames.names);
+  check('★ 沒有任何檔案含本機名單之內的真實姓名', listedFindings.length === 0, whereOnly(listedFindings));
 }
 
 console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}${warn > 0 ? `（另有 ${warn} 項 WARN，見上方）` : ''}`);

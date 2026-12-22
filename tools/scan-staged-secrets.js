@@ -5,6 +5,7 @@
  * 執行方式（唔需要裝任何嘢）：
  *   node tools/scan-staged-secrets.js
  *   node tools/scan-staged-secrets.js --json      （畀程式讀嘅輸出）
+ *   node tools/scan-staged-secrets.js --head      （掃描整個 HEAD，只報告數目及位置）
  *
  * 離開碼：0 ＝ 可以 commit（可能有提示）　1 ＝ **有高風險項目，拒絕 commit**
  *
@@ -39,7 +40,10 @@
 
 const { execSync } = require('child_process');
 const path = require('path');
+const knownNames = require('./known-names.js');
 
+const REPO_ROOT = path.resolve(__dirname, '..');
+const HEAD_MODE = process.argv.indexOf('--head') !== -1;
 const JSON_OUTPUT = process.argv.indexOf('--json') !== -1;
 
 // =====================================================================
@@ -533,9 +537,170 @@ function scanChineseNames(lines) {
   return findings;
 }
 
+/**
+ * 第一百二十輪 BC 組：姓名連稱謂（姓氏＋1 至 3 個字＋稱謂）——**高風險，會擋**。
+ *
+ * 上面的「疑似中文姓名」只取姓氏加最多兩個字，不理會稱謂，而且只是提示；
+ * 一個帶稱謂的真實姓名就這樣混在大量提示之中，進了公開的 repo。
+ * 有稱謂的寫法誤判極少，所以可以直接擋。
+ *
+ * 文件或測試要示範時，請用 KNOWN_FICTIONAL_NAMES 之內的虛構姓名。
+ * 輸出不會寫出找到的姓名（終端記錄可能再被貼到其他地方）。
+ */
+const HIDDEN_NAME = '（姓名，不顯示）';
+/** 「何一位」「高級」這類不是姓名、但後面會接稱謂的字眼。 */
+const NOT_NAME_BEFORE_TITLE = /(?:位|個|的|級|和|及|與|或|是)$/;
+
+function isFictionalName(name) {
+  return Array.from(KNOWN_FICTIONAL_NAMES).some(function (n) { return name.endsWith(n); });
+}
+
+function scanTitledNames(lines) {
+  const pattern = new RegExp(
+    '([' + SURNAMES + '][\\p{Script=Han}]{1,3}?)' + knownNames.TITLE_SOURCE, 'gu');
+  const findings = [];
+  lines.forEach(function (l) {
+    for (const m of l.text.matchAll(pattern)) {
+      const name = m[1];
+      if (isFictionalName(name)) continue;
+      if (NOT_NAME_BEFORE_TITLE.test(name)) continue;
+      if (WORD_HEADS.some(function (w) { return name.indexOf(w) === 0; })) continue;
+      const prev = m.index > 0 ? l.text.charAt(m.index - 1) : '';
+      if (prev && WORD_TAILS.indexOf(prev + name.charAt(0)) !== -1) continue;
+      findings.push({
+        severity: 'HIGH', kind: '姓名連稱謂',
+        file: l.file, line: l.line, match: HIDDEN_NAME,
+        hint: '看起來是真人姓名加稱謂。請改為不寫例子，或者改用虛構姓名（陳大文、李小明、王美美）。'
+      });
+    }
+  });
+  return findings;
+}
+
+/** 收集本機名單（規則見 known-names.js）。 */
+function readLocalNames() {
+  return knownNames.collectLocalNames(REPO_ROOT, {
+    surnames: SURNAMES,
+    stopwords: STRUCTURAL_STOPWORDS,
+    fictional: KNOWN_FICTIONAL_NAMES,
+    isCommonWord: function (n) {
+      return WORD_HEADS.some(function (w) { return n.indexOf(w) === 0; });
+    }
+  });
+}
+
+/** 和本機名單逐字核對——高風險。輸出不寫出姓名。 */
+function scanListedNames(lines, names) {
+  if (!names || names.length === 0) return [];
+  // 長的先試；一行最多報一次就足夠令人去看那一行。
+  const pattern = new RegExp(names.slice().sort(function (a, b) { return b.length - a.length; })
+    .map(escapeForRegex).join('|'), 'u');
+  return lines.filter(function (l) { return pattern.test(l.text); }).map(function (l) {
+    return {
+      severity: 'HIGH', kind: '本機名單之內的姓名',
+      file: l.file, line: l.line, match: HIDDEN_NAME,
+      hint: '這一行有職事表名單之內的真實姓名，不可以進入這個公開 repo。'
+    };
+  });
+}
+
+/** 全部檢查——staged 及 HEAD 兩個模式共用，不可以各寫一套。 */
+function scanAll(lines, authorEmail, names) {
+  return []
+    .concat(scanEmails(lines, authorEmail))
+    .concat(scanDomains(lines))
+    .concat(scanPersonIds(lines))
+    .concat(scanTitledNames(lines))
+    .concat(scanListedNames(lines, names))
+    .concat(scanChineseNames(lines));
+}
+
+/**
+ * 讀取整個 HEAD 的全部文字行。
+ *
+ * staged 模式只看當次新增的行，已經進了 repo 的內容不會再查；
+ * 規則改善之後，要用這個模式把舊內容重新掃描一次。
+ */
+function readHeadLines() {
+  const out = execSync('git grep -I -n -z -e "" HEAD', {
+    cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024
+  });
+  return parseGrepLines(out);
+}
+
+/** `git grep -n -z` 的輸出：`HEAD:<檔案>\0<行號>\0<內容>`。 */
+function parseGrepLines(out) {
+  const lines = [];
+  out.split('\n').forEach(function (raw) {
+    if (raw === '') return;
+    const m = /^HEAD:([^\0]+)\0(\d+)[\0:]([\s\S]*)$/.exec(raw);
+    if (!m) throw new Error('認不出 git grep 的輸出格式，不可以當作沒有問題繼續');
+    lines.push({ file: m[1], line: Number(m[2]), text: m[3] });
+  });
+  return lines;
+}
+
+/** 只報告數目及位置，不寫出找到的內容。 */
+function summarizeByFile(findings) {
+  const byKey = {};
+  findings.forEach(function (f) {
+    const key = f.kind + '|' + f.file;
+    if (!byKey[key]) byKey[key] = { kind: f.kind, file: f.file, count: 0, lines: [] };
+    byKey[key].count++;
+    byKey[key].lines.push(f.line);
+  });
+  return Object.keys(byKey).map(function (k) { return byKey[k]; });
+}
+
+function noteLocalNames(local) {
+  if (local.sources === 0) return '⚠ 找不到本機名單檔案，略過名單核對（其他檢查照做）。';
+  return '名單核對：' + local.sources + ' 個本機檔案、' + local.names.length + ' 個候選姓名'
+    + (local.problems > 0 ? '；另有 ' + local.problems + ' 個檔案讀不到' : '') + '。';
+}
+
 // =====================================================================
 // 主流程
 // =====================================================================
+
+/**
+ * 掃描整個 HEAD 時只作參考的類別：這兩類只看格式，舊有的程式碼和測試假資料
+ * 會大量符合（例如 `物件.id`、早期測試的編號）。新增的內容仍然由 staged 模式擋。
+ */
+const HEAD_REVIEW_KINDS = ['網域', 'PersonID'];
+
+function mainHead() {
+  let lines;
+  try { lines = readHeadLines(); } catch (err) {
+    console.error('✗ 讀取 HEAD 失敗：' + err.message);
+    process.exit(1);
+  }
+  const local = readLocalNames();
+  const findings = scanAll(lines, readGitAuthorEmail(), local.names);
+  const high = summarizeByFile(findings.filter(function (f) { return f.severity === 'HIGH'; }));
+  const blocking = high.filter(function (h) { return HEAD_REVIEW_KINDS.indexOf(h.kind) === -1; });
+  const count = function (list) { return list.reduce(function (n, h) { return n + h.count; }, 0); };
+  const total = count(blocking);
+  const files = new Set(lines.map(function (l) { return l.file; })).size;
+  if (JSON_OUTPUT) {
+    console.log(JSON.stringify({ ok: total === 0, files: files, lines: lines.length, high: high }, null, 2));
+  } else {
+    console.log('掃描整個 HEAD：' + files + ' 個檔案、' + lines.length + ' 行');
+    console.log(noteLocalNames(local));
+    HEAD_REVIEW_KINDS.forEach(function (kind) {
+      const list = high.filter(function (h) { return h.kind === kind; });
+      if (list.length > 0) {
+        console.log('  [' + kind + '] ' + list.length + ' 個檔案、' + count(list)
+          + ' 處符合格式（舊有內容，只作參考；詳情用 --json）');
+      }
+    });
+    blocking.forEach(function (h) {
+      console.log('  [' + h.kind + '] ' + h.file + '　' + h.count + ' 處（第 '
+        + h.lines.slice(0, 10).join('、') + ' 行）');
+    });
+    console.log(total === 0 ? '✓ 沒有高風險項目。' : '✗ 高風險項目 ' + total + ' 處。');
+  }
+  process.exit(total === 0 ? 0 : 1);
+}
 
 function main() {
   let lines;
@@ -553,12 +718,8 @@ function main() {
     process.exit(0);
   }
 
-  const authorEmail = readGitAuthorEmail();
-  const findings = []
-    .concat(scanEmails(lines, authorEmail))
-    .concat(scanDomains(lines))
-    .concat(scanPersonIds(lines))
-    .concat(scanChineseNames(lines));
+  const local = readLocalNames();
+  const findings = scanAll(lines, readGitAuthorEmail(), local.names);
 
   const high = findings.filter(function (f) { return f.severity === 'HIGH'; });
   const medium = findings.filter(function (f) { return f.severity === 'MEDIUM'; });
@@ -573,7 +734,8 @@ function main() {
   }
 
   const files = new Set(lines.map(function (l) { return l.file; }));
-  console.log('掃描 staged 內容：' + files.size + ' 個檔案、' + lines.length + ' 行新增內容\n');
+  console.log('掃描 staged 內容：' + files.size + ' 個檔案、' + lines.length + ' 行新增內容');
+  console.log(noteLocalNames(local) + '\n');
 
   if (high.length > 0) {
     console.log('✗ 高風險項目 ' + high.length + ' 項——**拒絕 commit**\n');
@@ -605,10 +767,12 @@ function main() {
 
 // 供測試 require 用；直接執行先跑 main()
 if (require.main === module) {
-  main();
+  if (HEAD_MODE) mainHead(); else main();
 } else {
   module.exports = {
     readStagedAddedLines, scanEmails, scanDomains, scanPersonIds, scanChineseNames,
+    scanTitledNames, scanListedNames, scanAll, readLocalNames, parseGrepLines, summarizeByFile,
+    HIDDEN_NAME, STRUCTURAL_STOPWORDS,
     SAFE_DOMAIN_PATTERNS, KNOWN_FICTIONAL_NAMES, FORMAT_DEMO_MARKERS,
     SURNAMES, WORD_HEADS, WORD_TAILS, parseStagedDiff
   };

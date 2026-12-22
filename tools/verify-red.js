@@ -17014,6 +17014,78 @@ const MUTATIONS = [
     find: "    const key = sendRecipientKey_({ personId: row[C.PERSON_ID], email: row[C.EMAIL] });",
     replace: "    const key = String(row[C.PERSON_ID] || String(row[C.EMAIL] || '').trim().toLowerCase());",
     tests: ["tests/round120_bb_duplicates.test.js"]
+  },
+  {
+    id: "z120_bc_len",
+    why: "姓名只認三個字，六字姓名（連稱謂）又會漏網",
+    file: "tools/scan-staged-secrets.js",
+    find: "[\\\\p{Script=Han}]{1,3}?)'",
+    replace: "[\\\\p{Script=Han}]{1,2}?)'",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_level",
+    why: "姓名連稱謂降為提示，不再擋 commit",
+    file: "tools/scan-staged-secrets.js",
+    find: "severity: 'HIGH', kind: '姓名連稱謂'",
+    replace: "severity: 'MEDIUM', kind: '姓名連稱謂'",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_wired",
+    why: "commit 前的關卡沒有執行姓名連稱謂檢查",
+    file: "tools/scan-staged-secrets.js",
+    find: "    .concat(scanTitledNames(lines))\n",
+    replace: "",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_listed",
+    why: "commit 前的關卡沒有核對本機名單",
+    file: "tools/scan-staged-secrets.js",
+    find: "    .concat(scanListedNames(lines, names))\n",
+    replace: "",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_fiction",
+    why: "虛構姓名都擋，文件和測試無法示範",
+    file: "tools/scan-staged-secrets.js",
+    find: "      if (isFictionalName(name)) continue;\n",
+    replace: "",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_titles",
+    why: "只認牧師一種稱謂",
+    file: "tools/known-names.js",
+    find: "const TITLE_SOURCE = '(?:' + TITLES.join('|') + ')';",
+    replace: "const TITLE_SOURCE = '(?:牧師)';",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_cells",
+    why: "由試算表抽取時最多四個字，較長的姓名抽不到",
+    file: "tools/known-names.js",
+    find: "CJK + '{2,6}$'",
+    replace: "CJK + '{2,4}$'",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_dir",
+    why: "browser-test 之內的試算表沒有讀",
+    file: "tools/known-names.js",
+    find: "[path.join(repoRoot, '..'), path.join(repoRoot, 'browser-test')]",
+    replace: "[path.join(repoRoot, '..')]",
+    tests: ["tests/round120_bc_name_scan.test.js"]
+  },
+  {
+    id: "z120_bc_grep",
+    why: "認不出 git grep 輸出時當作沒有問題",
+    file: "tools/scan-staged-secrets.js",
+    find: "    if (!m) throw new Error('認不出 git grep 的輸出格式，不可以當作沒有問題繼續');",
+    replace: "    if (!m) return;",
+    tests: ["tests/round120_bc_name_scan.test.js"]
   }
 ];
 
