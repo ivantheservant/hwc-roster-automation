@@ -593,7 +593,10 @@ function ruleReviewPlainEntry_(ruleId) {
   table[RULE_IDS.POST_SPREAD] = {
     text: '主席、當值等崗位，做兩次之前，名單上每人盡量先做一次',
     what: '同一季之內，指定崗位先排當日可以做而做得較少的人；做得愈多，愈遲才再排到。報告跟主席由同一人負責的日子不計算在內。'
-      + '有排表偏好的人照偏好；人手不足時仍然會再排，不會因為平均而留空。',
+      + '有排表偏好的人照偏好；人手不足時仍然會再排，不會因為平均而留空。'
+      // 第一百一十九輪批次 AB 組
+      + '主席、當值還會顧及之後的機會：有人只有季初可以做，之後多數不能服侍，系統會趁他可以的時候先排他，'
+      + '避免有人整季沒有做過，而另一人做了兩次。',
     current: function (rule, ctx) {
       if (!isTrueValue_(rule[COLUMNS.RULE_SETTINGS.ENABLED])) return '已關掉';
       return (ctx && ctx.postSpread) || '有生效';

@@ -2057,8 +2057,9 @@
       if (r.emailChanged > 0) resetMainFlowState();
       // 第八十七輪批次 NA 組（部署後核對發現）：保留已開的視窗——深連結打開的畫面（或者幹事
       // 已經打開的畫面）不可以被這一次背景更新關掉
+      // 第一百一十九輪批次 AE 組：改在背景更新——以前會鎖住整頁並出等候牌，蓋住正在輸入的畫面
       const tReload = Date.now();
-      runAction('重新整理', () => loadDashboard({ keepModal: true })).then(() => markLoadTiming_('reload', Date.now() - tReload));
+      refreshDashboardInBackground_('出席系統的資料已更新，只是狀態卡未能更新；關閉這個視窗後按頁頂的「重新整理」。').then(() => markLoadTiming_('reload', Date.now() - tReload));
     }).catch((err) => {
       showHwcasSyncing_(false); /* 讀唔到出席系統唔可以令主畫面出事 */
       if (err && err.loadTimeout) setStatus(HWCAS_SYNC_TIMEOUT_TEXT, true);

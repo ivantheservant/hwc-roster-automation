@@ -9452,9 +9452,9 @@ const MUTATIONS = [
     id: "na-hwcas-closes-modal",
     why: "出席系統更新後關掉深連結視窗",
     file: "src/ui/ScriptZone3.html",
-    // 第九十三輪批次 TF 組：之後接着記「再載入」時間
-    find: "      runAction('重新整理', () => loadDashboard({ keepModal: true })).then(",
-    replace: "      runAction('重新整理', loadDashboard).then(",
+    // 第一百一十九輪批次 AE 組：改為在背景更新
+    find: "      refreshDashboardInBackground_('出席系統的資料已更新，只是狀態卡未能更新；關閉這個視窗後按頁頂的「重新整理」。').then(",
+    replace: "      loadDashboard().then(",
     tests: ["tests/round87_na_deep_link.test.js"]
   },
   {
@@ -16815,6 +16815,62 @@ const MUTATIONS = [
     replace: "dateSpecific: false",
     tests: ["tests/round119_af_follow_up.test.js"]
   },
+  {
+    id: "z119_ae_pre_ignored",
+    why: "未填數目沒有扣除已預先安排的主日",
+    file: "src/WebAppPreQuarter.gs",
+    find: "    const pre = readPreAssignmentsSafe_(quarterId, timezone);",
+    replace: "    const pre = {};",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_pre_always",
+    why: "生成之後仍把預先安排當作已填",
+    file: "src/WebAppPreQuarter.gs",
+    find: "  } else {\n    // 第一百一十九輪批次 AE 組：還未生成",
+    replace: "  }\n  {\n    // 第一百一十九輪批次 AE 組：還未生成",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_combined_count",
+    why: "合堂主日仍計入未填",
+    file: "src/WebAppPreQuarter.gs",
+    find: "function (d) { return combined.indexOf(d.serviceDate) === -1; }",
+    replace: "function (d) { return true; }",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_combined_text",
+    why: "沒有寫明由合堂安排",
+    file: "src/WebAppPreQuarter.gs",
+    find: "(combined.length === 0 ? '' :",
+    replace: "(true ? '' :",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_sync_locks",
+    why: "背景同步之後鎖住畫面",
+    file: "src/ui/ScriptZone3.html",
+    find: "      refreshDashboardInBackground_('出席系統的資料已更新，只是狀態卡未能更新；關閉這個視窗後按頁頂的「重新整理」。').then(",
+    replace: "      runAction('重新整理', () => loadDashboard({ keepModal: true })).then(",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_sync_text",
+    why: "更新失敗時寫錯是儲存",
+    file: "src/ui/ScriptZone3.html",
+    find: "refreshDashboardInBackground_('出席系統的資料已更新，只是狀態卡未能更新；關閉這個視窗後按頁頂的「重新整理」。')",
+    replace: "refreshDashboardInBackground_()",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z119_ae_review_text",
+    why: "規則審閱表沒有顧及之後機會的說明",
+    file: "src/RuleReview.gs",
+    find: "系統會趁他可以的時候先排他，",
+    replace: "",
+    tests: ["tests/round119_ae_small_fixes.test.js"]
+  }
 ];
 
 /**

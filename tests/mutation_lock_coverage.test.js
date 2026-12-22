@@ -179,7 +179,10 @@ console.log('\n=== D【核心】側邊欄「一次過儲存全部」逐格依次
   vm.runInContext(code + '\nthis.saveAll = saveAll;', sandbox);
   sandbox.saveAll();
 
-  setTimeout(function () {
+  // 等到做完（最多 10 秒）才核對：電腦忙的時候，固定等 200 毫秒會偶發失敗
+  const startedAt = Date.now();
+  const verify = function () {
+    if (nodeOf('bulkSaveBtn').disabled !== false && Date.now() - startedAt < 10000) { setTimeout(verify, 20); return; }
     check('★★★★★★ 同一時間最多只有 1 個儲存請求'
       + '——舊寫法一次過發晒（最多 39 個並發），而家填講員有鎖，並發會被擋走大半',
       maxInFlight === 1, 'maxInFlight=' + maxInFlight);
@@ -191,5 +194,6 @@ console.log('\n=== D【核心】側邊欄「一次過儲存全部」逐格依次
 
     console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);
     process.exit(fail === 0 ? 0 : 1);
-  }, 200);
+  };
+  setTimeout(verify, 20);
 }

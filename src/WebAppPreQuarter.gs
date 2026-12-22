@@ -117,8 +117,12 @@ function planPreQuarterChecklist_(input) {
     { id: 'flowerEmpty', label: '獻花未填', count: countEmptyWeeks(input.flowerPostId), hint: MANUAL_FILL_HINT_TC, phase: PRE_QUARTER_PHASE.AFTER }
   ]).concat((input.otherManualPosts || []).map(function (p) {
     // 第九十一輪批次 RA 組：其他人手填寫的崗位（Posts.AutoGenerate=FALSE，例如領詩、司琴）逐個列出
-    return { id: MANUAL_EMPTY_ITEM_PREFIX + p.postId, label: p.postNameTC + '未填', count: countEmptyWeeks(p.postId),
-      hint: MANUAL_FILL_HINT_TC, phase: PRE_QUARTER_PHASE.AFTER };
+    // 第一百一十九輪批次 AE 組：合堂主日由合堂安排，不算未填
+    const combined = p.combinedDates || [];
+    return { id: MANUAL_EMPTY_ITEM_PREFIX + p.postId, label: p.postNameTC + '未填',
+      count: countEmptyWeeks(p.postId, function (d) { return combined.indexOf(d.serviceDate) === -1; }),
+      hint: MANUAL_FILL_HINT_TC + (combined.length === 0 ? '' : '；' + combined.map(sameDayHumanDate_).join('、') + '是合堂主日，由合堂安排'),
+      phase: PRE_QUARTER_PHASE.AFTER };
   })).concat((input.combinedPosts || []).length === 0 ? [] : [{
     // 第一百一十八輪批次 ZB 組：合堂主日的主席、報告等，仍有幾格等候執事會通知
     id: 'combinedWait',
@@ -276,6 +280,14 @@ function buildPreQuarterChecklistInputs_(quarterId) {
   const otherManualPosts = posts.filter(function (p) {
     return p.autoGenerate === false && p.frequency !== POST_FREQUENCY.AS_NEEDED && knownManual.indexOf(p.postId) === -1;
   }).map(function (p) { return { postId: p.postId, postNameTC: p.postNameTC || p.postId }; });
+  // 第一百一十九輪批次 AE 組：領詩、司琴在合堂主日由合堂安排（和〔預先安排領詩、司琴〕畫面同一個判斷）
+  const preAssignIds = readPreAssignPosts_().map(function (p) { return p.postId; });
+  const blockedOf = buildPreAssignBlockedLookup_(quarterId, timezone);
+  otherManualPosts.forEach(function (p) {
+    if (preAssignIds.indexOf(p.postId) === -1) return;
+    const dates = serviceDates.map(function (d) { return d.serviceDate; }).filter(function (d) { return blockedOf(d, p.postId) === '合堂'; });
+    if (dates.length > 0) p.combinedDates = dates;
+  });
 
   // 「有冇填咗人」：
   // ⚠️ 第七十五輪批次 CD 組（Ivan 決定）：講員／翻譯／獻花一律喺職事表直接填，
@@ -301,6 +313,10 @@ function buildPreQuarterChecklistInputs_(quarterId) {
         && !String(row[A.PERSON_NAME_SNAPSHOT] || '').trim()) return;
       filledByDatePost[toDateString_(row[A.SERVICE_DATE], timezone) + '|' + row[A.POST_ID]] = true;
     });
+  } else {
+    // 第一百一十九輪批次 AE 組：還未生成 ⇒ 已在〔預先安排領詩、司琴〕填好的主日不算未填（生成時會放入職事表）
+    const pre = readPreAssignmentsSafe_(quarterId, timezone);
+    Object.keys(pre).forEach(function (k) { filledByDatePost[pre[k].serviceDate + '|' + pre[k].postId] = true; });
   }
 
   return {
