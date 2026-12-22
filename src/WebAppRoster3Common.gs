@@ -118,7 +118,11 @@ function describeFields_(byField, fieldOrder) {
 }
 
 /**
- * 搵一行嘅實際列號。
+ * 用編號找一行的實際列號。
+ *
+ * 第一百二十輪批次 BA 組：列號直接由工作表讀，不可以由 `readSheet_()` 的次序推算——
+ * 它略過空白行，之後每一筆的列號都會少一，〔修改〕〔取消〕就會寫到上一行。
+ * 同一個編號出現多過一次 ⇒ 用第一筆，並記 WARN；編號空白 ⇒ 當作找不到。
  *
  * ⚠️ **唔可以靠前端傳返嚟嘅列號就直接寫。** 前端攞到列號之後，
  * 幹事可能喺試算表插咗一行，個列號就會指去第二行——寫落去就係改錯人。
@@ -131,15 +135,15 @@ function describeFields_(byField, fieldOrder) {
  * @returns {{sheetRow: number, record: Object}} 搵唔到時 sheetRow = -1
  */
 function findRowById_(sheetName, idColumn, idValue) {
-  const rows = readSheet_(sheetName);
   const target = String(idValue || '').trim();
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][idColumn] || '').trim() === target) {
-      // readSheet_ 由第 3 行開始（第 1 行係說明、第 2 行係標題），所以 +3。
-      return { sheetRow: i + 3, record: rows[i] };
-    }
+  const hits = target === '' ? [] : readSheetWithRowNumbers_(sheetName).filter(function (item) {
+    return String(item.record[idColumn] || '').trim() === target;
+  });
+  if (hits.length === 0) return { sheetRow: -1, record: null };
+  if (hits.length > 1) {
+    log_('WARN', sheetName + ' 的編號 ' + target + ' 出現 ' + hits.length + ' 次，使用第一筆（第 ' + hits[0].sheetRow + ' 行）。');
   }
-  return { sheetRow: -1, record: null };
+  return { sheetRow: hits[0].sheetRow, record: hits[0].record };
 }
 
 /**

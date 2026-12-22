@@ -157,10 +157,11 @@ function isCombinedSpecialSunday_(row) {
  * @param {Object[]} rows `SpecialSundays` 全部行
  * @param {string} defaultSkip 逗號分隔嘅預設 PostID 清單
  * @param {string[]} blockedQuarters 受保護嘅季度 ID
+ * @param {number[]=} sheetRows 每一行在工作表的真正列號（與 rows 同一次序）；要補填時一定要有
  * @returns {{willFill: Object[], alreadyFilled: Object[], inactive: Object[],
  *   notCombined: Object[], blocked: Object[]}}
  */
-function classifyCombinedSkipRows_(rows, defaultSkip, blockedQuarters) {
+function classifyCombinedSkipRows_(rows, defaultSkip, blockedQuarters, sheetRows) {
   const C = COLUMNS.SPECIAL_SUNDAYS;
   const blocked = (blockedQuarters || []).map(function (q) {
     return String(q || '').trim().toUpperCase();
@@ -173,7 +174,7 @@ function classifyCombinedSkipRows_(rows, defaultSkip, blockedQuarters) {
 
   (rows || []).forEach(function (row, index) {
     const item = {
-      rowIndex: index,
+      sheetRow: sheetRows ? sheetRows[index] : null,
       specialId: String(row[C.SPECIAL_ID] || '').trim(),
       quarterId: String(row[C.QUARTER_ID] || '').trim(),
       type: String(row[C.TYPE] || '').trim(),
@@ -232,8 +233,9 @@ function classifyCombinedSkipRows_(rows, defaultSkip, blockedQuarters) {
 function planCombinedSkipBackfill_() {
   const skip = readCombinedDefaultSkipPostIdsDetail_();
   const blocked = readCombinedBackfillBlockedQuartersDetail_();
-  const rows = readSheet_(SHEETS.SPECIAL_SUNDAYS);
-  const plan = classifyCombinedSkipRows_(rows, skip.value, blocked.value);
+  const items = readSheetWithRowNumbers_(SHEETS.SPECIAL_SUNDAYS);
+  const plan = classifyCombinedSkipRows_(items.map(function (x) { return x.record; }), skip.value, blocked.value,
+    items.map(function (x) { return x.sheetRow; }));
   plan.defaultSkip = skip.value;
   plan.defaultSkipSource = skip.source;
   plan.blockedQuarters = blocked.value;
@@ -266,9 +268,9 @@ function executeCombinedSkipBackfill_(plan) {
         '如果整張表的欄位都不對，先把它修好再執行這個工具']));
   }
 
-  // `readSheet_()` 由第 3 行開始，所以 rowIndex 0 ＝ 試算表第 3 行。
+  // 第一百二十輪批次 BA 組：用工作表真正的列號，不用第幾筆推算（表中間可能有空白行）
   plan.willFill.forEach(function (item) {
-    sheet.getRange(item.rowIndex + 3, col).setValue(item.newValue);
+    sheet.getRange(item.sheetRow, col).setValue(item.newValue);
   });
 
   writeAuditLog_({

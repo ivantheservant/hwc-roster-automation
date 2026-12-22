@@ -72,15 +72,14 @@ function apiListSpecialSundays(quarterId) {
   const S = COLUMNS.SPECIAL_SUNDAYS;
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
 
-  const rows = readOptionalSheetRows_(SHEETS.SPECIAL_SUNDAYS)
-    .map(function (row, index) {
-      return { row: row, sheetRow: index + 3 };   // 資料由第 3 行起
-    })
+  // 第一百二十輪批次 BA 組：這個列號會交回 `apiSaveSpecialSunday()` 寫入，所以直接由工作表讀
+  const hasSheet = !!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.SPECIAL_SUNDAYS);
+  const rows = (hasSheet ? readSheetWithRowNumbers_(SHEETS.SPECIAL_SUNDAYS) : [])
     .filter(function (item) {
-      return String(item.row[S.QUARTER_ID] || '').trim() === quarterId;
+      return String(item.record[S.QUARTER_ID] || '').trim() === quarterId;
     })
     .map(function (item) {
-      const row = item.row;
+      const row = item.record;
       return {
         sheetRow: item.sheetRow,
         specialId: String(row[S.SPECIAL_ID] || ''),

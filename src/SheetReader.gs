@@ -342,6 +342,59 @@ function readSheet_(sheetName) {
 }
 
 /**
+ * 第一百二十輪批次 BA 組：讀工作表，每一筆連同**工作表上真正的列號**。整行空白的列略過，但列號不受影響。
+ *
+ * ⚠️ 要用列號來寫入，一律用這一支（或 `findRowById_()`、`indexSheetRowsById_()`）。
+ * 不可以用 `readSheet_()` 的次序加 3 推算——`readSheet_()` 略過空白行，
+ * 表中間有一行空白，之後每一筆的列號都會少一，寫入就會寫到另一個人的一行。
+ * 直接讀工作表，不經讀表快取。
+ * @param {string} sheetName 工作表名
+ * @returns {{sheetRow: number, record: Object}[]} 工作表不存在 ⇒ 拋錯（同 `readSheet_()`）
+ */
+function readSheetWithRowNumbers_(sheetName) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet) throw new Error('找不到工作表: ' + sheetName);
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 3 || lastCol === 0) return [];
+  const headers = sheet.getRange(2, 1, 1, lastCol).getValues()[0];
+  const out = [];
+  sheet.getRange(3, 1, lastRow - 2, lastCol).getValues().forEach(function (values, i) {
+    const record = {};
+    let isEmpty = true;
+    headers.forEach(function (h, c) {
+      if (!h) return;
+      record[h] = values[c];
+      if (values[c] !== '' && values[c] !== null) isEmpty = false;
+    });
+    if (!isEmpty) out.push({ sheetRow: i + 3, record: record });
+  });
+  return out;
+}
+
+/**
+ * 第一百二十輪批次 BA 組：編號 → 該行（真正的列號及內容）。一次要改很多行時用，免得逐個編號各讀一次。
+ * 編號空白的行不計；同一個編號出現多過一次 ⇒ 用第一筆，並記 WARN。
+ * @param {string} sheetName 工作表名
+ * @param {string} idColumn 編號欄名
+ * @returns {Object.<string, {sheetRow: number, record: Object}>}
+ */
+function indexSheetRowsById_(sheetName, idColumn) {
+  const byId = {};
+  const duplicated = {};
+  readSheetWithRowNumbers_(sheetName).forEach(function (item) {
+    const id = String(item.record[idColumn] || '').trim();
+    if (!id) return;
+    if (Object.prototype.hasOwnProperty.call(byId, id)) { duplicated[id] = true; return; }
+    byId[id] = item;
+  });
+  Object.keys(duplicated).forEach(function (id) {
+    log_('WARN', sheetName + ' 的編號 ' + id + ' 出現多過一次，使用第一筆（第 ' + byId[id].sheetRow + ' 行）。');
+  });
+  return byId;
+}
+
+/**
  * 讀取 Posts 工作表，只回傳 Active=TRUE 的職位，並按 DisplayOrder 由小到大排序。
  * @param {{includeGroups: boolean}=} opts `includeGroups` ⇒ 連 ShowInRoster=FALSE 的名單組別一併回傳
  * @returns {Object[]} 職位物件陣列

@@ -13,6 +13,11 @@ function check(name, ok, detail) {
 }
 const J = JSON.stringify;
 const gas = loadGasSource(FILES_FOR_GENERATOR.concat(['MultiRun.gs', 'WebAppWeightEdit.gs']));
+
+// 第一百二十輪批次 BA 組（刻意改動）：要寫回的行改用 readSheetWithRowNumbers_() 讀，替身沿用同一批假資料（沒有空白行）
+gas.readSheetWithRowNumbers_ = function (name) {
+  return gas.readOptionalSheet_(name).map(function (record, i) { return { sheetRow: i + 3, record: record }; });
+};
 gas.Utilities = { formatDate: function (d) { return d.toISOString().slice(0, 10); } };
 const W = gas.COLUMNS.PERSON_POST_WEIGHT;
 const OFF = { SOFT_POST_SPREAD: { Enabled: false } };

@@ -236,15 +236,16 @@ function buildTemplateSamples_(quarterId, toEmail) {
   const baseUrl = context.volunteerBaseUrl || '';
 
   const samples = [];
-  const templateRows = readSheet_(SHEETS.EMAIL_TEMPLATES);
+  const templateRows = readSheetWithRowNumbers_(SHEETS.EMAIL_TEMPLATES);
   const T = COLUMNS.EMAIL_TEMPLATES;
   const seen = {};
   const templates = [];
-  templateRows.forEach(function (row, i) {
+  templateRows.forEach(function (item) {
+    const row = item.record;
     const id = String(row[T.TEMPLATE_ID] || '').trim();
     if (!id) return;
     seen[id] = true;
-    templates.push({ id: id, template: normalizeEmailTemplateRow_(row), where: 'EmailTemplates 第 ' + (i + 3) + ' 行',
+    templates.push({ id: id, template: normalizeEmailTemplateRow_(row), where: 'EmailTemplates 第 ' + item.sheetRow + ' 行',
       inactive: !isTrueValue_(row[T.ACTIVE]) });
   });
   EMAIL_TEMPLATE_SEEDS.forEach(function (seed) {

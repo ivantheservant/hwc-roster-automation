@@ -239,11 +239,13 @@ function saveEligibilityBatchLocked_(changes, quarterId) {
 
   // 先讀一次現況，逐項比對——避免逐項各讀一次成張表。
   const existing = {};
-  readSheet_(SHEETS.ELIGIBILITY).forEach(function (row, i) {
+  // 第一百二十輪批次 BA 組：列號用來寫回，所以直接由工作表讀
+  readSheetWithRowNumbers_(SHEETS.ELIGIBILITY).forEach(function (item) {
+    const row = item.record;
     const personId = String(row[E.PERSON_ID] || '').trim();
     const postId = String(row[E.POST_ID] || '').trim();
     if (!personId || !postId) return;
-    existing[personId + '|' + postId] = { record: row, sheetRow: i + 3 };
+    existing[personId + '|' + postId] = { record: row, sheetRow: item.sheetRow };
   });
 
   const actor = Session.getActiveUser().getEmail();

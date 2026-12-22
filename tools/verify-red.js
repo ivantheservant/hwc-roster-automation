@@ -16870,6 +16870,110 @@ const MUTATIONS = [
     find: "系統會趁他可以的時候先排他，",
     replace: "",
     tests: ["tests/round119_ae_small_fixes.test.js"]
+  },
+  {
+    id: "z120_ba_order",
+    why: "列號由第幾筆推算 ⇒ 中間有空白行就寫到上一行",
+    file: "src/SheetReader.gs",
+    find: "    if (!isEmpty) out.push({ sheetRow: i + 3, record: record });",
+    replace: "    if (!isEmpty) out.push({ sheetRow: out.length + 3, record: record });",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_find",
+    why: "findRowById_ 還原為用 readSheet_ 的次序推算",
+    file: "src/WebAppRoster3Common.gs",
+    find: "readSheetWithRowNumbers_(sheetName).filter(function (item) {",
+    replace: "readSheet_(sheetName).map(function (r, i) { return { sheetRow: i + 3, record: r }; }).filter(function (item) {",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_blank_id",
+    why: "編號空白時配對到沒有編號的一行",
+    file: "src/WebAppRoster3Common.gs",
+    find: "  const hits = target === '' ? [] : readSheet",
+    replace: "  const hits = readSheet",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_dup_warn",
+    why: "編號重複時沒有留下 WARN",
+    file: "src/WebAppRoster3Common.gs",
+    find: "  if (hits.length > 1) {",
+    replace: "  if (false) {",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_dup_first",
+    why: "編號重複時用了最後一筆",
+    file: "src/WebAppRoster3Common.gs",
+    find: "  return { sheetRow: hits[0].sheetRow, record: hits[0].record };",
+    replace: "  return { sheetRow: hits[hits.length - 1].sheetRow, record: hits[hits.length - 1].record };",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_index_first",
+    why: "一次過對照表在編號重複時用了最後一筆",
+    file: "src/SheetReader.gs",
+    find: "{ duplicated[id] = true; return; }",
+    replace: "{ duplicated[id] = true; }",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_elig",
+    why: "事奉人員名單取消勾選寫到另一行",
+    file: "src/WebAppEligibility.gs",
+    find: "{ record: row, sheetRow: item.sheetRow };",
+    replace: "{ record: row, sheetRow: Object.keys(existing).length + 3 };",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_weight",
+    why: "排表偏好解除寫到另一行",
+    file: "src/WebAppWeightEdit.gs",
+    find: "      sheetRow: item.sheetRow,",
+    replace: "      sheetRow: i + 3,",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_hwcas",
+    why: "出席系統同步把電郵寫到另一個人",
+    file: "src/HwcasSync.gs",
+    find: "      sheetRow: item.sheetRow,",
+    replace: "      sheetRow: item.sheetRow - 1,",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_combined",
+    why: "合堂跳過崗位補填寫到另一個主日",
+    file: "src/CombinedSkipBackfill.gs",
+    find: "    items.map(function (x) { return x.sheetRow; }));",
+    replace: "    items.map(function (x, i) { return i + 3; }));",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_special",
+    why: "特別主日列表交給畫面的列號少一",
+    file: "src/WebAppPreQuarterEdit.gs",
+    find: "        sheetRow: item.sheetRow,",
+    replace: "        sheetRow: item.sheetRow - 1,",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_decide",
+    why: "確認申報寫到另一個人的申報",
+    file: "src/PersonalUnavailable.gs",
+    find: "subRows[id].sheetRow, updates);",
+    replace: "subs.indexOf(s) + 3, updates);",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_ba_withdraw",
+    why: "撤回申報寫到另一個人的申報",
+    file: "src/PersonalUnavailable.gs",
+    find: "  writeRowFields_(sheet, headers, found.sheetRow, (function () {",
+    replace: "  writeRowFields_(sheet, headers, found.sheetRow - 1, (function () {",
+    tests: ["tests/round120_ba_row_numbers.test.js"]
   }
 ];
 

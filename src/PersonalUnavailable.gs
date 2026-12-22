@@ -111,18 +111,18 @@ function ensureUnavailableSubmissionsSheet_() {
 
 /**
  * 全部申報（工作表還沒有建立 ⇒ 空陣列）。日期、時間一律轉成字串。
+ * 第一百二十輪批次 BA 組：這裏不回傳列號；要寫回時用申報編號重新找行（`findRowById_()`／`indexSheetRowsById_()`）。
  * @param {string} timezone 時區
- * @returns {Object[]} {sheetRow, submissionId, personId, serviceDate, reason, submittedAt, submittedDay, status, late, unavailableId}
+ * @returns {Object[]} {submissionId, personId, serviceDate, reason, submittedAt, submittedDay, status, late, unavailableId}
  */
 function readUnavailableSubmissions_(timezone) {
   const S = COLUMNS.UNAVAILABLE_SUBMISSIONS;
   if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.UNAVAILABLE_SUBMISSIONS)) return [];
-  return readSheet_(SHEETS.UNAVAILABLE_SUBMISSIONS).map(function (r, i) {
+  return readSheet_(SHEETS.UNAVAILABLE_SUBMISSIONS).map(function (r) {
     const at = r[S.SUBMITTED_AT];
     const atText = Object.prototype.toString.call(at) === '[object Date]'
       ? Utilities.formatDate(at, timezone, 'yyyy-MM-dd HH:mm:ss') : String(at || '').trim();
     return {
-      sheetRow: i + 3,
       submissionId: String(r[S.SUBMISSION_ID] || '').trim(),
       personId: String(r[S.PERSON_ID] || '').trim(),
       serviceDate: toDateString_(r[S.SERVICE_DATE], timezone),
@@ -567,7 +567,9 @@ function withdrawPersonalUnavailable_(person, submissionId, anchorQuarterId) {
   const S = COLUMNS.UNAVAILABLE_SUBMISSIONS;
   const sheet = ensureUnavailableSubmissionsSheet_();
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
-  writeRowFields_(sheet, headers, target.sheetRow, (function () {
+  const found = findRowById_(SHEETS.UNAVAILABLE_SUBMISSIONS, S.SUBMISSION_ID, target.submissionId);
+  if (found.sheetRow === -1) return { ok: false, message: '找不到這一項申報，請重新整理頁面。', view: view() };
+  writeRowFields_(sheet, headers, found.sheetRow, (function () {
     const u = {};
     u[S.STATUS] = UNAVAILABLE_SUBMISSION_STATUS.WITHDRAWN;
     u[S.DECIDED_AT] = nowTimestamp_();
@@ -653,6 +655,7 @@ function decideUnavailableSubmissions_(submissionIds, decision, decidedBy) {
   const subs = readUnavailableSubmissions_(timezone);
   const subSheet = ensureUnavailableSubmissionsSheet_();
   const subHeaders = subSheet.getRange(2, 1, 1, subSheet.getLastColumn()).getValues()[0];
+  const subRows = indexSheetRowsById_(SHEETS.UNAVAILABLE_SUBMISSIONS, S.SUBMISSION_ID);
   const names = buildPersonNameIndex_();
   const postNames = readPostNameIndexForUnavailable_();
   let unav = null;
@@ -665,7 +668,7 @@ function decideUnavailableSubmissions_(submissionIds, decision, decidedBy) {
   const idBase = 'UNAV-' + compactTimestamp_() + '-' + randomIdSuffix_();
   ids.forEach(function (id) {
     const s = subs.filter(function (x) { return x.submissionId === id; })[0];
-    if (!s || s.status !== UNAVAILABLE_SUBMISSION_STATUS.PENDING) { skipped++; return; }
+    if (!s || !subRows[id] || s.status !== UNAVAILABLE_SUBMISSION_STATUS.PENDING) { skipped++; return; }
     const updates = {};
     updates[S.DECIDED_BY] = decidedBy || '';
     updates[S.DECIDED_AT] = stamp;
@@ -693,7 +696,7 @@ function decideUnavailableSubmissions_(submissionIds, decision, decidedBy) {
       updates[S.STATUS] = UNAVAILABLE_SUBMISSION_STATUS.REJECTED;
       rejected++;
     }
-    writeRowFields_(subSheet, subHeaders, s.sheetRow, updates);
+    writeRowFields_(subSheet, subHeaders, subRows[id].sheetRow, updates);
     decided.push({ personId: s.personId, serviceDate: s.serviceDate, postIds: s.postIds, accepted: accept });
     writeZone3Audit_({
       action: accept ? 'PERSONAL_UNAVAILABLE_ACCEPTED' : 'PERSONAL_UNAVAILABLE_REJECTED',

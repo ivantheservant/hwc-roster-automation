@@ -548,11 +548,13 @@ function analyseHwcasLinks_(hwcas) {
   const unlinked = [];
   const notFound = [];
   const byNo = {};
-  readSheet_(SHEETS.NAME_MAPPING).forEach(function (row, i) {
+  // 第一百二十輪批次 BA 組：列號用來寫回名單，所以直接由工作表讀
+  readSheetWithRowNumbers_(SHEETS.NAME_MAPPING).forEach(function (item) {
+    const row = item.record;
     const personId = String(row[M.PERSON_ID] || '').trim();
     if (!personId) return;
     const person = {
-      sheetRow: i + 3,
+      sheetRow: item.sheetRow,
       personId: personId,
       nameTC: String(row[M.NAME_TC] || '').trim() || personId,
       memberNo: memberNoKey_(row[M.MEMBER_NO]),

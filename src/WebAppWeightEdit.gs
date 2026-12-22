@@ -656,9 +656,11 @@ function savePersonPostWeightBatchLocked_(changes, options) {
       String(row[COLUMNS.POSTS.POST_NAME_TC] || '').trim();
   });
 
-  const existingRows = readOptionalSheet_(SHEETS.PERSON_POST_WEIGHT).map(function (row, i) {
+  // 第一百二十輪批次 BA 組：列號用來寫回，所以直接由工作表讀
+  const existingRows = readSheetWithRowNumbers_(SHEETS.PERSON_POST_WEIGHT).map(function (item, i) {
+    const row = item.record;
     return {
-      sheetRow: i + 3,
+      sheetRow: item.sheetRow,
       index: i,
       weightId: String(row[W.WEIGHT_ID] || '').trim(),
       personId: String(row[W.PERSON_ID] || '').trim(),
