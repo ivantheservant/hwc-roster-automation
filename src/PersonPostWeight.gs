@@ -111,7 +111,18 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
     if (from && referenceDate && from > referenceDate) return;
     if (to && referenceDate && to < referenceDate) return;
 
-    const adjustRaw = row[W.ADJUST];
+    // 第一百一十八輪批次 ZD 組：有填 TargetCount ⇒ 目標就是這個數字，Adjust 不計；沒有這一欄或空白 ⇒ 照舊
+    const fixed = readWeightTargetCount_(row[W.TARGET_COUNT]);
+    if (fixed.given && fixed.value === null) {
+      invalid.push({
+        weightId: String(row[W.WEIGHT_ID] || '').trim(),
+        personId: personId, postId: postId,
+        field: W.TARGET_COUNT, rawAdjust: String(row[W.TARGET_COUNT]),
+        reason: 'TargetCount 必須是 ' + PERSON_POST_TARGET_MIN + ' 到 ' + PERSON_POST_TARGET_MAX + ' 之間的整數，或者留空'
+      });
+      return;
+    }
+    const adjustRaw = fixed.given ? 0 : row[W.ADJUST];
     const adjust = Math.round(Number(adjustRaw));
     // ⚠️ 超出範圍**唔會靜靜夾到範圍內**——夾咗就等於系統擅自改咗
     // 堂委嘅決定，而且冇人知。列出嚟，由人手處理。
@@ -119,6 +130,7 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
       invalid.push({
         weightId: String(row[W.WEIGHT_ID] || '').trim(),
         personId: personId, postId: postId,
+        field: W.ADJUST,
         rawAdjust: String(adjustRaw === null || adjustRaw === undefined ? '' : adjustRaw),
         reason: 'Adjust 必須是 ' + PERSON_POST_WEIGHT_MIN + ' 到 '
           + PERSON_POST_WEIGHT_MAX + ' 之間的整數'
@@ -130,6 +142,7 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
       personId: personId,
       postId: postId,
       adjust: adjust,
+      targetCount: fixed.value,
       reason: String(row[W.REASON] || '').trim(),
       effectiveFrom: from,
       effectiveTo: to,
@@ -143,7 +156,7 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
 
   Object.keys(candidates).forEach(function (key) {
     const picked = candidates[key];
-    if (picked.adjust === 0) return;   // 揀中嘅係「照一般排」⇒ 冇偏好（但已經蓋過長期行）
+    if (!hasWeightPreference_(picked)) return;   // 揀中嘅係「照一般排」⇒ 冇偏好（但已經蓋過長期行）
 
     // 第二十八輪批次階段 A：目標次數喺呢度就算好。
     // ⚠️ 冇傳 `baselineData` 嗰陣 `target` 係 `null`——**唔可以當成 0**。
@@ -155,6 +168,7 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
       personId: picked.personId,
       postId: picked.postId,
       adjust: picked.adjust,
+      targetCount: picked.targetCount,
       reason: picked.reason,
       effectiveFrom: picked.effectiveFrom,
       effectiveTo: picked.effectiveTo,
@@ -162,14 +176,63 @@ function readActivePersonPostWeights_(referenceDate, timezone, baselineData) {
       baseline: base.baseline,
       baselineSource: base.source,
       baselineLabel: base.label,
-      target: base.source === WEIGHT_BASELINE_SOURCE.NOT_COMPUTED
-        ? null : computeWeightTarget_(base.baseline, picked.adjust)
+      // 固定次數不需要基準，任何時候都算得到
+      target: base.source === WEIGHT_BASELINE_SOURCE.NOT_COMPUTED && !hasFixedTarget_(picked)
+        ? null : resolveWeightTarget_(picked, base.baseline)
     };
     byKey[key] = entry;
     rows.push(entry);
   });
 
   return { byKey: byKey, rows: rows, invalid: invalid };
+}
+
+/**
+ * 第一百一十八輪批次 ZD 組：解讀 `TargetCount` 一格。**純函式。**
+ * @param {*} raw 儲存格的值（沒有這一欄 ⇒ undefined）
+ * @returns {{given: boolean, value: ?number}} given＝有填；有填但不是 0–8 的整數 ⇒ value 是 null
+ */
+function readWeightTargetCount_(raw) {
+  const text = raw === null || raw === undefined ? '' : String(raw).trim();
+  if (text === '') return { given: false, value: null };
+  const n = Number(text);
+  const ok = Math.floor(n) === n && n >= PERSON_POST_TARGET_MIN && n <= PERSON_POST_TARGET_MAX;
+  return { given: true, value: ok ? n : null };
+}
+
+/** 這一筆偏好是否用固定次數（TargetCount）。0 次也是固定次數。 */
+function hasFixedTarget_(w) {
+  return !!w && w.targetCount !== null && w.targetCount !== undefined;
+}
+
+/** 這一筆是否真的有偏好（不是「照一般排」）。 */
+function hasWeightPreference_(w) {
+  return !!w && (hasFixedTarget_(w) || (Number(w.adjust) || 0) !== 0);
+}
+
+/** 兩個設定是否相同（儲存時判斷有沒有改動）。沒有設定當作「一般」。 */
+function isSameWeightSetting_(a, b) {
+  const fa = hasFixedTarget_(a) ? Number(a.targetCount) : null;
+  const fb = hasFixedTarget_(b) ? Number(b.targetCount) : null;
+  if (fa !== null || fb !== null) return fa === fb;
+  return ((a && Number(a.adjust)) || 0) === ((b && Number(b.adjust)) || 0);
+}
+
+/** 目標次數：固定次數優先，否則「上一季實際次數＋偏好」。 */
+function resolveWeightTarget_(w, baseline) {
+  return hasFixedTarget_(w) ? Number(w.targetCount) : computeWeightTarget_(baseline, w ? w.adjust : 0);
+}
+
+/** 偏好的寫法（畫面、報告、準備包共用）：固定約 2 次／多 1 次／少 1 次／一般。 */
+function describeWeightPreference_(w) {
+  if (hasFixedTarget_(w)) return '固定約 ' + Number(w.targetCount) + ' 次';
+  const n = (w && Number(w.adjust)) || 0;
+  return n === 0 ? '一般' : (n > 0 ? '多 ' : '少 ') + Math.abs(n) + ' 次';
+}
+
+/** 寫入 AuditLog 的一段：`Adjust=1`／`TargetCount=2`。 */
+function weightSettingText_(w) {
+  return hasFixedTarget_(w) ? 'TargetCount=' + Number(w.targetCount) : 'Adjust=' + ((w && w.adjust) || 0);
 }
 
 /** 第七十七輪批次 EA 組：一筆偏好嘅範圍。 */
@@ -240,7 +303,32 @@ function computePersonPostWeightBonus_(personId, state) {
   }
 
   const already = readPersonPostCount_(state, personId, state.post.postId);
+  // 第一百一十八輪批次 ZD 組：固定次數或「少做」已達目標 ⇒ 明顯扣分，讓其他當日可以做的人先做
+  //（之前剛好達標是 0 分，而一般人因兼任或歷史次數有加分，所以「少一次」實際上不可靠）
+  if (already >= entry.target && (hasFixedTarget_(entry) || entry.adjust < 0)) {
+    return -(PERSON_POST_TARGET_REACHED_PENALTY + (already - entry.target) * PERSON_POST_WEIGHT_STEP);
+  }
   return (entry.target - already) * PERSON_POST_WEIGHT_STEP;
+}
+
+/**
+ * 第一百一十八輪批次 ZC／ZD 組：平均分配、排表偏好等扣分，不可以令「沒有違反準硬規則的人」輸給「有違反的人」。
+ * 只在扣分真的會造成這個結果時才壓低（保持這些人之間的先後），其他分數一分不變。
+ * @param {Object[]} scored 候選人（penalty、hasHard、score、selectionPart）——就地修改 score
+ * @param {number} epsilon 同分容差（要完全避開，否則會當作同分抽籤）
+ * @returns {void}
+ */
+function keepSoftAdjustBelowSemi_(scored, epsilon) {
+  const breaksSemi = function (c) { return c.violations.some(function (v) { return v.level === RULE_LEVELS.SEMI_HARD; }); };
+  const usable = scored.filter(function (c) { return !c.hasHard; });
+  const semi = usable.filter(breaksSemi);
+  if (semi.length === 0) return;
+  const ceiling = Math.min.apply(null, semi.map(function (c) { return c.score; })) - (epsilon || 0);
+  usable.forEach(function (c) {
+    if (breaksSemi(c) || c.score < ceiling || c.penalty >= RULE_LEVEL_PENALTY.SEMI_HARD) return;
+    if (c.score - c.spread + Math.min(0, c.bonus) >= ceiling) return; // 不是這些扣分造成的
+    c.score = ceiling - 1 / (1 + c.score - ceiling);
+  });
 }
 
 /* ============================================================
@@ -315,9 +403,12 @@ function computeWeightTarget_(baseline, adjust) {
  * @param {{baseline: number, source: string, label: string}} info
  * @param {string} postNameTC 崗位名（人話）
  * @param {number} target 目標次數
+ * @param {boolean=} fixed 用固定次數（TargetCount）
  * @returns {string}
  */
-function describeWeightBaseline_(info, postNameTC, target) {
+function describeWeightBaseline_(info, postNameTC, target, fixed) {
+  // 第一百一十八輪批次 ZD 組：固定次數不看上一季
+  if (fixed) return '固定次數（不看上一季）　→　今季目標 ' + target + ' 次';
   const post = postNameTC || '這個崗位';
   if (info.source === WEIGHT_BASELINE_SOURCE.PREV_QUARTER) {
     return '上一季（' + info.label + '）' + post + ' ' + info.baseline + ' 次'
@@ -341,6 +432,7 @@ function describeWeightBaseline_(info, postNameTC, target) {
  * @returns {string}
  */
 function describeWeightBaselineShort_(entry) {
+  if (hasFixedTarget_(entry)) return '不看（固定次數）';
   const source = entry.baselineSource || WEIGHT_BASELINE_SOURCE.NOT_COMPUTED;
   if (source === WEIGHT_BASELINE_SOURCE.PREV_QUARTER) {
     return entry.baseline + ' 次（' + (entry.baselineLabel || '上一季') + '）';
@@ -513,7 +605,7 @@ function buildPersonPostWeightReport_(assignments, weights, peopleById, postName
     //
     // 而家用 `w.target`，同 `computePersonPostWeightBonus_()` 用嘅係同一個數。
     const target = (w.target === null || w.target === undefined)
-      ? computeWeightTarget_(w.baseline || 0, w.adjust) : w.target;
+      ? resolveWeightTarget_(w, w.baseline || 0) : w.target;
 
     // 目標值而家係整數，所以「未達標」門檻係 0——差一次就係差一次。
     const shortfall = target - got;
@@ -534,6 +626,8 @@ function buildPersonPostWeightReport_(assignments, weights, peopleById, postName
       postId: w.postId,
       postNameTC: postNames[w.postId] || w.postId,
       adjust: w.adjust,
+      targetSetting: hasFixedTarget_(w) ? w.targetCount : null,
+      preferenceText: hasFixedTarget_(w) ? describeWeightPreference_(w) : (w.adjust > 0 ? '+' : '') + w.adjust,
       baseline: w.baseline === undefined ? null : w.baseline,
       baselineSource: w.baselineSource || WEIGHT_BASELINE_SOURCE.NOT_COMPUTED,
       baselineText: describeWeightBaselineShort_(w),
@@ -560,7 +654,7 @@ function buildPersonPostWeightReport_(assignments, weights, peopleById, postName
     rows.push(row);
     lines.push('　' + row.nameTC + '　' + row.postNameTC
       + '　上一季 ' + row.baselineText
-      + '　偏好 ' + (w.adjust > 0 ? '+' : '') + w.adjust
+      + '　偏好 ' + row.preferenceText
       + '　今季目標 ' + row.targetCount + ' 次'
       + '　實際 ' + row.actualCount + ' 次'
       + '　差 ' + (row.gap > 0 ? '+' : '') + row.gap);
@@ -568,10 +662,10 @@ function buildPersonPostWeightReport_(assignments, weights, peopleById, postName
   });
 
   if (weights.invalid.length > 0) {
-    lines.push('⚠️ 有 ' + weights.invalid.length + ' 行的 Adjust 超出範圍，'
+    lines.push('⚠️ 有 ' + weights.invalid.length + ' 行的數值超出範圍，'
       + '這幾行完全沒有生效（系統不會自己改成範圍內的值）：');
     weights.invalid.forEach(function (bad) {
-      lines.push('　' + bad.personId + '　' + bad.postId + '　Adjust=' + bad.rawAdjust);
+      lines.push('　' + bad.personId + '　' + bad.postId + '　' + (bad.field || 'Adjust') + '=' + bad.rawAdjust);
     });
   }
 
@@ -601,7 +695,8 @@ const PERSON_POST_WEIGHT_HEADERS_TC = [
   '解除日（yyyy-MM-dd，留空＝仍然生效；日後解除時填這一欄，不要刪除整行）',
   'Active',
   '建立時間',
-  '建立者'
+  '建立者',
+  '固定次數（0 到 8 的整數，留空＝用前面的偏好；有填＝每季目標就是這個數字，不看上一季，前面的偏好不計）'
 ];
 
 /**
@@ -613,7 +708,7 @@ function getPersonPostWeightHeaderKeys_() {
   const W = COLUMNS.PERSON_POST_WEIGHT;
   return [
     W.WEIGHT_ID, W.PERSON_ID, W.POST_ID, W.ADJUST, W.REASON,
-    W.EFFECTIVE_FROM, W.EFFECTIVE_TO, W.ACTIVE, W.CREATED_AT, W.CREATED_BY
+    W.EFFECTIVE_FROM, W.EFFECTIVE_TO, W.ACTIVE, W.CREATED_AT, W.CREATED_BY, W.TARGET_COUNT
   ];
 }
 
@@ -627,6 +722,27 @@ function ensurePersonPostWeightSheet_() {
     SHEETS.PERSON_POST_WEIGHT,
     PERSON_POST_WEIGHT_HEADERS_TC,
     getPersonPostWeightHeaderKeys_());
+}
+
+/** 第一百一十八輪批次 ZD 組：PersonPostWeight 已建立，但未有 TargetCount 一欄。（唯讀） */
+function isWeightTargetColumnMissing_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.PERSON_POST_WEIGHT);
+  if (!sheet) return false;
+  return sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (k) { return String(k || '').trim(); }).indexOf(COLUMNS.PERSON_POST_WEIGHT.TARGET_COUNT) === -1;
+}
+
+/**
+ * 第一百一十八輪批次 ZD 組：在最後補上 TargetCount 一欄（只寫兩行標題，不改任何資料行）。冪等。
+ * @returns {boolean} 有沒有新增
+ */
+function ensureWeightTargetColumn_() {
+  if (!isWeightTargetColumnMissing_()) return false;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.PERSON_POST_WEIGHT);
+  const col = sheet.getLastColumn() + 1;
+  sheet.getRange(1, col).setValue(PERSON_POST_WEIGHT_HEADERS_TC[PERSON_POST_WEIGHT_HEADERS_TC.length - 1]);
+  sheet.getRange(2, col).setValue(COLUMNS.PERSON_POST_WEIGHT.TARGET_COUNT);
+  return true;
 }
 
 /**
@@ -750,6 +866,12 @@ function explainWeightOvershoot_(w, targetCount, actualCount, assignments) {
     reasons.push('這個崗位這一季有 ' + dateCount + ' 個主日要排，'
       + '但整季只有 ' + poolSize + ' 位不同的人被排到——'
       + '合資格而又有空的人不多，那幾週沒有其他人可以排');
+  }
+
+  // 第一百一十八輪批次 ZD 組：固定次數、「少做」達標之後會讓其他人先做，說法不同
+  if (hasFixedTarget_(w) || w.adjust < 0) {
+    reasons.push('達到目標次數之後，系統會先排其他當日可以做的人；當日沒有其他人可以做，仍然會再排他，不會因此留空');
+    return { reasons: reasons, text: reasons.join('；') };
   }
 
   // ⚠️ 呢句永遠成立，而且係最常見嘅正解，所以一定要出。

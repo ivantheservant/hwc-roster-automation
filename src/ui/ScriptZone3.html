@@ -1051,6 +1051,15 @@
     renderWeightFooter();
   }
 
+  // 第一百一十八輪批次 ZD 組：偏好有兩種——多／少幾次（adjust），或者固定次數（targetCount）
+  function weightHasTarget(c) { return c.targetCount !== null && c.targetCount !== undefined && c.targetCount !== ''; }
+  function weightIsPlain(c) { return !weightHasTarget(c) && c.adjust === 0; }
+  function weightChoiceKey(c) { return weightHasTarget(c) ? 'T' + c.targetCount : String(c.adjust); }
+  function weightChoiceLabel(c) {
+    const hit = ((weightData && weightData.choices) || []).filter((x) => weightChoiceKey(x) === weightChoiceKey(c))[0];
+    return hit ? hit.label : (weightHasTarget(c) ? '固定約 ' + c.targetCount + ' 次' : String(c.adjust));
+  }
+
   function weightRow(post, person) {
     const key = person.personId + '|' + post.postId;
     const box = make('div', { className: 'prop' });
@@ -1088,20 +1097,28 @@
     // ⚠️ 下拉用人話，**唔俾幹事打數字**——打錯一個負號就完全相反，
     // 而「多一次」同「少一次」睇落只差一個字。
     const sel = document.createElement('select');
-    weightData.choices.forEach((c) => {
+    // 第一百一十八輪批次 ZD 組：工作表填了選項以外的固定次數（例如 5）⇒ 多列一個選項，畫面才不會顯示錯
+    const choices = weightData.choices.slice();
+    if (weightHasTarget(person) && !choices.some((c) => weightChoiceKey(c) === weightChoiceKey(person))) {
+      choices.push({ adjust: 0, targetCount: person.targetCount, label: weightChoiceLabel(person) });
+    }
+    choices.forEach((c) => {
       const o = document.createElement('option');
-      o.value = String(c.adjust);
+      o.value = weightChoiceKey(c);
       o.textContent = c.label;
-      if (c.adjust === person.adjust) o.selected = true;
+      if (o.value === weightChoiceKey(person)) o.selected = true;
       sel.appendChild(o);
     });
 
     const reasonInput = textField(person.reason, '原因（必填，例如：堂委 2026-08 決議）');
 
     const sync = () => {
-      const adjust = Number(sel.value);
-      if (adjust === person.adjust) delete weightChanges[key];
-      else weightChanges[key] = { adjust: adjust, reason: reasonInput.value.trim() };
+      const chosen = choices.filter((c) => weightChoiceKey(c) === sel.value)[0] || { adjust: Number(sel.value) };
+      if (sel.value === weightChoiceKey(person)) delete weightChanges[key];
+      else {
+        weightChanges[key] = { adjust: chosen.adjust, reason: reasonInput.value.trim() };
+        if (weightHasTarget(chosen)) weightChanges[key].targetCount = chosen.targetCount;
+      }
       renderWeightFooter();
     };
     sel.addEventListener('change', sync);
@@ -1111,7 +1128,7 @@
       make('span', { text: '偏好' }), sel,
       make('span', { text: '原因' }), reasonInput
     ]));
-    if (person.adjust !== 0) {
+    if (!weightIsPlain(person)) {
       // 第七十七輪批次 EA 組：寫明範圍
       box.appendChild(make('div', {
         text: '目前生效中（' + (person.scopeText || '之後各季都用') + '）。'
@@ -1161,7 +1178,7 @@
     let added = 0;
     let released = 0;
     Object.keys(weightChanges).forEach((k) => {
-      if (weightChanges[k].adjust === 0) released++; else added++;
+      if (weightIsPlain(weightChanges[k])) released++; else added++;
     });
     return { added: added, released: released, total: added + released };
   }
@@ -1190,7 +1207,7 @@
 
     // 每一項偏好都要填原因——三個月之後，冇原因嘅偏好冇人記得點解。
     const missing = Object.keys(weightChanges).filter((k) => {
-      return weightChanges[k].adjust !== 0 && !weightChanges[k].reason;
+      return !weightIsPlain(weightChanges[k]) && !weightChanges[k].reason;
     });
     if (missing.length > 0) {
       setStatus('有 ' + missing.length + ' 項未填原因。每一項偏好都要填原因才可以儲存。', true);
@@ -1201,10 +1218,9 @@
     Object.keys(weightChanges).forEach((k) => {
       const parts = k.split('|');
       const c = weightChanges[k];
-      const choice = weightData.choices.filter((x) => x.adjust === c.adjust)[0];
       // 第八十三輪批次 JC 組：寫人名同崗位名，唔寫 PersonID／PostID
       list.appendChild(make('div', {
-        text: weightPersonPostLabel(parts[0], parts[1]) + '　→ ' + (choice ? choice.label : c.adjust)
+        text: weightPersonPostLabel(parts[0], parts[1]) + '　→ ' + weightChoiceLabel(c)
           + (c.reason ? '（' + c.reason + '）' : ''),
         className: 'vio-row'
       }));
@@ -1233,6 +1249,7 @@
             return {
               personId: parts[0], postId: parts[1],
               adjust: weightChanges[k].adjust,
+              targetCount: weightHasTarget(weightChanges[k]) ? weightChanges[k].targetCount : '',
               // 解除唔需要新原因（原本嗰行嘅原因照樣留喺表上）
               reason: weightChanges[k].reason || '解除偏好'
             };

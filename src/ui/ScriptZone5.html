@@ -450,7 +450,8 @@
       // 第一百零五輪批次 RD 組：排表規則資料的工作表（PostTeams、WorshipBackingSingers）
       const sheetsMissing = p.sheetsMissing || [];
       const total = p.configMissing.length + p.templatesMissing.length + outOrder.length + pidRenames.length;
-      const totalAll = total + sheetsMissing.length;
+      // 第一百一十八輪批次 ZD 組：排表偏好的固定次數一欄
+      const totalAll = total + sheetsMissing.length + (p.weightTargetColumnMissing ? 1 : 0);
       const nodes = [para('只新增缺少的設定行及電郵範本，不會改動任何現有的行。新加的設定是預設值。')];
       nodes.push(audienceListBox('缺少的設定（' + p.configMissing.length + ' 行）',
         p.configMissing.map((c) => c.key + '＝' + (c.defaultValue || '（空白）')), '沒有。'));
@@ -460,6 +461,7 @@
       if (pidRenames.length) nodes.push(audienceListBox('PersonID 統一為四位數字（名單及所有引用它的工作表；職事表版本等歷史紀錄不改）', pidRenames, ''));
       if (pidSkipped.length) nodes.push(audienceListBox('PersonID 不改（請自行決定）', pidSkipped, ''));
       if (sheetsMissing.length) nodes.push(audienceListBox('會建立的工作表（只有標題，之後自行填寫）', sheetsMissing, ''));
+      if (p.weightTargetColumnMissing) nodes.push(audienceListBox('排表偏好工作表會加一欄', ['TargetCount（固定次數；空白＝照舊，不會填任何人）'], ''));
       openModal('補建設定及範本', nodes, totalAll === 0 ? [button('知道了', () => closeModal(), '')] : [
         button('補建', () => runAction('補建設定及範本', async () => {
           const r = await callServerMutating('apiSeedConfigAndTemplates');

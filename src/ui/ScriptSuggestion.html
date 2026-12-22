@@ -229,7 +229,7 @@
       box.appendChild(make('div', {
         text: '・排表偏好：這一季有 ' + wt.count + ' 項生效中的偏好（系統會按它微調；做不到的會寫明）', className: 'ok-line' }));
       (wt.items || []).forEach((i) => box.appendChild(make('div', {
-        text: '　　' + i.personName + '的' + i.postNameTC + '：' + (Number(i.adjust) > 0 ? '多' : '少') + Math.abs(Number(i.adjust)) + ' 次'
+        text: '　　' + i.personName + '的' + i.postNameTC + '：' + (i.preferenceText || ((Number(i.adjust) > 0 ? '多' : '少') + Math.abs(Number(i.adjust)) + ' 次'))
           + (i.target === null || i.target === undefined ? '' : '（目標 ' + i.target + ' 次）'),
         className: 'vio-row' })));
     }

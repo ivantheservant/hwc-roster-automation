@@ -23,7 +23,11 @@ const PERSON_POST_WEIGHT_CHOICES = [
   { adjust: 1, label: '多一次' },
   { adjust: 0, label: '一般（預設）' },
   { adjust: -1, label: '少一次' },
-  { adjust: -2, label: '少兩次' }
+  { adjust: -2, label: '少兩次' },
+  // 第一百一十八輪批次 ZD 組：長期固定次數（寫入 TargetCount，不看上一季）
+  { adjust: 0, targetCount: 1, label: '固定約 1 次' },
+  { adjust: 0, targetCount: 2, label: '固定約 2 次' },
+  { adjust: 0, targetCount: 3, label: '固定約 3 次' }
 ];
 
 /**
@@ -117,6 +121,7 @@ function apiGetPersonPostWeightMatrix(quarterId) {
           personId: String(row[W.PERSON_ID] || '').trim(),
           postId: String(row[W.POST_ID] || '').trim(),
           adjust: Number(row[W.ADJUST]) || 0,
+          targetCount: readWeightTargetCount_(row[W.TARGET_COUNT]).value,
           reason: String(row[W.REASON] || '').trim(),
           effectiveFrom: toDateString_(row[W.EFFECTIVE_FROM], timezone),
           effectiveTo: toDateString_(row[W.EFFECTIVE_TO], timezone),
@@ -152,11 +157,14 @@ function apiGetPersonPostWeightMatrix(quarterId) {
           const hit = active.byKey[id + '|' + p.postId];
           const adjust = hit ? hit.adjust : 0;
           const base = resolveWeightBaseline_(id, p.postId, baselineData);
-          const target = computeWeightTarget_(base.baseline, adjust);
+          const target = resolveWeightTarget_(hit, base.baseline);
           return {
             personId: id,
             nameTC: nameById[id] || id,
             adjust: adjust,
+            // 第一百一十八輪批次 ZD 組：固定次數（null＝沒有）
+            targetCount: hasFixedTarget_(hit) ? hit.targetCount : null,
+            hasPreference: hasWeightPreference_(hit),
             reason: hit ? hit.reason : '',
             weightId: hit ? hit.weightId : '',
             // 第七十七輪批次 EA 組：呢一項係「只限這一季」定「之後各季都用」
@@ -167,7 +175,7 @@ function apiGetPersonPostWeightMatrix(quarterId) {
             target: target,
             // 一句人話，前端直接印——**唔可以前端自己再砌一次**，
             // 兩邊各砌一次就會有一日兩個畫面講唔同嘅嘢。
-            baselineText: describeWeightBaseline_(base, p.postNameTC, target),
+            baselineText: describeWeightBaseline_(base, p.postNameTC, target, hasFixedTarget_(hit)),
             // null ＝ 查不到（呢一季未有版本）。**唔係 0 次。**
             thisQuarterCount: thisQuarterByKey
               ? (thisQuarterByKey[id + '|' + p.postId] || 0) : null,
@@ -274,7 +282,7 @@ function readWeightGapTextByKey_(quarterId, active, nameById, posts, baselineDat
       rows: active.rows.map(function (w) {
         if (w.target !== null && w.target !== undefined) return w;
         const base = resolveWeightBaseline_(w.personId, w.postId, baselineData || null);
-        return Object.assign({}, w, { baseline: base.baseline, target: computeWeightTarget_(base.baseline, w.adjust) });
+        return Object.assign({}, w, { baseline: base.baseline, target: resolveWeightTarget_(w, base.baseline) });
       })
     });
     const versionNo = findLatestVersionNo_(id);
@@ -490,6 +498,8 @@ function planPersonPostWeightWrites_(changes, existingRows, quarter, applyToFutu
     const postId = String(change.postId || '').trim();
     if (!personId || !postId) { skipped++; return; }
     const adjust = Math.round(Number(change.adjust));
+    const fixed = readWeightTargetCount_(change.targetCount).value;
+    const wanted = { adjust: fixed === null ? adjust : 0, targetCount: fixed };
     const reason = String(change.reason || '').trim();
     const rows = rowsByKey[personId + '|' + postId] || [];
 
@@ -497,9 +507,10 @@ function planPersonPostWeightWrites_(changes, existingRows, quarter, applyToFutu
       // 季初嗰日生效嘅係邊一行——同 `readActivePersonPostWeights_()` 同一個揀法
       const effectiveNow = pickEffectiveWeightRow_(rows, quarter.startDate);
       const wasAdjust = effectiveNow ? effectiveNow.adjust : 0;
-      if (wasAdjust === adjust) { skipped++; return; }
+      if (isSameWeightSetting_(effectiveNow, wanted)) { skipped++; return; }
       adds.push({
-        personId: personId, postId: postId, adjust: adjust, reason: reason,
+        personId: personId, postId: postId, adjust: wanted.adjust, targetCount: fixed, reason: reason,
+        wasTargetCount: hasFixedTarget_(effectiveNow) ? effectiveNow.targetCount : null,
         effectiveFrom: quarter.startDate, effectiveTo: quarter.endDate,
         scope: WEIGHT_SCOPE.QUARTER, wasAdjust: wasAdjust
       });
@@ -514,17 +525,18 @@ function planPersonPostWeightWrites_(changes, existingRows, quarter, applyToFutu
     }));
     const wasAdjust = ongoingNow ? ongoingNow.adjust : 0;
     const hasQuarterOverride = stillRelevant.some(function (r) { return r.effectiveTo !== ''; });
-    if (wasAdjust === adjust && !hasQuarterOverride) { skipped++; return; }
+    if (isSameWeightSetting_(ongoingNow, wanted) && !hasQuarterOverride) { skipped++; return; }
     stillRelevant.forEach(function (r) {
       releases.push({
         sheetRow: r.sheetRow, weightId: r.weightId, personId: personId, postId: postId,
-        wasAdjust: r.adjust, effectiveTo: dayBefore,
+        wasAdjust: r.adjust, wasTargetCount: hasFixedTarget_(r) ? r.targetCount : null, effectiveTo: dayBefore,
         scope: r.effectiveTo === '' ? WEIGHT_SCOPE.ONGOING : WEIGHT_SCOPE.QUARTER
       });
     });
-    if (adjust !== 0) {
+    if (hasWeightPreference_(wanted)) {
       adds.push({
-        personId: personId, postId: postId, adjust: adjust, reason: reason,
+        personId: personId, postId: postId, adjust: wanted.adjust, targetCount: fixed, reason: reason,
+        wasTargetCount: hasFixedTarget_(ongoingNow) ? ongoingNow.targetCount : null,
         effectiveFrom: quarter.startDate, effectiveTo: '',
         scope: WEIGHT_SCOPE.ONGOING, wasAdjust: wasAdjust
       });
@@ -613,6 +625,8 @@ function apiSavePersonPostWeightBatch(changes, options) {
   }
 
   const outOfRange = list.filter(function (c) {
+    const fixed = readWeightTargetCount_(c.targetCount);
+    if (fixed.given) return fixed.value === null;
     const a = Math.round(Number(c.adjust));
     return isNaN(a) || a < PERSON_POST_WEIGHT_MIN || a > PERSON_POST_WEIGHT_MAX;
   });
@@ -622,10 +636,12 @@ function apiSavePersonPostWeightBatch(changes, options) {
       message: buildThreePartMessage_(
         '有 ' + outOfRange.length + ' 項的數值超出範圍。',
         '甚麼都沒有儲存。',
-        ['偏好只可以是「多兩次」到「少兩次」之間'])
+        ['偏好只可以是「多兩次」到「少兩次」之間，或者「固定約 N 次」（N 是 ' + PERSON_POST_TARGET_MIN + ' 到 ' + PERSON_POST_TARGET_MAX + '）'])
     };
   }
 
+  // 第一百一十八輪批次 ZD 組：要寫固定次數而工作表未有這一欄 ⇒ 先補上，不可以靜靜寫不到
+  if (list.some(function (c) { return readWeightTargetCount_(c.targetCount).given; })) ensureWeightTargetColumn_();
   const opened = openSheetForEdit_(SHEETS.PERSON_POST_WEIGHT);
   const nameIndex = buildPersonNameIndex_();
   const postNames = {};
@@ -642,6 +658,7 @@ function apiSavePersonPostWeightBatch(changes, options) {
       personId: String(row[W.PERSON_ID] || '').trim(),
       postId: String(row[W.POST_ID] || '').trim(),
       adjust: Math.round(Number(row[W.ADJUST])) || 0,
+      targetCount: readWeightTargetCount_(row[W.TARGET_COUNT]).value,
       effectiveFrom: toDateString_(row[W.EFFECTIVE_FROM], timezone),
       effectiveTo: toDateString_(row[W.EFFECTIVE_TO], timezone),
       active: isTrueValue_(row[W.ACTIVE]),
@@ -664,7 +681,7 @@ function apiSavePersonPostWeightBatch(changes, options) {
       action: 'WEIGHT_RELEASE',
       targetSheet: SHEETS.PERSON_POST_WEIGHT,
       targetKey: r.weightId || (r.personId + '|' + r.postId),
-      oldValue: 'Adjust=' + r.wasAdjust + '（' + describeWeightScope_(r.scope) + '）',
+      oldValue: weightSettingText_({ adjust: r.wasAdjust, targetCount: r.wasTargetCount }) + '（' + describeWeightScope_(r.scope) + '）',
       newValue: 'EffectiveTo=' + r.effectiveTo + '（解除，沒有刪行）',
       notes: labelOf(r.personId, r.postId) + '　範圍：' + scopeText
     });
@@ -676,6 +693,7 @@ function apiSavePersonPostWeightBatch(changes, options) {
     record[W.PERSON_ID] = a.personId;
     record[W.POST_ID] = a.postId;
     record[W.ADJUST] = a.adjust;
+    record[W.TARGET_COUNT] = hasFixedTarget_(a) ? a.targetCount : '';
     record[W.REASON] = sheetSafeText_(a.reason);   // 第一百零九輪批次 SC 組：不可以變成公式
     record[W.EFFECTIVE_FROM] = a.effectiveFrom;
     record[W.EFFECTIVE_TO] = a.effectiveTo;
@@ -689,8 +707,9 @@ function apiSavePersonPostWeightBatch(changes, options) {
       action: 'WEIGHT_ADD',
       targetSheet: SHEETS.PERSON_POST_WEIGHT,
       targetKey: record[W.WEIGHT_ID],
-      oldValue: a.wasAdjust === 0 ? '（沒有偏好）' : 'Adjust=' + a.wasAdjust,
-      newValue: 'Adjust=' + a.adjust + (a.adjust === 0 ? '（這一季照一般排）' : '')
+      oldValue: hasWeightPreference_({ adjust: a.wasAdjust, targetCount: a.wasTargetCount })
+        ? weightSettingText_({ adjust: a.wasAdjust, targetCount: a.wasTargetCount }) : '（沒有偏好）',
+      newValue: weightSettingText_(a) + (!hasWeightPreference_(a) ? '（這一季照一般排）' : '')
         + '（' + describeWeightScope_(a.scope) + '）',
       notes: labelOf(a.personId, a.postId) + '　原因：' + a.reason + '　範圍：' + scopeText
     });

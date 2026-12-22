@@ -728,12 +728,12 @@ function collectKeyStateRows_() {
 
     active.rows.forEach(function (w) {
       rows.push(diagRow_('PersonPostWeight', w.personId + '｜' + w.postId,
-        'Adjust=' + (w.adjust > 0 ? '+' : '') + w.adjust,
+        hasFixedTarget_(w) ? weightSettingText_(w) : 'Adjust=' + (w.adjust > 0 ? '+' : '') + w.adjust,
         'Reason=' + (w.reason || '（空白）')));
     });
     active.invalid.forEach(function (bad) {
       rows.push(diagRow_('PersonPostWeight', bad.personId + '｜' + bad.postId,
-        '⚠️ Adjust=' + bad.rawAdjust, bad.reason + '（這一行完全沒有生效）'));
+        '⚠️ ' + (bad.field || 'Adjust') + '=' + bad.rawAdjust, bad.reason + '（這一行完全沒有生效）'));
     });
     // 已解除嘅只出總數——保留紀錄係為咗日後查「當時點決定」，
     // 唔係為咗每次都印一次。

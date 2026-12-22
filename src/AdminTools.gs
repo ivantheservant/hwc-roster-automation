@@ -273,6 +273,8 @@ function apiPlanSeedConfigAndTemplates() {
   const sheetsMissing = [SHEETS.POST_TEAMS, SHEETS.WORSHIP_BACKING_SINGERS, SHEETS.UNAVAILABLE_INVITE_LOG, SHEETS.WEEKLY_REMINDER_LOG].filter(function (n) { return !ss.getSheetByName(n); });
   return {
     sheetsMissing: sheetsMissing,
+    // 第一百一十八輪批次 ZD 組：排表偏好的固定次數一欄
+    weightTargetColumnMissing: isWeightTargetColumnMissing_(),
     personIdRenames: pid.renames.map(function (r) { return r.nameTC + '：' + r.fromId + ' → ' + r.toId + '（' + r.cells.length + ' 格）'; }),
     personIdSkipped: pid.skipped.map(function (s) { return s.nameTC + '：' + s.fromId + ' 不改——' + s.reason; }),
     postsOutputOrder: o.needed ? o.fills.map(function (f) { return f.postNameTC + '＝' + (f.value === '' ? '（留空＝用 DisplayOrder）' : f.value); }) : [],
@@ -301,19 +303,24 @@ function apiSeedConfigAndTemplates() {
     if (ensureUnavailableInviteLogSheet_().created) sheetsCreated.push(SHEETS.UNAVAILABLE_INVITE_LOG);
     // 第一百一十四輪批次 UE 組：每週事奉提醒逐人紀錄
     if (typeof ensureWeeklyReminderLogSheet_ === 'function' && ensureWeeklyReminderLogSheet_().created) sheetsCreated.push(SHEETS.WEEKLY_REMINDER_LOG);
+    // 第一百一十八輪批次 ZD 組：PersonPostWeight 補上 TargetCount 一欄（只加標題，不填任何人）
+    const weightColumnAdded = ensureWeightTargetColumn_();
     if (nc > 0) reloadConfigCache_();
     writeAuditLog_({ action: 'CONFIG_TEMPLATES_SEEDED', targetSheet: SHEETS.CONFIG, targetKey: '',
       newValue: 'Config ' + nc + ' 行、範本 ' + nt + ' 個' + (o.needed ? '、Posts.OutputOrder ' + no + ' 行' : '')
-        + (sheetsCreated.length ? '、新工作表 ' + sheetsCreated.join(',') : ''), source: 'apiSeedConfigAndTemplates',
+        + (sheetsCreated.length ? '、新工作表 ' + sheetsCreated.join(',') : '')
+        + (weightColumnAdded ? '、PersonPostWeight.TargetCount 一欄' : ''), source: 'apiSeedConfigAndTemplates',
       notes: c.missing.map(function (s) { return s.key; }).concat(t.missing.map(function (s) { return s.templateId; })).join(',') });
     return { ok: true, configAdded: c.missing.map(function (s) { return s.key; }), templatesAdded: t.missing.map(function (s) { return s.templateId; }),
       postsOutputOrderSeeded: o.needed ? no : 0,
       sheetsCreated: sheetsCreated,
+      weightTargetColumnAdded: weightColumnAdded,
       personIdRenamed: pid.renames.map(function (r) { return r.fromId + '→' + r.toId; }), personIdCells: npid,
       personIdSkipped: pid.skipped.map(function (s) { return s.nameTC + '：' + s.fromId + ' 不改——' + s.reason; }),
-      message: (nc + nt) > 0 || o.needed || npid > 0 || sheetsCreated.length > 0
+      message: (nc + nt) > 0 || o.needed || npid > 0 || sheetsCreated.length > 0 || weightColumnAdded
         ? '已補建 Config ' + nc + ' 行、電郵範本 ' + nt + ' 個（數值是預設值）' + (o.needed ? '；Posts 的 OutputOrder 欄填了 ' + no + ' 行（寄出／公開職事表的崗位次序）' : '')
           + (sheetsCreated.length ? '；建立了工作表 ' + sheetsCreated.join('、') + '（只有標題，請自行填寫）' : '')
+          + (weightColumnAdded ? '；排表偏好加了「固定次數」一欄（空白＝照舊）' : '')
           + (npid > 0 ? '；PersonID 統一為四位數字：' + pid.renames.map(function (r) { return r.fromId + ' → ' + r.toId; }).join('、') + '（' + npid + ' 格）' : '') + '。'
         : '全部已經齊全，不需要補建。' };
   });

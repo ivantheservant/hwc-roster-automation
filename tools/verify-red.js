@@ -16046,6 +16046,102 @@ const MUTATIONS = [
     find: "  if (spreadGap !== 0) return spreadGap < 0;",
     replace: "",
     tests: ["tests/round118_zc_post_spread.test.js"]
+  },
+  {
+    id: "z118_zd_target",
+    why: "固定次數被上一季次數蓋過 ⇒ 逐季漂移",
+    file: "src/PersonPostWeight.gs",
+    find: "  return hasFixedTarget_(w) ? Number(w.targetCount) : computeWeightTarget_(baseline, w ? w.adjust : 0);",
+    replace: "  return computeWeightTarget_(baseline, w ? w.adjust : 0);",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_penalty",
+    why: "達標之後不扣分 ⇒ 少一次、固定次數不可靠",
+    file: "src/PersonPostWeight.gs",
+    find: "  if (already >= entry.target && (hasFixedTarget_(entry) || entry.adjust < 0)) {",
+    replace: "  if (false) {",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_plus",
+    why: "「多做」都用達標扣分",
+    file: "src/PersonPostWeight.gs",
+    find: "  if (already >= entry.target && (hasFixedTarget_(entry) || entry.adjust < 0)) {",
+    replace: "  if (already >= entry.target) {",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_zero",
+    why: "固定 0 次當作沒有偏好",
+    file: "src/PersonPostWeight.gs",
+    find: "  return !!w && w.targetCount !== null && w.targetCount !== undefined;",
+    replace: "  return !!w && !!w.targetCount;",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_range",
+    why: "超出範圍的固定次數靜靜生效",
+    file: "src/PersonPostWeight.gs",
+    find: "  const ok = Math.floor(n) === n && n >= PERSON_POST_TARGET_MIN && n <= PERSON_POST_TARGET_MAX;",
+    replace: "  const ok = !isNaN(n);",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_semi",
+    why: "扣分勝過準硬規則 ⇒ 改選有違反的人",
+    file: "src/PersonPostWeight.gs",
+    find: "    c.score = ceiling - 1 / (1 + c.score - ceiling);",
+    replace: "",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_column",
+    why: "補欄蓋過最後一欄的資料",
+    file: "src/PersonPostWeight.gs",
+    find: "  const col = sheet.getLastColumn() + 1;\n  sheet.getRange(1, col).setValue(PERSON_POST_WEIGHT_HEADERS_TC",
+    replace: "  const col = sheet.getLastColumn();\n  sheet.getRange(1, col).setValue(PERSON_POST_WEIGHT_HEADERS_TC",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_same",
+    why: "改了固定次數卻當作沒有改動",
+    file: "src/PersonPostWeight.gs",
+    find: "  if (fa !== null || fb !== null) return fa === fb;",
+    replace: "",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_over",
+    why: "固定 3 次的人被當作不平均",
+    file: "src/PostSpread.gs",
+    find: "Math.max(2, (wanted && wanted.target) || 0)",
+    replace: "2",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_ui",
+    why: "畫面沒有把固定次數傳去儲存",
+    file: "src/ui/ScriptZone3.html",
+    find: "              targetCount: weightHasTarget(weightChanges[k]) ? weightChanges[k].targetCount : '',\n",
+    replace: "",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_save",
+    why: "固定次數沒有寫入工作表",
+    file: "src/WebAppWeightEdit.gs",
+    find: "    record[W.TARGET_COUNT] = hasFixedTarget_(a) ? a.targetCount : '';",
+    replace: "",
+    tests: ["tests/round118_zd_target_count.test.js"]
+  },
+  {
+    id: "z118_zd_seed",
+    why: "補建設定及範本沒有補上這一欄",
+    file: "src/AdminTools.gs",
+    find: "    const weightColumnAdded = ensureWeightTargetColumn_();",
+    replace: "    const weightColumnAdded = false;",
+    tests: ["tests/round101_zd_admin_tools.test.js"]
   }
 ];
 

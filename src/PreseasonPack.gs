@@ -104,11 +104,10 @@ function buildPreseasonPack_(quarterId, todayStr, generateDate) {
   let s3 = [];
   try {
     s3 = readActivePersonPostWeights_(start || todayStr, timezone).rows
-      .filter(function (w) { return Number(w.adjust) !== 0; })
+      .filter(hasWeightPreference_)
       .map(function (w) {
-        const n = Number(w.adjust);
         return (nameById[w.personId] || w.personId) + '　' + (postName[w.postId] || w.postId) + '　'
-          + (n > 0 ? '多 ' + n + ' 次' : '少 ' + (-n) + ' 次')
+          + describeWeightPreference_(w)
           + (w.reason ? '　原因：' + w.reason : '')
           + '　' + (w.scope === WEIGHT_SCOPE.QUARTER ? '只限這一季' : '之後各季都用');
       });

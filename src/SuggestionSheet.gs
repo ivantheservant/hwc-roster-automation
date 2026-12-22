@@ -1784,7 +1784,7 @@ function buildAdjustWillHandle_(quarterId, context, analysis, timezone) {
       count: w.rows.length,
       items: w.rows.map(function (r) {
         return { personName: nameOfPersonId_(context, r.personId), postNameTC: postNameOf(r.postId),
-          adjust: r.adjust, target: r.target };
+          adjust: r.adjust, preferenceText: describeWeightPreference_(r), target: r.target };
       }),
       error: ''
     };
@@ -1962,7 +1962,8 @@ function proposeWeightFineTune_(context, state, opts) {
       fromName: nameOfPersonId_(context, cell.personId), toName: nameOfPersonId_(context, toPersonId),
       weightPersonId: w.personId, weightPostId: w.postId, direction: direction,
       label: nameOfPersonId_(context, w.personId) + '的' + postName(w.postId)
-        + '（排表偏好' + (Number(w.adjust) > 0 ? '多' : '少') + Math.abs(Number(w.adjust)) + '次，目標 ' + w.target + ' 次）'
+        + '（排表偏好' + (hasFixedTarget_(w) ? describeWeightPreference_(w)
+          : (Number(w.adjust) > 0 ? '多' : '少') + Math.abs(Number(w.adjust)) + '次') + '，目標 ' + w.target + ' 次）'
     });
     movedKeys[key] = true;
     if (done.pair) {

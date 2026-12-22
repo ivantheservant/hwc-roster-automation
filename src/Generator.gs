@@ -856,6 +856,8 @@ function pickPerson_(state) {
   scored.forEach(function (c) {
     c.score = c.penalty + c.spread - c.bonus - (c.selectionScore * state.context.scoreWeights.selectionWeight);
   });
+  // 第一百一十八輪批次 ZC／ZD 組：這些扣分不可以勝過準硬規則
+  keepSoftAdjustBelowSemi_(scored, state.context.scoreTieEpsilon || 0);
 
   const clean = scored.filter(function (c) { return !c.hasHard; });
   if (clean.length === 0) {

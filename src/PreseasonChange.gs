@@ -103,7 +103,9 @@ function readPreseasonSnapshot_(quarterId, timezone) {
   const W = COLUMNS.PERSON_POST_WEIGHT;
   out.WEIGHT = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.PERSON_POST_WEIGHT).map(function (r) {
     return [t(r[W.WEIGHT_ID]) || join([t(r[W.PERSON_ID]), t(r[W.POST_ID])]),
-      join([t(r[W.PERSON_ID]), t(r[W.POST_ID]), t(r[W.ADJUST]), t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]), b(r[W.ACTIVE])])];
+      join([t(r[W.PERSON_ID]), t(r[W.POST_ID]), t(r[W.ADJUST]), t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]), b(r[W.ACTIVE])]
+        // 第一百一十八輪批次 ZD 組：空白時不加，舊紀錄不會因此變成「有改動」
+        .concat(t(r[W.TARGET_COUNT]) === '' ? [] : ['T' + t(r[W.TARGET_COUNT])]))];
   }));
 
   const D = COLUMNS.SERVICE_DATES;

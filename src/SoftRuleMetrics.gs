@@ -845,20 +845,20 @@ function buildPersonPostWeightMetricRows_(quarterId, versionNo) {
       });
 
     const rows = [diagRow_(section, '（生效中的偏好）', weights.rows.length + ' 項',
-      '目標＝上一季實際次數 ＋ 偏好；偏好是「軟」的，不會令系統違反任何規則')];
+      '目標＝上一季實際次數 ＋ 偏好（固定次數不看上一季）；偏好是「軟」的，不會令系統違反任何規則')];
 
     report.rows.forEach(function (r) {
       rows.push(diagRow_(section, r.nameTC + '｜' + r.postNameTC,
         '目標 ' + r.targetCount + ' 次　實際 ' + r.actualCount + ' 次　差 '
           + (r.gap > 0 ? '+' : '') + r.gap,
         '上一季 ' + r.baselineText
-          + '　偏好 ' + (r.adjust > 0 ? '+' : '') + r.adjust
+          + '　偏好 ' + r.preferenceText
           + (r.met ? '　✅ 達標' : '　⚠ 未達標原因：' + r.shortfallText)));
     });
 
     weights.invalid.forEach(function (bad) {
       rows.push(diagRow_(section, bad.personId + '｜' + bad.postId,
-        '⚠️ Adjust=' + bad.rawAdjust, bad.reason + '（這一行完全沒有生效）'));
+        '⚠️ ' + (bad.field || 'Adjust') + '=' + bad.rawAdjust, bad.reason + '（這一行完全沒有生效）'));
     });
 
     return rows;

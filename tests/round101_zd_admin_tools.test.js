@@ -191,6 +191,19 @@ console.log('\n=== ZD6：補建設定及範本 ===');
   const p2 = g.apiPlanSeedConfigAndTemplates();
   check('★★★★★★ 補建之後沒有缺少；新設定是預設值（ROLLOUT_AUDIENCE=LEADERS、ADMIN_NOTIFY_*=FALSE）', r.ok && p2.configMissing.length === 0 && p2.templatesMissing.length === 0
     && g.readRolloutAudience_() === 'LEADERS' && g.getConfig_('ADMIN_NOTIFY_NO_EMAIL', true) === false, JSON.stringify(p2));
+  // 第一百一十八輪批次 ZD 組：舊的排表偏好工作表補上 TargetCount 一欄
+  const oldKeys = g.getPersonPostWeightHeaderKeys_().slice(0, -1);
+  const old = sc.ss.getSheetByName(sc.S.PERSON_POST_WEIGHT);
+  if (old) sc.ss.deleteSheet(old);
+  const none = g.apiPlanSeedConfigAndTemplates();
+  const sh = sc.ss.insertSheet(sc.S.PERSON_POST_WEIGHT);
+  sh.getRange(1, 1, 1, oldKeys.length).setValues([oldKeys]);
+  sh.getRange(2, 1, 1, oldKeys.length).setValues([oldKeys]);
+  const p3 = g.apiPlanSeedConfigAndTemplates();
+  const r3 = g.apiSeedConfigAndTemplates();
+  check('排表偏好少了 TargetCount 一欄 ⇒ 比對列出、補建加上並寫明；再按沒有要補的；未有工作表就不列', none.weightTargetColumnMissing === false && p3.weightTargetColumnMissing === true
+    && r3.weightTargetColumnAdded === true && /固定次數/.test(r3.message) && g.apiPlanSeedConfigAndTemplates().weightTargetColumnMissing === false
+    && g.apiSeedConfigAndTemplates().weightTargetColumnAdded === false, JSON.stringify([p3.weightTargetColumnMissing, r3.message]));
 }
 
 console.log('\n=== ZD7：上線切換／回到測試模式 ===');

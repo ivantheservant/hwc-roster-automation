@@ -74,7 +74,7 @@ function countPostSpread_(ctx, cells, postId, skipKey) {
   return counts;
 }
 
-/** 強度（每多做一次扣幾多分）。負數或讀不到 ⇒ 預設。 */
+/** 強度（每多做一次扣多少分）。負數或讀不到 ⇒ 預設。 */
 function postSpreadStrength_(ctx) {
   const v = ((ctx && ctx.scoreWeights) || {}).postSpread;
   return typeof v === 'number' && v >= 0 ? v : SCORE_DEFAULTS.POST_SPREAD;
@@ -134,10 +134,11 @@ function isPostSpreadActiveInQuarter_(ctx) {
  * @param {Object} ctx 規則 context（rules、posts、roles、serviceDates、eligibility）
  * @param {Object[]} assignments 派工
  * @returns {Array<{postId: string, max: number, histogram: Object.<number, number>, unused: string[], over: number}>}
- *   unused＝名單上整季 0 次的人；over＝每人超過 2 次的次數總和
+ *   unused＝名單上整季 0 次的人；over＝每人超過 2 次的次數總和（排表偏好的目標多過 2 次 ⇒ 以目標計）
  */
 function postSpreadStats_(ctx, assignments) {
   if (!isPostSpreadActiveInQuarter_(ctx)) return [];
+  const preferences = (ctx.personPostWeights && ctx.personPostWeights.byKey) || {};
   return postSpreadScope_(ctx.rules).filter(function (id) { return !!findPost_(ctx.posts || [], id); }).map(function (postId) {
     const counts = countPostSpread_(ctx, assignments, postId);
     const histogram = {};
@@ -146,7 +147,8 @@ function postSpreadStats_(ctx, assignments) {
     Object.keys(counts).forEach(function (id) {
       histogram[counts[id]] = (histogram[counts[id]] || 0) + 1;
       max = Math.max(max, counts[id]);
-      over += Math.max(0, counts[id] - 2);
+      const wanted = preferences[id + '|' + postId];
+      over += Math.max(0, counts[id] - Math.max(2, (wanted && wanted.target) || 0));
     });
     const pool = ((ctx.eligibility || {}).byPost || {})[postId] || [];
     return { postId: postId, max: max, over: over, histogram: histogram,

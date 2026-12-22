@@ -387,7 +387,9 @@ const COLUMNS = {
     EFFECTIVE_TO: 'EffectiveTo',
     ACTIVE: 'Active',
     CREATED_AT: 'CreatedAt',
-    CREATED_BY: 'CreatedBy'
+    CREATED_BY: 'CreatedBy',
+    /** 第一百一十八輪批次 ZD 組：固定目標次數（0–8 的整數）。空白＝照舊用 Adjust；有填＝不看上一季、不計 Adjust */
+    TARGET_COUNT: 'TargetCount'
   },
   SERVICE_DATES: {
     SERVICE_DATE_ID: 'ServiceDateID',
@@ -1001,6 +1003,17 @@ const PERSON_POST_WEIGHT_STEP = 45;
 /** `Adjust` 容許嘅範圍。超出範圍嘅行會被當成資料錯誤，唔會靜靜夾到範圍內。 */
 const PERSON_POST_WEIGHT_MIN = -3;
 const PERSON_POST_WEIGHT_MAX = 3;
+
+/** 第一百一十八輪批次 ZD 組：`TargetCount`（固定目標次數）容許的範圍。 */
+const PERSON_POST_TARGET_MIN = 0;
+const PERSON_POST_TARGET_MAX = 8;
+
+/**
+ * 第一百一十八輪批次 ZD 組：已達目標次數（TargetCount，或者 Adjust 是負數）仍要再排時的扣分，每多一次再加 PERSON_POST_WEIGHT_STEP。
+ * 要大過平均分配的上限（POST_SPREAD_PENALTY_CAP）加一般軟規則扣分，名單上其他當日可以做的人才會先做；
+ * 不會勝過準硬規則——見 `keepSoftAdjustBelowSemi_()`。
+ */
+const PERSON_POST_TARGET_REACHED_PENALTY = 700;
 
 /** 診斷用的 trace 每格最多記錄多少個候選人。 */
 const TRACE_CANDIDATE_LIMIT = 6;
