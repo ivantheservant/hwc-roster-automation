@@ -103,6 +103,9 @@ console.log('=== 調整、多次生成選優、說明 ===');
   const order = function (c) { return gas.rankReplacementCandidates_(['P9001', 'P9002'], cell(d2, 'DEACON', ''), st, c).order; };
   check('〔請系統幫我調整〕先考慮這個崗位做得較少的人（規則關掉 ⇒ 照全季總次數）', J(order(ctx)) === J(['P9002', 'P9001'])
     && J(order(ctxOf(1, { ruleOverrides: OFF }))) === J(['P9001', 'P9002']), J(order(ctx)));
+  // 第一百一十九輪：稀缺加分設為 0，單獨核對崗位次數（兩者在這個場景會得出同一個次序）
+  const noScarcity = Object.assign({}, ctx, { scoreWeights: Object.assign({}, ctx.scoreWeights, { postScarcity: 0 }) });
+  check('不用稀缺加分時，仍然先考慮這個崗位做得較少的人', J(order(noScarcity)) === J(['P9002', 'P9001']), J(order(noScarcity)));
   check('多次生成：沒有硬違反的前提下，先選平均分配較好的', gas.isBetterCandidate_({ hardViolations: 0, spreadOver: 0, deviation: 9 }, { hardViolations: 0, spreadOver: 1, deviation: 1 })
     && !gas.isBetterCandidate_({ hardViolations: 1, spreadOver: 0, deviation: 0 }, { hardViolations: 0, spreadOver: 5, deviation: 9 }));
   const s = gas.postSpreadStats_(ctx, [cell(d0, 'DEACON', 'P9001'), cell(d1, 'DEACON', 'P9001'), cell(d2, 'DEACON', 'P9001')]).filter(function (x) { return x.postId === 'DEACON'; })[0];
