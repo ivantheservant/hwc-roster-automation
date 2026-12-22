@@ -9941,8 +9941,8 @@ const MUTATIONS = [
     id: "qc-accept-twice",
     why: "已處理的申報再接受一次（重複建立 Unavailable）",
     file: "src/PersonalUnavailable.gs",
-    find: "    if (!s || s.status !== UNAVAILABLE_SUBMISSION_STATUS.PENDING) { skipped++; return; }",
-    replace: "    if (!s) { skipped++; return; }",
+    find: "    if (!s || !subRows[id] || s.status !== UNAVAILABLE_SUBMISSION_STATUS.PENDING) { skipped++; return; }",
+    replace: "    if (!s || !subRows[id]) { skipped++; return; }",
     tests: ["tests/round90_qc_personal_unavailable.test.js"]
   },
   {
