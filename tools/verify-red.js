@@ -17662,6 +17662,150 @@ const MUTATIONS = [
     find: "    /^加一行$/, /^加一位$/\n",
     replace: "    /^加一位$/\n",
     tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cc_conflict",
+    why: "同一人同一身分重疊沒有擋住",
+    file: "src/BatchRows.gs",
+    find: "  if (bad.length === 0 && spec.conflicts) {",
+    replace: "  if (false) {",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_range",
+    why: "相接而不重疊的期間當作重疊",
+    file: "src/BatchRows.gs",
+    find: "&& (b.effectiveFrom || '') <= (a.effectiveTo || '9999-12-31');",
+    replace: ";",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_notesonly",
+    why: "舊資料本來已經重疊，只改備註也被擋住",
+    file: "src/WebAppRoles.gs",
+    find: "r.changed.some(function (k) { return k !== 'notes'; })",
+    replace: "r.changed.length > 0",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_untouched",
+    why: "舊資料重疊阻礙其他改動",
+    file: "src/WebAppRoles.gs",
+    find: "    if (!touched) return;\n",
+    replace: "",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_inactive",
+    why: "停用的行也當作重疊",
+    file: "src/WebAppRoles.gs",
+    find: "rows.filter(function (r) { return r.values.active; })",
+    replace: "rows.slice()",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_samerole",
+    why: "不同身分也當作重疊",
+    file: "src/WebAppRoles.gs",
+    find: "x.values.personId === r.values.personId && x.values.roleCode === r.values.roleCode",
+    replace: "x.values.personId === r.values.personId",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_upper",
+    why: "身分代號沒有轉為大寫",
+    file: "src/BatchRows.gs",
+    find: "  return field.type === 'code' ? text.toUpperCase() : text;",
+    replace: "  return text;",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_lock",
+    why: "儲存身分沒有拿鎖",
+    file: "src/WebAppRoles.gs",
+    find: "  const saved = withMutationLock_('儲存身分', function () {\n    return writeBatchRows_(roleBatchSpec_(timezone), p, timezone);\n  });",
+    replace: "  const saved = writeBatchRows_(roleBatchSpec_(timezone), p, timezone);",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_guard",
+    why: "只可查看的人可以儲存身分",
+    file: "src/WebAppRoles.gs",
+    find: "function apiSaveRolesBatch(payload) {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiSaveRolesBatch(payload) {",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_shown",
+    why: "備註和名字一樣仍然顯示",
+    file: "src/ui/ScriptZone3.html",
+    find: "shown: (r) => (r.isNew ? '' : r.meta.notesDisplay) }",
+    replace: "shown: (r) => (r.isNew ? '' : r.base.notes) }",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_notesraw",
+    why: "沒有改過的備註被當作改動或抹去",
+    file: "src/ui/ScriptZone3.html",
+    find: "effectiveTo: r.effectiveTo, notes: r.notes, active: r.active }\n      }))), []),",
+    replace: "effectiveTo: r.effectiveTo, notes: r.notesDisplay, active: r.active }\n      }))), []),",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_uioverlap",
+    why: "畫面沒有先核對重疊",
+    file: "src/ui/ScriptZone3.html",
+    find: "        const other = live(r) && !onlyNotes &&",
+    replace: "        const other = false && !onlyNotes &&",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_holders",
+    why: "摘要的現任名單計入已停用的人",
+    file: "src/ui/ScriptZone3.html",
+    find: "rows.filter((r) => (r.isNew ? r.personId : r.now.active) && r.now.roleCode",
+    replace: "rows.filter((r) => r.now.roleCode",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_holdersto",
+    why: "摘要的現任名單計入已卸任的人",
+    file: "src/ui/ScriptZone3.html",
+    find: "(r.now.effectiveFrom || '') <= today && (r.now.effectiveTo || '9999-12-31') >= today)",
+    replace: "(r.now.effectiveFrom || '') <= today)",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_holdersnone",
+    why: "摘要沒有寫今日現任名單",
+    file: "src/ui/ScriptZone3.html",
+    find: "      summary: (dirty, rows) => [rolesAfterSaveNode_(rows)]",
+    replace: "      summary: () => []",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_term",
+    why: "按換屆之前沒有提示未儲存",
+    file: "src/ui/ScriptZone3.html",
+    find: "button('換屆', () => requestCloseModal(() => openTermChange()), 'danger')",
+    replace: "button('換屆', () => openTermChange(), 'danger')",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_warn_active",
+    why: "取消啟用沒有警告",
+    file: "src/ui/ScriptZone3.html",
+    find: "        !r.isNew && r.base.active && !r.now.active\n          ? '取消「啟用」＝這一行完全不算數",
+    replace: "        false\n          ? '取消「啟用」＝這一行完全不算數",
+    tests: ["tests/round121_cc_roles.test.js"]
+  },
+  {
+    id: "z121_cc_warn_end",
+    why: "填生效至沒有警告",
+    file: "src/ui/ScriptZone3.html",
+    find: "        ended(r) ? '填了「生效至」",
+    replace: "        false ? '填了「生效至」",
+    tests: ["tests/round121_cc_roles.test.js"]
   }
 ];
 
