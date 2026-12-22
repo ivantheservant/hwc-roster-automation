@@ -1083,6 +1083,8 @@ function computeBonus_(personId, state) {
   return computeChairEqAnnounceBonus_(personId, state)
     + computeAnnounceReliefBonus_(personId, state)
     + computeChairPreferDualBonus_(personId, state)
+    // 第一百一十八輪批次 ZA 組：選了這位主席，當日報告會排不到人 ⇒ 先考慮其他人
+    + computeChairAnnounceGapBonus_(personId, state)
     // 第二十六輪批次階段 C：排表偏好。
     // ⚠️ 冇對應偏好行 ⇒ 回 0 ⇒ 加落去係恆等元 ⇒ 分數逐個位元不變。
     // 而且**結構上唔可能壓過硬規則**：pickPerson_() 係先隔走
@@ -1108,6 +1110,7 @@ function computeBonus_(personId, state) {
 function computeChairPreferDualBonus_(personId, state) {
   const rules = state.context.rules;
   if (!isRuleEnabled_(rules, RULE_IDS.CHAIR_PREFER_DUAL)) return 0;
+  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return 0;
 
   const rule = rules[RULE_IDS.CHAIR_PREFER_DUAL];
   const scope = splitList_(rule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);
@@ -1153,6 +1156,8 @@ function findPartnerPostId_(rules, postId) {
 function computeChairEqAnnounceBonus_(personId, state) {
   const rules = state.context.rules;
   if (!isRuleEnabled_(rules, RULE_IDS.CHAIR_EQ_ANNOUNCE)) return 0;
+  // 第一百一十八輪批次 ZA 組：「報告跟主席」生效的主日，舊的比例規則不再加分或扣分（以下幾支同樣處理）
+  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return 0;
 
   const rule = rules[RULE_IDS.CHAIR_EQ_ANNOUNCE];
   const scope = splitList_(rule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);
@@ -1182,6 +1187,7 @@ function computeChairEqAnnounceBonus_(personId, state) {
 function computeAnnounceReliefBonus_(personId, state) {
   const rules = state.context.rules;
   if (!isRuleEnabled_(rules, RULE_IDS.ANNOUNCE_RELIEF)) return 0;
+  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return 0;
 
   const rule = rules[RULE_IDS.ANNOUNCE_RELIEF];
   const scope = splitList_(rule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);
@@ -1324,6 +1330,9 @@ function evaluateViolations_(personId, state) {
 
   // 第一百零五輪批次 RD 組：影音組合、協唱（PostTeams.gs）
   evaluateTeamAndSingerViolations_(personId, state).forEach(function (v) { violations.push(v); });
+
+  // 第一百一十八輪批次 ZA 組：報告跟主席（AnnounceChair.gs）
+  evaluateAnnounceChairRules_(personId, state).forEach(function (v) { violations.push(v); });
 
   if (isRuleEnabled_(rules, RULE_IDS.MUTEX_GROUP) && post.mutexGroup) {
     const postsThisWeek = state.weekByPerson[personId] || [];
@@ -1525,6 +1534,7 @@ function readRoleFocusRoles_(rule) {
 function evaluateChairEqAnnounce_(personId, state) {
   const rules = state.context.rules;
   if (!isRuleEnabled_(rules, RULE_IDS.CHAIR_EQ_ANNOUNCE)) return null;
+  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return null;
 
   const rule = rules[RULE_IDS.CHAIR_EQ_ANNOUNCE];
   const scope = splitList_(rule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);
@@ -1561,6 +1571,7 @@ function evaluateChairEqAnnounce_(personId, state) {
 function evaluateAnnounceRelief_(personId, state) {
   const rules = state.context.rules;
   if (!isRuleEnabled_(rules, RULE_IDS.ANNOUNCE_RELIEF)) return null;
+  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return null;
 
   const rule = rules[RULE_IDS.ANNOUNCE_RELIEF];
   const scope = splitList_(rule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);

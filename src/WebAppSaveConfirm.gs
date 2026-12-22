@@ -370,7 +370,7 @@ function buildBaseViolationIndex_(context, who) {
     const baseState = (context.original || []).map(function (a) {
       return {
         serviceDateId: a.serviceDateId, serviceDate: a.serviceDate, postId: a.postId,
-        slotIndex: a.slotIndex, personId: a.personId || '', isManual: false
+        slotIndex: a.slotIndex, personId: a.personId || '', isManual: false, freeText: cellFreeTextOf_(a)
       };
     });
     const before = {};

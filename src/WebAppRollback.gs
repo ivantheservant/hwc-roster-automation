@@ -180,6 +180,7 @@ function apiRollbackPlan(quarterId, targetVersionNo) {
         slotIndex: a.slotIndex,
         personId: a.personId,
         isManual: false,
+        freeText: cellFreeTextOf_(a),
         // 第六十三輪批次 K 組：目標版本嘅來源。唔帶嘅話會搬**現時版本**嘅來源
         assignSource: a.assignSource
       };

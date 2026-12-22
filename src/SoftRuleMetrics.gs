@@ -351,6 +351,8 @@ function resolveChairEqReference_(chairEq, context) {
   const exceedsCeiling = !!(hasCeiling && chairEq && chairEq.ratio > ceiling.boundRatio + 1e-9);
 
   return {
+    // 第一百一十八輪批次 ZA 組：「報告跟主席」生效的季度 ⇒ 歷史基準不適用
+    followChair: announceFollowChairStats_(context),
     baseline: baseline,
     ceiling: ceiling,
     hasCeiling: hasCeiling,
@@ -392,8 +394,13 @@ function describeChairEqReference_(ref, chairEq) {
   lines.push('實測：' + (chairEq ? formatMetricPercent_(chairEq.ratio) : '-')
     + (chairEq ? '（' + chairEq.same + '/' + chairEq.weeks + ' 週）' : ''));
 
-  lines.push('歷史基準：' + formatMetricPercent_(ref.baseline)
-    + '（在還沒有身分規則的年代由 78 週歷史量出來，只供參考）');
+  if (ref.followChair) {
+    // 第一百一十八輪批次 ZA 組：不再同歷史基準比較
+    lines.push(describeAnnounceFollowChair_(ref.followChair));
+  } else {
+    lines.push('歷史基準：' + formatMetricPercent_(ref.baseline)
+      + '（在還沒有身分規則的年代由 78 週歷史量出來，只供參考）');
+  }
 
   lines.push('本季理論上限：'
     + (ref.hasCeiling ? formatMetricPercent_(ref.ceiling.boundRatio) : '（算不出）')
@@ -653,7 +660,9 @@ function buildSoftRuleMetricRows_(m) {
     const desc = describeChairEqReference_(m.chairEqRef, m.chairEq);
 
     rows.push(diagRow_('1. 主席兼報告比例', label, desc.text,
-      '這一項沒有判定「偏離」——本季理論上限是一個偏鬆的上界（實際通常達不到），'
+      m.chairEqRef.followChair
+        ? '由規則決定（報告跟主席），比例高低沒有「偏高」或「偏低」；要留意的是上面有沒有違反。'
+        : '這一項沒有判定「偏離」——本季理論上限是一個偏鬆的上界（實際通常達不到），'
         + '拿它當目標值會得出一個永遠達不到的數字；而歷史基準 '
         + formatMetricPercent_(m.chairEqBaseline)
         + ' 是在還沒有身分規則的年代量出來的。三個數並列，由你自己判斷。'));
@@ -674,12 +683,15 @@ function buildSoftRuleMetricRows_(m) {
   }
 
   // ---- 2. 報告連續兩週同一人 ----
+  const followChair = m.chairEqRef ? m.chairEqRef.followChair : null;
   if (m.announce) {
     rows.push(diagRow_('2. 報告連續兩週比例', label,
-      '歷史基準 ' + formatMetricPercent_(m.announceBaseline)
-        + '　→　本版實測 ' + formatMetricPercent_(m.announce.ratio),
-      '差距 ' + formatMetricGap_(m.announceJudgement.gap, true)
-        + '　判斷：' + m.announceJudgement.judgement
+      followChair ? '本版實測 ' + formatMetricPercent_(m.announce.ratio)
+        : '歷史基準 ' + formatMetricPercent_(m.announceBaseline)
+          + '　→　本版實測 ' + formatMetricPercent_(m.announce.ratio),
+      (followChair ? ANNOUNCE_FOLLOW_CHAIR_NOTE
+        : '差距 ' + formatMetricGap_(m.announceJudgement.gap, true)
+          + '　判斷：' + m.announceJudgement.judgement)
         + '　（' + m.announce.repeats + '/' + m.announce.pairs + ' 對相鄰主日）'));
   } else {
     rows.push(diagRow_('2. 報告連續兩週比例', label, '無法計算',

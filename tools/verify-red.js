@@ -15766,6 +15766,110 @@ const MUTATIONS = [
     find: "      historicalForScore: historicalForScore[personId],\n      tieBreak",
     replace: "      tieBreak",
     tests: ["tests/round118_zf_no_history.test.js"]
+  },
+  {
+    id: "z118_za_eval",
+    why: "生成時沒有接上報告跟主席 ⇒ 第 0 版會有違反",
+    file: "src/Generator.gs",
+    find: "  evaluateAnnounceChairRules_(personId, state).forEach(function (v) { violations.push(v); });",
+    replace: "",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_state",
+    why: "檢查及調整沒有接上 ⇒ 人手改錯報告不會提醒",
+    file: "src/FineTune.gs",
+    find: "  findAnnounceChairConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });",
+    replace: "",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_verify",
+    why: "核對職事表漏了這條硬規則",
+    file: "src/Verify.gs",
+    find: "    announceChairHits.push(mk(x.cell, x.ruleId, x.reason));",
+    replace: "",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_effective",
+    why: "生效日期無效 ⇒ 舊季度突然多出違反",
+    file: "src/AnnounceChair.gs",
+    find: "  return String(dateStr || '') >= ruleEffectiveFrom_(rules, ruleId);",
+    replace: "  return true;",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_day_role",
+    why: "身分不看主日當日 ⇒ 換屆前後判斷錯",
+    file: "src/AnnounceChair.gs",
+    find: "c.personId && personHasAnyRoleOn_(roles, c.personId, pair.roles, dateStr); });",
+    replace: "c.personId && personHasAnyRoleOn_(roles, c.personId, pair.roles, '2099-01-04'); });",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_freetext",
+    why: "外請主席當作沒有主席 ⇒ 報告不用由堂委負責",
+    file: "src/AnnounceChair.gs",
+    find: "      if (c.personId || text) {",
+    replace: "      if (c.personId) {",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_gap",
+    why: "選主席時不理會報告有沒有人做",
+    file: "src/AnnounceChair.gs",
+    find: "    return canTakeAnnounceOn_(state, personId, announcePost) ? 0 : -CHAIR_ANNOUNCE_GAP_PENALTY;",
+    replace: "    return 0;",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_old_ratio",
+    why: "舊比例規則仍然加減分 ⇒ 超過 63% 反過來扣分",
+    file: "src/Generator.gs",
+    find: "  if (announceChairPairOn_(state.context, state.serviceDate.serviceDate)) return null;\n\n  const rule = rules[RULE_IDS.CHAIR_EQ_ANNOUNCE];",
+    replace: "  const rule = rules[RULE_IDS.CHAIR_EQ_ANNOUNCE];",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_pair_swap",
+    why: "換主席時不一併換報告",
+    file: "src/FineTune.gs",
+    find: "      paired = swapped.pair;",
+    replace: "      paired = null;",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_pair_list",
+    why: "報告一併換了但沒有列出來",
+    file: "src/SuggestionSheet.gs",
+    find: "    if (replacement.paired) proposals.push(applyPairedAnnounce_(replacement.paired, workingState, context));",
+    replace: "",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_pair_lock",
+    why: "勾了保留的報告都會被一併換走",
+    file: "src/AnnounceChair.gs",
+    find: "if (!target || target.kept || (opts.isLocked && opts.isLocked(target))) return null;",
+    replace: "if (!target) return null;",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_fill_guard",
+    why: "補空格可以令報告跟主席的違反變多",
+    file: "src/StaffingCheck.gs",
+    find: "  if (announceChairNotWorse_(ctx, cells, after)) return first;",
+    replace: "  return first;",
+    tests: ["tests/round118_za_announce_chair.test.js"]
+  },
+  {
+    id: "z118_za_metrics",
+    why: "量度頁仍然同歷史基準比較",
+    file: "src/SoftRuleMetrics.gs",
+    find: "    followChair: announceFollowChairStats_(context),",
+    replace: "    followChair: null,",
+    tests: ["tests/round118_za_announce_chair.test.js"]
   }
 ];
 

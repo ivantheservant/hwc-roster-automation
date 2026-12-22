@@ -681,6 +681,7 @@ function applyRequests_(plan, confirmedSheetRows, basis, versionNote, gridOverri
     return {
       serviceDateId: a.serviceDateId, serviceDate: a.serviceDate, postId: a.postId,
       slotIndex: a.slotIndex, personId: a.personId, isManual: false,
+      freeText: cellFreeTextOf_(a),
       // 第六十三輪批次 K 組：申報指定嘅人係 MANUAL，唔係違反
       assignSource: a.assignSource
     };
@@ -983,6 +984,7 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
   const clearedNotes = [];
   cellsToClear.forEach(function (key) {
     const cell = workingByKey[key];
+    if (cell.personId !== r.personId) return; // 第一百一十八輪批次 ZA 組：已經跟主席一併換了
     const postInfo = context.posts.filter(function (p) { return p.postId === cell.postId; })[0];
     const postLabel = (postInfo ? postInfo.postNameTC : cell.postId) + (key === primaryKey ? '' : '（同日兼任）');
 
@@ -994,6 +996,8 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
       return {
         serviceDateId: a.serviceDateId, serviceDate: a.serviceDate, postId: a.postId,
         slotIndex: a.slotIndex, personId: a.personId, isManual: false,
+        // 第一百一十八輪批次 ZA 組：主席是名單外的文字時，「報告跟主席」要知道
+        freeText: cellFreeTextOf_(a),
         assignSource: a.assignSource
       };
     });
@@ -1017,6 +1021,16 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
       // 第六十五輪批次 Z 組：替補同日已經有另一個崗位 ⇒ 處理結果講出嚟
       clearedNotes.push(postLabel + ' 已由 ' + rName + ' 替補'
         + (replacement.sameDayNote ? '；' + replacement.sameDayNote : ''));
+      // 第一百一十八輪批次 ZA 組：換主席時報告一併換
+      if (replacement.paired) {
+        const pr = replacement.paired;
+        const toName = nameOfPersonId_(context, pr.personId);
+        workingByKey[pr.key].personId = pr.personId;
+        workingByKey[pr.key].personName = toName;
+        workingByKey[pr.key].assignSource = ASSIGN_SOURCE.MANUAL;
+        workingByKey[pr.key].ruleFlags = [];
+        clearedNotes.push(ruleExtrasPostNameOf_(context, pr.postId) + ' 一併改由 ' + toName + ' 做（' + pr.reason + '）');
+      }
     } else {
       workingByKey[key].assignSource = ASSIGN_SOURCE.SKIPPED;
       workingByKey[key].ruleFlags = [RULE_IDS.ELIGIBILITY];

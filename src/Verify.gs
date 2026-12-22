@@ -89,11 +89,12 @@ function buildVerifyReport_(context) {
   adjacency.forEach(function (item) {
     // 報告崗位是刻意設計的洩壓閥，容許連續兩週同一人，不應被當成違規
     const isRelief = relief && item.postId === relief.postId;
+    const followsChair = isRelief && !!announceFollowChairStats_(context);
     const target = isRelief
-      ? formatPercent_(relief.target) + ' ± ' + formatPercent_(relief.tolerance)
+      ? (followsChair ? ANNOUNCE_FOLLOW_CHAIR_NOTE : formatPercent_(relief.target) + ' ± ' + formatPercent_(relief.tolerance))
       : '0%';
     const deviates = isRelief
-      ? Math.abs(item.rate - relief.target) > relief.tolerance
+      ? (!followsChair && Math.abs(item.rate - relief.target) > relief.tolerance)
       : item.repeats > 0;
     rows.push(makeItemRow_(
       item.postNameTC + '（' + item.postId + '）' + (isRelief ? '　洩壓閥' : ''),
@@ -139,6 +140,12 @@ function buildVerifyReport_(context) {
     if (desc.alert) {
       rows.push(makeItemRow_('同一人週數比例（要留意）', desc.alert, '-', true));
     }
+    // 第一百一十八輪批次 ZA 組：準硬規則「主席是堂委或執事 ⇒ 報告由同一人負責」逐週列出
+    if (ref.followChair) {
+      ref.followChair.conflicts.filter(function (x) {
+        return ruleLevelOf_(context.rules, x.ruleId) !== RULE_LEVELS.HARD;
+      }).forEach(function (x) { rows.push(makeItemRow_('　報告跟主席', x.reason, '0 項', true)); });
+    }
   } else {
     rows.push(makeItemRow_('同一人週數比例', '無法計算（規則或資料不足）', '-', false));
   }
@@ -161,13 +168,16 @@ function buildVerifyReport_(context) {
     // 相同嗰陣回空字串 ⇒ 唔會多印一句廢話。
     const gap = describeAdjacentPairDenominatorGap_(
       announce.pairs, context.serviceDates.length, announce.weeksWithoutAnnounce);
+    // 第一百一十八輪批次 ZA 組：報告跟主席生效 ⇒ 連續多少由主席決定，歷史基準不適用
+    const followChair = announceFollowChairStats_(context);
     rows.push(makeItemRow_(
       '相鄰 pair 重複比例',
       describeAdjacentPairActual_(announce.repeats, announce.pairs) + (gap ? '　' + gap : ''),
-      goal.ok
-        ? (goal.text + '　' + goal.note)
-        : (formatPercent_(announce.target) + ' ± ' + formatPercent_(announce.tolerance)),
-      announce.deviates
+      followChair ? ANNOUNCE_FOLLOW_CHAIR_NOTE
+        : (goal.ok
+          ? (goal.text + '　' + goal.note)
+          : (formatPercent_(announce.target) + ' ± ' + formatPercent_(announce.tolerance))),
+      followChair ? false : announce.deviates
     ));
   } else {
     rows.push(makeItemRow_('相鄰 pair 重複比例', '無法計算（規則或資料不足）', '-', false));
@@ -613,6 +623,13 @@ function checkHardRuleViolations_(context) {
     teamSingerHits.push(mk(x.cell, x.ruleId, x.reason));
   });
 
+  // 第一百一十八輪批次 ZA 組：報告跟主席（一定要遵守的那一級；準硬規則見第 2 節）
+  const announceChairHits = [];
+  findAnnounceChairConflicts_(context.assignments, context).forEach(function (x) {
+    if (ruleLevelOf_(context.rules, x.ruleId) !== RULE_LEVELS.HARD) return;
+    announceChairHits.push(mk(x.cell, x.ruleId, x.reason));
+  });
+
   const groups = [
     { label: '不在這個崗位的名單上', items: notEligible },
     { label: '違反 Unavailable', items: unavailableHits },
@@ -623,7 +640,8 @@ function checkHardRuleViolations_(context) {
     { label: '違反個人崗位限制（規則 3）', items: exclusionViolations },
     { label: '超過每人每季崗位上限', items: postMaxHits },
     { label: '同日兼任（擔任領詩、司琴等同日不兼任崗位的人當日另有崗位）', items: sameDayHits },
-    { label: '影音組合在組合週以外做組合崗位／協唱在領詩那一日有其他崗位', items: teamSingerHits }
+    { label: '影音組合在組合週以外做組合崗位／協唱在領詩那一日有其他崗位', items: teamSingerHits },
+    { label: '報告跟主席：主席沒有報告所需身分時，報告只由指定身分負責', items: announceChairHits }
   ];
   const total = groups.reduce(function (sum, g) { return sum + g.items.length; }, 0);
   // `all` 係全部項目攤平——分類函式要一次過睇晒，唔應該逐 group 各自分類

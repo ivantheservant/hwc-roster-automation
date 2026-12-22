@@ -339,6 +339,11 @@ function buildStaffingModel_(ctx, opts) {
     if (isRuleSetHard_(rules, ruleId)) notes.push('規則 ' + ruleId + ' 被設成一定要遵守，但人手檢查沒有計入。');
   });
 
+  // 第一百一十八輪批次 ZA 組：報告由誰做要看當日主席是誰，網絡計不到
+  if (ctx.serviceDates.some(function (sd) { return !!announceChairPairOn_(ctx, sd.serviceDate); })) {
+    notes.push('報告跟主席的規則（主席是堂委或執事就由同一人做報告，否則只由堂委負責）要看當日主席是誰，人手檢查沒有計入。');
+  }
+
   return { g: g, S: S, T: T, slots: slots, personEdge: personEdge, ppEdge: ppEdge, mEdge: mEdge,
     quarterMaxHard: quarterMaxHard, notes: notes, approximate: approximateGroups.length > 0 };
 }
@@ -537,6 +542,26 @@ function augmentAssignmentsWithStaffingFlow_(ctx, cells) {
     });
   });
   return { changes: changes, blanksBefore: blanksBefore, blanksAfter: blanksAfter };
+}
+
+/**
+ * 第一百一十八輪批次 ZA 組：補空格，但不可以令「報告跟主席」的違反變多。
+ * 先照舊補；變多了就把主席、報告兩個崗位固定（連同空白的）再補一次——其他崗位照樣補得到。
+ * @param {Object} ctx 規則 context
+ * @param {Object[]} cells {serviceDate, postId, slotIndex, personId, freeText, fixed}
+ * @returns {{changes: Object[], blanksBefore: number, blanksAfter: number}}
+ */
+function augmentKeepingAnnounceChair_(ctx, cells) {
+  const first = augmentAssignmentsWithStaffingFlow_(ctx, cells);
+  if (first.changes.length === 0) return first;
+  const toByKey = {};
+  first.changes.forEach(function (ch) { toByKey[cellKey_(ch.serviceDate, ch.postId, ch.slotIndex)] = ch.to; });
+  const after = cells.map(function (c) {
+    const to = toByKey[cellKey_(c.serviceDate, c.postId, c.slotIndex)];
+    return to === undefined ? c : Object.assign({}, c, { personId: to });
+  });
+  if (announceChairNotWorse_(ctx, cells, after)) return first;
+  return augmentAssignmentsWithStaffingFlow_(ctx, fixAnnounceChairCells_(ctx, cells));
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -767,13 +792,14 @@ function repairRosterBlanksWithStaffingFlow_(context, result) {
   const cells = result.assignments.map(function (a) {
     return {
       serviceDate: a.serviceDate, postId: a.postId, slotIndex: a.slotIndex, personId: a.personId || '',
+      freeText: cellFreeTextOf_(a),
       // 第九十八輪批次 YA 組：開季前預先安排的格同鎖定格一樣不改
       fixed: a.assignSource === ASSIGN_SOURCE.LOCKED || a.assignSource === ASSIGN_SOURCE.PREASSIGNED
     };
   });
   let aug;
   try {
-    aug = augmentAssignmentsWithStaffingFlow_(context, cells);
+    aug = augmentKeepingAnnounceChair_(context, cells);
   } catch (err) {
     log_('WARN', 'repairRosterBlanksWithStaffingFlow_ 失敗，照舊用貪心法結果：' + err.message);
     return { before: -1, after: -1, changed: 0 };
@@ -833,10 +859,11 @@ function repairRosterBlanksWithStaffingFlow_(context, result) {
 function augmentGapFillsWithStaffingFlow_(context, workingState) {
   const cells = workingState.map(function (s) {
     return { serviceDate: s.serviceDate, postId: s.postId, slotIndex: s.slotIndex, personId: s.personId || '',
+      freeText: cellFreeTextOf_(s),
       // 第九十輪批次 QA 組：勾了保留／已放行的格（`kept`）亦固定
       fixed: !!(s.freeText || (s.isManual && s.personId) || s.kept) };
   });
-  const aug = augmentAssignmentsWithStaffingFlow_(context, cells);
+  const aug = augmentKeepingAnnounceChair_(context, cells);
   if (aug.changes.length === 0 || aug.blanksAfter >= aug.blanksBefore) {
     return { changes: [], before: aug.blanksBefore, after: aug.blanksBefore };
   }

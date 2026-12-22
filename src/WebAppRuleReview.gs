@@ -326,6 +326,14 @@ function buildRuleReviewContext_() {
     log_('WARN', '規則審閱表讀不到同日不兼任的崗位：' + err.message);
   }
 
+  // 第一百一十八輪批次 ZA 組：報告跟主席現時的設定（讀不到 ⇒ 只寫「有生效」）
+  let announceChair = null;
+  try {
+    announceChair = describeAnnounceChairForReview_(readRules_(), readPostsNormalized_());
+  } catch (err) {
+    log_('WARN', '規則審閱表讀不到報告跟主席的設定：' + err.message);
+  }
+
   // 第九十一輪批次 RA 組：人手填寫的崗位（Posts.AutoGenerate=FALSE）
   const manualPostNames = readManualFillPostNamesSafe_();
 
@@ -346,6 +354,7 @@ function buildRuleReviewContext_() {
     exclusionCurrentCount: exclusionCurrentCount,
     sameDayExclusiveLabel: sameDayExclusiveLabel,
     manualPostNames: manualPostNames,
+    announceChair: announceChair,
     teamSummary: teamSummary,
     singerSummary: singerSummary,
     choirAllowedCount: choirAllowedCount,

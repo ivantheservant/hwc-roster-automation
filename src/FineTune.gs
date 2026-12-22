@@ -653,6 +653,9 @@ function findStateViolations_(state, context) {
   // 第一百零五輪批次 RD 組：影音組合（組合週以外）、協唱。context 沒有 teams／backingSingers（自組的 context）⇒ 不檢查。
   findTeamAndSingerConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });
 
+  // 第一百一十八輪批次 ZA 組：報告跟主席——違反掛在報告那一格（AnnounceChair.gs）
+  findAnnounceChairConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });
+
   // 次數上限每人只回報一次，掛在該人最後一個主日的格上。
   // 若放在逐格迴圈內，一個做了 9 次的人會產生 9 項違規，把提案清單淹沒。
   if (isRuleEnabled_(rules, RULE_IDS.MAX_PER_QUARTER)) {
@@ -801,6 +804,23 @@ function proposeMinimalFix_(quarterId, versionNo) {
     if (replacement.personId) {
       // 把這項建議套進工作狀態，令下一項建議看得見它的影響
       workingState = substituteCell_(workingState, key, replacement.personId);
+      // 第一百一十八輪批次 ZA 組：換主席要連報告一併換——緊接着列出，兩行要一起接受或一起拒絕
+      if (replacement.paired) {
+        const pr = replacement.paired;
+        const pairPost = findPostById_(context.posts, pr.postId);
+        const pairOriginal = originalByKey[pr.key] || {};
+        proposals.push({
+          batchId: batchId, quarterId: quarterId, baseVersionNo: versionNo,
+          serviceDateId: pr.serviceDateId, serviceDate: pr.serviceDate, postId: pr.postId,
+          postNameTC: pairPost ? pairPost.postNameTC : pr.postId, slotIndex: pr.slotIndex,
+          slotCount: pairPost ? pairPost.slotCount : 1,
+          severityLevel: violation.severity,
+          suggestedName: nameOfPersonId_(context, pr.personId), manualName: nameOfPersonId_(context, pr.fromPersonId),
+          originalPersonId: pairOriginal.personId || '', manualPersonId: pr.fromPersonId, suggestedPersonId: pr.personId,
+          brokenRuleId: pr.ruleId, severity: violation.severity, reason: pr.reason
+        });
+        workingState = substituteCell_(workingState, pr.key, pr.personId);
+      }
     } else {
       unfixable.push({
         serviceDate: violation.serviceDate,
@@ -898,11 +918,14 @@ function substituteCell_(state, key, personId) {
  * 為違規的格子尋找替代人選：在該崗位的合資格名單中，
  * 找一位不會造成任何 HARD／SEMI_HARD 違規的人。
  * @param {Object} violation 違規紀錄
+ * 第一百一十八輪批次 ZA 組：換主席會令報告違反「報告跟主席」時，連報告一併換——回傳值多一項 `paired`
+ *（報告那一格改給誰、原因）；呼叫端一定要兩格一起套用。
  * @param {Object[]} state 目前的派工狀態
  * @param {Object} context fine-tune 的資料集
- * @returns {{personId: string, reason: string}} 建議人選；找不到時 personId 為空字串
+ * @param {{isLocked: function(Object): boolean}=} opts isLocked(格)＝這一格不可以一併更換（保留、已放行、預先安排）
+ * @returns {{personId: string, reason: string, paired: ?Object}} 建議人選；找不到時 personId 為空字串
  */
-function findReplacementPerson_(violation, state, context) {
+function findReplacementPerson_(violation, state, context, opts) {
   // ⚠️ 第三十輪批次階段 A2：同 `findStateViolations_()` 一樣收 `(…, state, context)`。
   requireStateArg_('findReplacementPerson_', 2, state, 'context');
   requireContextArg_('findReplacementPerson_', 3, context, ['eligibility']);
@@ -938,19 +961,31 @@ function findReplacementPerson_(violation, state, context) {
       continue;
     }
 
-    const trialViolations = findStateViolations_(trial, context);
-    const targetStillBroken = trialViolations.some(function (v) {
-      return cellKey_(v.serviceDate, v.postId, v.slotIndex) === key;
-    });
-    if (targetStillBroken) continue;
-
-    // 換人可能在相鄰週製造新的違反，所以要檢查整張表而不只是目標格
-    const introduced = trialViolations.filter(function (v) {
-      return !existingKeys[violationKey_(v)];
-    });
-    if (introduced.length > 0) {
-      sideEffectBlocked++;
-      continue;
+    // 換了的格不可以仍然違反；換人亦可能在相鄰週製造新的違反，所以要檢查整張表而不只是目標格
+    const problemsOf = function (trialState, changedKeys) {
+      const list = findStateViolations_(trialState, context);
+      const broken = list.filter(function (v) {
+        return changedKeys.indexOf(cellKey_(v.serviceDate, v.postId, v.slotIndex)) !== -1;
+      });
+      return { broken: broken, introduced: list.filter(function (v) { return !existingKeys[violationKey_(v)]; }) };
+    };
+    const problems = problemsOf(trial, [key]);
+    if (problems.broken.length > 0) continue;
+    let paired = null;
+    if (problems.introduced.length > 0) {
+      // 第一百一十八輪批次 ZA 組：換的是主席 ⇒ 試把報告一併換
+      const swapped = swapAnnounceWithChair_(state, violation, candidate, context, {
+        isLocked: opts && opts.isLocked,
+        isClean: function (trialState, changedKeys) {
+          const p = problemsOf(trialState, changedKeys);
+          return p.broken.length === 0 && p.introduced.length === 0;
+        }
+      });
+      if (!swapped) {
+        sideEffectBlocked++;
+        continue;
+      }
+      paired = swapped.pair;
     }
 
     const person = context.peopleById[candidate];
@@ -961,6 +996,7 @@ function findReplacementPerson_(violation, state, context) {
     return {
       personId: candidate,
       reason: '建議改派 ' + name + (sameDayNote ? '（' + sameDayNote + '）' : ''),
+      paired: paired,
       sameDayPostIds: sameDayPostIds,
       sameDayNote: sameDayNote
     };
@@ -1036,6 +1072,12 @@ function rankReplacementCandidates_(pool, violation, state, context) {
  */
 function chairAnnouncePartnerPostId_(postId, context) {
   const rules = context.rules || {};
+  // 第一百一十八輪批次 ZA 組：「報告跟主席」開啟時一樣是拍檔（就算比例規則已關）
+  const followChair = readAnnounceChairPair_(context);
+  if (followChair && (isRuleEnabledAllowingDefault_(rules, RULE_IDS.ANNOUNCE_SAME_AS_CHAIR))) {
+    if (postId === followChair.chairPostId) return followChair.announcePostId;
+    if (postId === followChair.announcePostId) return followChair.chairPostId;
+  }
   if (!isRuleEnabled_(rules, RULE_IDS.CHAIR_EQ_ANNOUNCE)) return '';
   const scope = splitList_(rules[RULE_IDS.CHAIR_EQ_ANNOUNCE][COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]);
   if (scope.length < 2) return '';
@@ -1349,6 +1391,7 @@ function applyDecisions_(batchId) {
         postId: a.postId,
         slotIndex: a.slotIndex,
         personId: a.personId,
+        freeText: cellFreeTextOf_(a),
         isManual: false
       };
     }),

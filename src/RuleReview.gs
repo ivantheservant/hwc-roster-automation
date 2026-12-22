@@ -570,6 +570,25 @@ function ruleReviewPlainEntry_(ruleId) {
       return (ctx && ctx.singerSummary) || '有生效，但現時沒有填協唱（WorshipBackingSingers）';
     }
   };
+  // 第一百一十八輪批次 ZA 組：報告跟主席（AnnounceChair.gs）
+  table[RULE_IDS.ANNOUNCE_SAME_AS_CHAIR] = {
+    text: '主席是堂委或執事時，報告由同一人負責',
+    what: '當日主席有報告崗位要求的身分（以那一個主日當日為準），報告就由同一人做。當日沒有主席（例如合堂）就不理會。'
+      + '〔請系統幫我調整〕換主席時，報告會一併換。',
+    current: function (rule, ctx) {
+      if (!isTrueValue_(rule[COLUMNS.RULE_SETTINGS.ENABLED])) return '已關掉';
+      return ((ctx && ctx.announceChair) || {}).same || '有生效';
+    }
+  };
+  table[RULE_IDS.ANNOUNCE_CHAIR_OTHER] = {
+    text: '主席不是堂委或執事時，報告只由堂委負責',
+    what: '當日主席沒有報告崗位要求的身分（包括外請講員等名單以外的人），報告就只由指定身分的人做；找不到人就留空。'
+      + '當日沒有主席（例如合堂）就不理會。',
+    current: function (rule, ctx) {
+      if (!isTrueValue_(rule[COLUMNS.RULE_SETTINGS.ENABLED])) return '已關掉';
+      return ((ctx && ctx.announceChair) || {}).other || '有生效';
+    }
+  };
   table[RULE_IDS.PERSON_POST_EXCLUDED] = {
     text: '堂委會決定暫時不做某崗位的人，不會被排到那個崗位',
     what: '在「暫時不做某崗位」登記了的人，在登記那段時間之內不會被排到那個崗位。解除是填一個解除日期，不是刪掉紀錄。',
@@ -693,11 +712,17 @@ function ruleReviewPlainEntry_(ruleId) {
       ];
     }
   };
+  // 第一百一十八輪批次 ZA 組：「報告跟主席」生效後，以下三條比例規則不再影響排表
+  const replacedByFollowChair = function (rule, ctx) {
+    return ((ctx && ctx.announceChair) || {}).active
+      ? '「報告跟主席」的兩條規則生效之後，這一條不再影響排表；只有更早的主日才會用到。' : '';
+  };
   table[RULE_IDS.CHAIR_EQ_ANNOUNCE] = {
     text: '主席和報告盡量由同一位擔任',
     // 第一百零五輪批次 RD 組：報告由堂委、執事擔任（崗位的身分要求），不需要當日做主席
     what: '同一個主日的主席和報告由同一個人做，會少一個人要早到。這只是偏好：報告由符合崗位身分要求的人擔任，'
       + '不需要當日做主席。',
+    note: replacedByFollowChair,
     unit: 'PER_SUNDAY'
   };
   table[RULE_IDS.CHAIR_PREFER_DUAL] = {
@@ -712,6 +737,7 @@ function ruleReviewPlainEntry_(ruleId) {
       + '這樣上面那一條比較容易做到。'
       + '下面的數字是「排主席的時候有多少次選了兩邊都做得到的人」，'
       + '不是「有多少個主日真的兼任了」。',
+    note: replacedByFollowChair,
     unit: 'PER_SUNDAY'
   };
   // ⚠️⚠️ 第二十九輪批次階段 A1：**呢一條原本寫反咗。**
@@ -731,6 +757,7 @@ function ruleReviewPlainEntry_(ruleId) {
     text: '報告可以連續兩週由同一個人擔任',
     what: '這是系統的洩壓閥。某一週怎樣都排不出來時，'
       + '系統會優先讓報告連續。收得太緊會令某些週排不出來。',
+    note: replacedByFollowChair,
     // 呢一條數嘅係「相鄰嘅兩個主日」，唔係「主日」。
     unit: 'ADJACENT_PAIR'
   };
@@ -835,7 +862,7 @@ function describeRuleForReview_(rule, level, weeks, ctx) {
     what: resolve(plain.what),
     currentText: currentText,
     choices: choices,
-    note: plain.note || '',
+    note: resolve(plain.note) || '',
     usedFallback: false
   };
 }

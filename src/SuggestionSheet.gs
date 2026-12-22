@@ -638,6 +638,14 @@ function proposeMinimalFixFromState_(context, analysis, manualKeys, allowedKeys,
   const allowed = allowedKeys || {};
   const untouchedManual = [];
   const handled = {};
+  // 第一百一十八輪批次 ZA 組：換主席要連報告一併換時，勾了保留、已放行的報告格不可以一併換
+  const isPairLocked = function (cell) {
+    const k = cellKey_(cell.serviceDate, cell.postId, cell.slotIndex);
+    if (keptKeys ? !!keptKeys[k] : (manual[k] && !allowed[k])) return true;
+    return findStateViolations_(workingState, context).some(function (v) {
+      return cellKey_(v.serviceDate, v.postId, v.slotIndex) === k && !!isReleased(v);
+    });
+  };
   let workingState = analysis.manualState.map(function (s) {
     return Object.assign({}, s);
   });
@@ -699,7 +707,7 @@ function proposeMinimalFixFromState_(context, analysis, manualKeys, allowedKeys,
     // 第九十輪批次 QB 組：詩班獻詩而這一格是人手填的崗位（例如詩班員做領詩）⇒ 一樣不改，只提醒
     const replacement = isManualOnlyRuleViolation_(violation, context.posts)
       ? { personId: '', reason: manualOnlyRuleNote_(violation) }
-      : findReplacementPerson_(violation, workingState, context);
+      : findReplacementPerson_(violation, workingState, context, { isLocked: isPairLocked });
     const post = findPostById_(context.posts, violation.postId);
     proposals.push({
       serviceDate: violation.serviceDate,
@@ -745,6 +753,8 @@ function proposeMinimalFixFromState_(context, analysis, manualKeys, allowedKeys,
       if (cellKey_(s.serviceDate, s.postId, s.slotIndex) !== key) return;
       s.personId = replacement.personId;
     });
+    // 第一百一十八輪批次 ZA 組：報告一併換，緊接着列出
+    if (replacement.paired) proposals.push(applyPairedAnnounce_(replacement.paired, workingState, context));
   }
 
   // ── 第四十三輪批次 D 組：順埋手處理「⚠ 未能安排」嗰啲格 ──────
@@ -759,7 +769,7 @@ function proposeMinimalFixFromState_(context, analysis, manualKeys, allowedKeys,
   workingState.forEach(function (s) {
     if (untouchedKeys[cellKey_(s.serviceDate, s.postId, s.slotIndex)]) s.kept = true;
   });
-  const gap = proposeGapFills_(context, workingState);
+  const gap = proposeGapFills_(context, workingState, { isLocked: isPairLocked });
 
   return {
     proposals: proposals.concat(gap.proposals),
@@ -1827,6 +1837,8 @@ function systemFixReasonText_(ruleId, kind, personName, fallback) {
   if (kind === 'FILL_GAP') return '空格，系統填上';
   // 第八十五輪批次 LD 組：為了填空格把這一格的人調開
   if (kind === 'MAKE_ROOM') return '騰出人手填空格';
+  // 第一百一十八輪批次 ZA 組：換主席時報告一併換
+  if (kind === 'PAIR_ANNOUNCE') return fallback || ruleId || '';
   if (ruleId === RULE_IDS.UNAVAILABLE) return (personName ? personName + ' ' : '') + '該日不能服侍';
   if (ruleId === RULE_IDS.NO_CONSECUTIVE) return '連續兩週';
   if (ruleId === RULE_IDS.ELIGIBILITY) return '不在這個崗位的名單上';
@@ -1917,16 +1929,25 @@ function proposeWeightFineTune_(context, state, opts) {
     const c = countOf(personId, postId);
     return delta < 0 ? (c - 1 < Number(w.target)) : (c + 1 > Number(w.target));
   };
-  const tryMove = function (key, newPersonId) {
+  const isCleanTrial = function (trial) {
+    return findStateViolations_(trial, context).every(function (v) { return existing[vKey(v)]; });
+  };
+  // 第一百一十八輪批次 ZA 組：換主席要連報告一併換（pair）；報告那一格不是系統排的、或者會令另一項偏好偏離目標 ⇒ 不換
+  const tryMove = function (key, newPersonId, cell) {
     const trial = substituteCell_(work, key, newPersonId);
     if (exceedsAssignmentLimit_(newPersonId, trial, context)) return null;
-    const introduced = findStateViolations_(trial, context).filter(function (v) { return !existing[vKey(v)]; });
-    return introduced.length > 0 ? null : trial;
+    if (isCleanTrial(trial)) return { state: trial, pair: null };
+    const swapped = swapAnnounceWithChair_(work, cell, newPersonId, context, {
+      isLocked: function (c) { return !isSystemCell(c) || breaksOther(c.personId, c.postId, -1); },
+      isClean: isCleanTrial
+    });
+    if (!swapped || breaksOther(swapped.pair.personId, swapped.pair.postId, +1)) return null;
+    return swapped;
   };
   const apply = function (cell, toPersonId, w, direction) {
     const key = keyOf(cell);
-    const trial = tryMove(key, toPersonId);
-    if (!trial) return false;
+    const done = tryMove(key, toPersonId, cell);
+    if (!done) return false;
     moves.push({
       key: key, serviceDate: cell.serviceDate, postId: cell.postId, postNameTC: postName(cell.postId),
       slotIndex: cell.slotIndex, fromPersonId: cell.personId, toPersonId: toPersonId,
@@ -1936,7 +1957,18 @@ function proposeWeightFineTune_(context, state, opts) {
         + '（排表偏好' + (Number(w.adjust) > 0 ? '多' : '少') + Math.abs(Number(w.adjust)) + '次，目標 ' + w.target + ' 次）'
     });
     movedKeys[key] = true;
-    work = trial;
+    if (done.pair) {
+      const pr = done.pair;
+      moves.push({
+        key: pr.key, serviceDate: pr.serviceDate, postId: pr.postId, postNameTC: postName(pr.postId), slotIndex: pr.slotIndex,
+        fromPersonId: pr.fromPersonId, toPersonId: pr.personId,
+        fromName: nameOfPersonId_(context, pr.fromPersonId), toName: nameOfPersonId_(context, pr.personId),
+        weightPersonId: w.personId, weightPostId: w.postId, direction: direction, paired: true,
+        label: nameOfPersonId_(context, w.personId) + '的' + postName(w.postId) + '按偏好更換；' + pr.reason
+      });
+      movedKeys[pr.key] = true;
+    }
+    work = done.state;
     return true;
   };
   const describeUnmet = function (w, count, why) {
@@ -2025,6 +2057,28 @@ function proposeWeightFineTune_(context, state, opts) {
 
 const GAP_FILL_MAX_CELLS = 40;
 
+/**
+ * 第一百一十八輪批次 ZA 組：把「換主席時一併換的報告」套入工作狀態（就地修改），並回傳要緊接着列出的那一項建議。
+ * @param {Object} pair `findReplacementPerson_()` 回傳的 `paired`
+ * @param {Object[]} workingState 工作狀態
+ * @param {Object} context fine-tune context
+ * @returns {Object} 建議（kind＝PAIR_ANNOUNCE）
+ */
+function applyPairedAnnounce_(pair, workingState, context) {
+  workingState.forEach(function (s) {
+    if (cellKey_(s.serviceDate, s.postId, s.slotIndex) !== pair.key) return;
+    s.personId = pair.personId;
+    s.freeText = '';
+  });
+  const post = findPostById_(context.posts, pair.postId);
+  return {
+    serviceDate: pair.serviceDate, postId: pair.postId, postNameTC: post ? post.postNameTC : pair.postId,
+    slotIndex: pair.slotIndex, manualName: nameOfPersonId_(context, pair.fromPersonId),
+    suggestedPersonId: pair.personId, suggestedName: nameOfPersonId_(context, pair.personId),
+    brokenRuleId: pair.ruleId, kind: 'PAIR_ANNOUNCE', reason: pair.reason
+  };
+}
+
 
 /**
  * 為「系統應該排但排不出」那些格找人。
@@ -2035,9 +2089,10 @@ const GAP_FILL_MAX_CELLS = 40;
  *
  * @param {Object} context fine-tune context
  * @param {Object[]} workingState 已經套用完「修違反」那一批的狀態
+ * @param {{isLocked: function(Object): boolean}=} opts 補主席空格而要一併換報告時，哪些格不可以換
  * @returns {{proposals: Object[], unfillable: Object[], capped: boolean}}
  */
-function proposeGapFills_(context, workingState) {
+function proposeGapFills_(context, workingState, opts) {
   // ⚠️ 用共用嗰個定義（FineTune.gs）。三個地方各寫一次嘅話，
   // 三個數字會慢慢唔一樣，而幹事會以為系統時好時壞。
   const gaps = listGenuineBlankCells_(workingState, context);
@@ -2058,7 +2113,7 @@ function proposeGapFills_(context, workingState) {
       postId: cell.postId,
       slotIndex: cell.slotIndex,
       personId: ''
-    }, workingState, context);
+    }, workingState, context, opts);
 
     if (!found.personId) {
       unfillable.push({
@@ -2091,6 +2146,7 @@ function proposeGapFills_(context, workingState) {
       if (cellKey_(s.serviceDate, s.postId, s.slotIndex) !== key) return;
       s.personId = found.personId;
     });
+    if (found.paired) proposals.push(applyPairedAnnounce_(found.paired, workingState, context));
   });
 
   // 第八十五輪批次 LD 組：逐格找不到人的空格，再用人手檢查的網絡補（可能要把別格的人調開）——

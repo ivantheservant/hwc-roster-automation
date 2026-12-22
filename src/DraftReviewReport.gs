@@ -51,6 +51,9 @@ function describeRuleForCommittee_(ruleId) {
   map[RULE_IDS.TEAM_HANDOFF] = '影音組合週，人手足夠時其中一個崗位交給另一位';
   map[RULE_IDS.BACKING_SINGER_HARD] = '協唱在他的領詩領詩的主日不擔任其他崗位';
   map[RULE_IDS.BACKING_SINGER_SOFT] = '協唱在他的領詩領詩的主日盡量不擔任其他崗位';
+  // 第一百一十八輪批次 ZA 組
+  map[RULE_IDS.ANNOUNCE_SAME_AS_CHAIR] = '主席是堂委或執事時，報告由同一人負責';
+  map[RULE_IDS.ANNOUNCE_CHAIR_OTHER] = '主席不是堂委或執事時，報告只由堂委負責';
   map[RULE_IDS.ROLE_POST_FOCUS] = '堂委盡量集中在指定的幾個崗位，避免負擔過重';
   return map[ruleId] || '規則檢查';
 }
@@ -130,8 +133,10 @@ function buildDraftReviewRows_(m, blank) {
       // ⚠️ 第三十五輪批次 C 組：呢份報告係俾堂委睇嘅，更加唔應該講
       // 「今季偏低」——嗰個判斷本身冇一個可行動嘅目標值支撐住。
       // 只講事實：過往習慣係幾多、而過往習慣係喺乜嘢年代量出嚟。
-      '過往習慣約 ' + pct(m.chairEqBaseline)
-        + '（在還沒有身分規則的年代量出來，只供參考）。'
+      ((m.chairEqRef && m.chairEqRef.followChair)
+        ? describeAnnounceFollowChair_(m.chairEqRef.followChair) + '。'
+        : '過往習慣約 ' + pct(m.chairEqBaseline)
+          + '（在還沒有身分規則的年代量出來，只供參考）。')
         + ((m.chairEqRef && m.chairEqRef.exceedsCeiling)
           ? '今季高於本季理論上限，幹事會另外核對。'
           : '')));
@@ -139,8 +144,9 @@ function buildDraftReviewRows_(m, blank) {
   if (m.announce) {
     rows.push(diagRow_('三、規則檢查結果', '報告連續兩週同一人的比例',
       pct(m.announce.ratio),
-      '過往習慣約 ' + pct(m.announceBaseline) + '。這是刻意容許的安排，'
-        + '讓報告崗位在人手緊絀時有調節空間。'));
+      (m.chairEqRef && m.chairEqRef.followChair) ? ANNOUNCE_FOLLOW_CHAIR_NOTE + '。'
+        : '過往習慣約 ' + pct(m.announceBaseline) + '。這是刻意容許的安排，'
+          + '讓報告崗位在人手緊絀時有調節空間。'));
   }
 
   // ---- 四、哪些是系統排的、哪些要人手填 ----
