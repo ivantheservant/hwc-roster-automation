@@ -133,12 +133,12 @@ function makeUi() {
   const env = { ui: ui, calls: [], q: (expr) => vm.runInContext(expr, ui) };
   ui.setTimeout = () => 0; ui.setInterval = () => 0; ui.clearInterval = () => {};
   const item = (id, personId, nameTC, postId, o) => Object.assign({ exclusionId: id, personId: personId, nameTC: nameTC, postId: postId, postNameTC: postId, unknownPost: false,
-    reason: '膝傷', effectiveFrom: '2099-01-01', effectiveTo: '', active: true, notes: '' }, o || {});
+    reason: '膝傷', effectiveFrom: '2099-01-01', effectiveTo: '', active: true, notes: '', notesDisplay: '' }, o || {});
   env.list = {
     ok: true, sheetExists: true, today: '2099-01-02',
     posts: [{ postId: 'CHAIR', postNameTC: '主席' }, { postId: 'READ', postNameTC: '讀經' }],
     people: [{ personId: 'P9701', nameTC: '假甲', nameEN: 'Alpha', aliases: [] }, { personId: 'P9702', nameTC: '假乙', nameEN: 'Beta', aliases: ['小乙'] }],
-    current: [item('X1', 'P9701', '假甲', 'READ'), item('X2', 'P9702', '假乙', 'GONE', { unknownPost: true }), item('X5', 'P9702', '假乙', 'CHAIR', { active: false })],
+    current: [item('X1', 'P9701', '假甲', 'READ', { notes: '假甲' }), item('X2', 'P9702', '假乙', 'GONE', { unknownPost: true }), item('X5', 'P9702', '假乙', 'CHAIR', { active: false })],
     lifted: [item('X3', 'P9702', '假乙', 'READ', { effectiveTo: '2098-12-01' })]
   };
   env.reply = { ok: true };
@@ -168,6 +168,7 @@ function makeUi() {
   check('★★★★★★ 現有的每條一行直接修改；已解除的另放一節', e.q('br_.rows.length') === 4 && e.row('X1').inputs.reason.value === '膝傷'
     && /生效中（3 條）[\s\S]*已解除（1 條/.test(e.body()), e.body());
   check('★★★★★ 崗位表沒有的代號有標示，下拉保留原值', /崗位表沒有這個代號，這一條不會生效/.test(e.body()) && e.row('X2').inputs.postId.value === 'GONE');
+  check('★★★★★★ 備註和名字一樣 ⇒ 不顯示，亦不算改動', e.row('X1').inputs.notes.value === '' && e.row('X1').now.notes === '假甲' && e.count() === '沒有未儲存的改動');
   check('★★★★★ 原有提示仍在', /崗位資格 = 這個人從來沒做過這個崗位。/.test(e.body()) && /暫時不做 = 這個人做得到，但這一段時間不排他。/.test(e.body()) && /原因一定要填/.test(e.body()));
   check('★★★★★ 〔解除限制〕只在未解除的行', e.buttons('解除限制').length === 3);
   e.press('儲存');

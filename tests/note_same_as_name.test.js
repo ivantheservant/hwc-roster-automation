@@ -108,18 +108,17 @@ console.log('\n=== E1【核心】唔可以改試算表：原值同顯示值要�
         .split('function displayableNote_')[1] || ''));
 }
 
-console.log('\n=== E1 範圍：PersonPostExclusions 嗰邊而家根本冇顯示備註 ===');
+console.log('\n=== E1 範圍：PersonPostExclusions 都用同一個處理 ===');
 {
-  // ⚠️ 誠實記低範圍：限制清單只顯示「原因」，從來冇顯示過 `Notes`，
-  // 所以嗰邊今日冇嘢可以收起。呢個 check 係守住呢個前提——
-  // 將來有人喺嗰邊加返備註顯示，呢個 check 會着，提佢行返 `displayableNote_()`。
+  // 第一百二十一輪批次 CB 組刻意改動：以前限制清單不顯示備註，這裏守住「將來要顯示就一定要用 `displayableNote_()`」；
+  // 現在每行有備註輸入框，所以改為核對真的用了它，而比較及寫入仍然用原值。
   const exclusions = stripComments(read('src/WebAppExclusions.gs'));
-  check('★★★★ 限制清單後端冇 `notesDisplay`（因為前端冇顯示備註）',
-    exclusions.indexOf('notesDisplay') === -1);
-  // 第一百二十一輪批次 CB 組刻意改動：Ivan 要求備註可以直接在列表修改，所以現在有一個備註輸入框；
-  // 仍然不可以另外印一行「備註：」（要印就要用 `displayableNote_()`）。
-  check('★★★★★ 前端限制那一段沒有另外印備註（只有輸入框）',
-    zone3.indexOf('function renderExclusions') !== -1 && !/'備註：'/.test(stripComments(zone3.slice(zone3.indexOf('function renderExclusions')))));
+  const ui = stripComments(zone3.slice(zone3.indexOf('function renderExclusions')));
+  check('★★★★★ 後端原值及顯示值分開', /notes: String\(row\[X\.NOTES\] \|\| ''\)\.trim\(\),/.test(exclusions)
+    && /notesDisplay: displayableNote_\(row\[X\.NOTES\], nameTC\)/.test(exclusions));
+  check('★★★★★ 輸入框顯示 `notesDisplay`，比較及寫入用原值', /shown: \(r\) => r\.meta\.notesDisplay/.test(ui)
+    && /effectiveTo: r\.effectiveTo, notes: r\.notes, active: r\.active/.test(ui));
+  check('★★★★★ 沒有另外印一行備註', !/'備註：'/.test(ui));
 }
 
 console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);

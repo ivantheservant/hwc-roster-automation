@@ -17942,6 +17942,14 @@ const MUTATIONS = [
     find: "    input.disabled = viewOnly_;\n    input.addEventListener('input', onInput);",
     replace: "    input.addEventListener('input', onInput);",
     tests: ["tests/round121_cd_emails.test.js"]
+  },
+  {
+    id: "z121_cb_shown",
+    why: "備註和名字一樣仍然顯示",
+    file: "src/ui/ScriptZone3.html",
+    find: "shown: (r) => r.meta.notesDisplay }",
+    replace: "shown: (r) => r.base.notes }",
+    tests: ["tests/round121_cb_exclusions.test.js"]
   }
 ];
 

@@ -1592,14 +1592,14 @@
         { key: 'reason', label: '原因', type: 'text', placeholder: '原因（必填，例如：膝傷，暫時不能站）', wide: true },
         { key: 'effectiveFrom', label: '生效日', type: 'date', blankText: '留空＝即時生效' },
         { key: 'effectiveTo', label: '解除日', type: 'date', blankText: '留空＝暫時無限期' },
-        { key: 'notes', label: '備註', type: 'text', placeholder: '備註（可留空）', only: 'old' },
+        { key: 'notes', label: '備註', type: 'text', placeholder: '備註（可留空）', only: 'old', shown: (r) => r.meta.notesDisplay },
         { key: 'active', label: '啟用', type: 'check', only: 'old' }
       ],
       fillKeys: ['reason', 'effectiveFrom', 'effectiveTo'],
       people: () => exclusionData.people,
       listRows: () => exclusionData.current.concat(exclusionData.lifted).map((r) => ({
         id: r.exclusionId, personId: r.personId, name: r.nameTC,
-        meta: { lifted: exclusionData.lifted.indexOf(r) !== -1, unknownPost: r.unknownPost, active: r.active },
+        meta: { lifted: exclusionData.lifted.indexOf(r) !== -1, unknownPost: r.unknownPost, active: r.active, notesDisplay: r.notesDisplay },
         now: { postId: r.postId, reason: r.reason, effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo, notes: r.notes, active: r.active }
       })),
       load: (list) => { exclusionData = list; },

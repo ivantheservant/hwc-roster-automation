@@ -96,7 +96,9 @@ function buildExclusionList_(keyword) {
       effectiveFrom: toDateString_(row[X.EFFECTIVE_FROM], timezone),
       effectiveTo: to,
       active: isTrueValue_(row[X.ACTIVE]),
-      notes: String(row[X.NOTES] || '').trim()
+      // 原值，用來比較有沒有改過；`notesDisplay` 才是畫面用的（備註和名字一樣就不顯示）
+      notes: String(row[X.NOTES] || '').trim(),
+      notesDisplay: displayableNote_(row[X.NOTES], nameTC)
     };
     // 已解除 ＝ EffectiveTo 早過今日。**唔係**「Active=FALSE」——
     // 見檔頭：兩者對舊季度嘅意思完全唔同。
