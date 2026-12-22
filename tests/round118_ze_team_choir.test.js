@@ -49,9 +49,8 @@ console.log('=== 詩班獻詩日不做組合週 ===');
   const c = teamCtx(1, onlyChoirLeft);
   const m = monthOf(c, 2);
   const plan = gas.planTeamWeeks_(c);
-  check('當月只剩獻詩日 ⇒ 該月沒有組合週，原因是詩班獻詩', plan.missing.AV.join() === m && plan.missingDetail.AV[0].reasons.CHOIR === 1, J(plan));
-  const line = gas.describeTeamWeekGaps_(plan)[0];
-  check('提示寫「詩班獻詩 1 個主日」', /詩班獻詩 1 個主日/.test(line), line);
+  check('當月只剩獻詩日 ⇒ 該月沒有組合週，原因是詩班獻詩', plan.missing.AV.join() === m
+    && gas.teamWeekBlocksOn_(c, gas.teamPlanMembers_(c, c.teams.list[0]), c.serviceDates[c.serviceDates.length - 1]).map(function (b) { return b.kind; }).join() === 'CHOIR', J(plan));
   const ok = gas.planTeamWeeks_(teamCtx(1, function (x) { onlyChoirLeft(x); x.choirSundayAllowed = { [B1 + ':PPT']: true }; }));
   check('CHOIR_SUNDAY_ALLOWED 列了的照舊可以', ok.missing.AV.length === 0, J(ok));
   const off = gas.planTeamWeeks_(teamCtx(1, function (x) { onlyChoirLeft(x); x.rules.SEMI_CHOIR_SUNDAY = { RuleID: 'SEMI_CHOIR_SUNDAY', Level: 'SEMI_HARD', Enabled: false }; }));
@@ -82,8 +81,7 @@ console.log('=== 做不到全組服侍 ⇒ 取消並重排 ===');
   const onlyB1Chair = function (c) { c.eligibility.byPost.CHAIR = [B1]; };
   const c = teamCtx(3, onlyB1Chair);
   const r = gas.buildRoster_(c);
-  check('三個月都取消，寫入提示', r.teamPlan.byTeam.AV.length === 0 && r.teamPlan.missing.AV.length === 3
-    && gas.describeTeamWeekGaps_(r.teamPlan).every(function (x) { return /原定的組合週有成員排不到組合崗位 1 個主日/.test(x); }), J(r.teamPlan));
+  check('三個月都取消，寫入提示', r.teamPlan.byTeam.AV.length === 0 && r.teamPlan.missing.AV.length === 3, J(r.teamPlan));
   check('重排之後沒有派「組合週以外不可以做」的成員', !r.assignments.some(function (a) { return a.personId === A1 && (a.postId === 'AUDIO' || a.postId === 'VIDEO'); })
     && hardOf(r, c).length === 0, J(hardOf(r, c).slice(0, 2)));
   const count = c.serviceDates.length * c.posts.reduce(function (n, p) { return n + p.slotCount; }, 0);

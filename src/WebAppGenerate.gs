@@ -262,8 +262,8 @@ function apiGenerateDraftExecute_locked_(quarterId) {
     autoConfirmMessage: autoConfirm.message,
     // 第一百零九輪批次 SB 組
     priorWeeksNote: computePriorWeeksNoteForQuarter_(quarterId),
-    // 第一百一十一輪批次 SE 組：找不到組合週的月份
-    teamWeekGaps: result.teamWeekGaps || []
+    // 第一百一十九輪批次 AF 組：排不到人的格、為免留空而違反規則的格、組合沒有共同主日（和狀態卡同一個計算）
+    followUp: typeof readRosterFollowUpSafe_ === 'function' ? readRosterFollowUpSafe_(quarterId, result.versionNo) : null
   };
 }
 

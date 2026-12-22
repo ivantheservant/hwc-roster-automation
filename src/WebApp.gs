@@ -67,7 +67,7 @@ const WEBAPP_READ_ONLY_APIS = [
   'apiQuarterResetPlan', 'apiGetSendCommitteeRecipients', 'apiStep2Preview', 'apiStep4GetPendingWarnings',
   'apiStep4GetMissingPdfWarnings', 'apiStep4GetSendPreview', 'apiStep5Plan', 'apiListVersionsForRollback',
   'apiRollbackPlan', 'apiListSpecialSundays', 'apiWebListPreacherPending', 'apiGetPreQuarterChecklist',
-  'apiGetStaffingCheck', 'apiGetStaffingChangeNote', 'apiGetCombinedServices', 'apiPreseasonPreview',
+  'apiGetStaffingCheck', 'apiGetRosterFollowUp', 'apiGetStaffingChangeNote', 'apiGetCombinedServices', 'apiPreseasonPreview',
   // 第九十輪批次 QB 組：〔詩班獻詩日期〕讀取
   'apiGetChoirSinging',
   // 第九十三輪批次 TB 組：〔寄出電郵範本樣本〕可以收樣本的地址（只讀）

@@ -1,0 +1,134 @@
+<script>
+  /* ============================================================
+   * 第一百一十九輪批次 AF 組：有沒有問題、是哪一格、為甚麼、可以怎樣做
+   * ============================================================
+   *
+   * 生成完成窗和狀態卡用同一份資料（伺服器 `buildRosterFollowUp_()`，按最新一版即時計算）。
+   * 影音組合沒有共同主日不是錯誤：普通字，只說明情況。
+   */
+
+  const FOLLOW_UP_WAYS = {
+    RESCHEDULE: '請名單上其中一位改期：在〔不能服侍的日期〕取消那一日，然後按〔請系統幫我調整〕。',
+    ADD_PERSON: '在名單加人：按〔開啟事奉人員名單〕，加人並儲存之後，按〔請系統幫我調整〕。',
+    FILL_IN: '直接在職事表那一格填名字（名單以外的人，可以選「這一季臨時幫手」），按〔檢查我的改動〕，再按〔儲存〕。'
+  };
+
+  /** 展開細節用。 */
+  function followUpDetails_(summary, lines) {
+    return make('details', {}, [make('summary', { text: summary })].concat(
+      lines.map((t) => make('div', { text: t, className: 'vio-row' }))));
+  }
+
+  /**
+   * 排不到人的格：逐格原因及三個做法。
+   * @param {Object[]} gaps
+   * @param {?{sheetUrl: string}} buttons 有 ⇒ 加按鈕（完成窗）；沒有 ⇒ 只寫位置（狀態卡，按鈕在主畫面）
+   * @returns {HTMLElement}
+   */
+  function rosterGapBox_(gaps, buttons) {
+    const box = make('div', { className: 'warnbox' }, [
+      make('div', { text: '有 ' + gaps.length + ' 格排不到人，現在留空：', className: 'warn-head' })
+    ]);
+    gaps.forEach((g) => {
+      box.appendChild(make('div', { text: g.label + '：' + g.reason, className: 'lines' }));
+      if (g.people && g.people.length > 0) box.appendChild(followUpDetails_('看每一位的情況', g.people));
+    });
+    box.appendChild(make('div', { text: '可以選其中一個做法：', className: 'strong' }));
+    const go = (fn) => () => { closeModal(); refreshDashboardInBackground_(); fn(); };
+    const way = (n, text, acts) => {
+      box.appendChild(make('div', { text: n + '. ' + text, className: 'lines' }));
+      if (buttons && !viewOnly_ && acts.length > 0) box.appendChild(row(acts));
+    };
+    way(1, FOLLOW_UP_WAYS.RESCHEDULE, [button('不能服侍的日期', go(() => openUnavailable()), 'secondary')]);
+    way(2, FOLLOW_UP_WAYS.ADD_PERSON, [button('開啟事奉人員名單', go(() => openEligibilitySheet()), 'secondary')]);
+    way(3, FOLLOW_UP_WAYS.FILL_IN, []);
+    if (buttons && !viewOnly_ && buttons.sheetUrl) {
+      const a = make('a', { text: '開啟職事表填名字', className: 'bigLink' });
+      a.href = buttons.sheetUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      box.appendChild(a);
+    }
+    return box;
+  }
+
+  /** 影音組合沒有共同主日：普通字；有留空才用警告樣式。 */
+  function teamNoteNodes_(notes) {
+    return (notes || []).map((n) => make('div', { className: n.warn ? 'warnbox' : '' }, [
+      make('div', { text: n.text, className: n.warn ? 'warn-head' : 'lines' }),
+      followUpDetails_('看原因', n.days || [])
+    ]));
+  }
+
+  /**
+   * 生成完成窗的跟進部分。
+   * @param {?Object} f 伺服器結果
+   * @param {number} gapCount 留空數（算不到細節時仍然要說）
+   * @param {string} sheetUrl
+   * @returns {HTMLElement[]}
+   */
+  function generateFollowUpNodes_(f, gapCount, sheetUrl) {
+    if (!f || f.error) {
+      return [make('div', { className: 'warnbox' }, [make('div', {
+        text: (gapCount > 0 ? '有 ' + gapCount + ' 格排不到人。' : '') + '暫時列不出詳情，請關閉這個視窗後看狀態卡。',
+        className: 'warn-head'
+      })])];
+    }
+    const nodes = [];
+    if (f.gaps.length > 0) nodes.push(rosterGapBox_(f.gaps, { sheetUrl: sheetUrl }));
+    else nodes.push(make('div', { text: '全部排好。', className: 'ok-line' }));
+    if (f.accepted.length > 0) {
+      nodes.push(make('div', {}, [
+        make('div', { text: '以下 ' + f.accepted.length + ' 格，系統為免留空而這樣安排，可以接受就不用處理：', className: 'strong' })
+      ].concat(f.accepted.map((t) => make('div', { text: t, className: 'vio-row' })))));
+    }
+    if (f.softCount > 0) {
+      nodes.push(make('div', { text: '另有 ' + f.softCount + ' 格未能完全做到「盡量」的規則，不用處理。', className: 'muted' }));
+    }
+    return nodes.concat(teamNoteNodes_(f.teamNotes));
+  }
+
+  /* ── 狀態卡 ─────────────────────────────────────────────── */
+
+  let followUpSeq_ = 0;
+  let followUpShownFor_ = '';
+
+  function followUpBox_() {
+    let box = document.getElementById('rosterFollowUp');
+    if (!box) {
+      box = make('div', {});
+      box.id = 'rosterFollowUp';
+      el('statusText').insertAdjacentElement('afterend', box);
+    }
+    return box;
+  }
+
+  /**
+   * 狀態卡載入之後另外讀（不拖慢狀態卡）。沒有版本 ⇒ 不讀、不顯示。
+   * 換了季度或版本 ⇒ 先清走舊內容；同一版重新讀 ⇒ 舊內容留到新的回來。
+   * @param {Object} d 狀態卡資料
+   * @returns {Promise<void>}
+   */
+  async function loadRosterFollowUp_(d) {
+    const seq = ++followUpSeq_;
+    const box = followUpBox_();
+    const key = d && d.latestVersion ? d.quarterId + '|' + d.latestVersion.versionNo : '';
+    if (key !== followUpShownFor_) { clear(box); box.hidden = true; followUpShownFor_ = ''; }
+    if (!key) return;
+    let f;
+    try {
+      f = await callServer('apiGetRosterFollowUp', d.quarterId);
+    } catch (err) {
+      if (seq !== followUpSeq_) return;
+      clear(box).appendChild(make('div', { text: '暫時查不到有沒有排不到人的格，請按頁頂的「重新整理」再試。', className: 'muted' }));
+      box.hidden = false;
+      return;
+    }
+    if (seq !== followUpSeq_) return;
+    clear(box);
+    followUpShownFor_ = key;
+    const nodes = f ? (f.gaps.length > 0 ? [rosterGapBox_(f.gaps, null)] : []).concat(teamNoteNodes_(f.teamNotes)) : [];
+    nodes.forEach((n) => box.appendChild(n));
+    box.hidden = nodes.length === 0;
+  }
+</script>

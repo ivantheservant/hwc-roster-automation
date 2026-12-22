@@ -99,31 +99,24 @@ console.log('\n=== SE3：找不到組合週 ⇒ 原因類別 ===');
     teams: teams, backingSingers: [], worshipPostId: 'WORSHIP', choirSundayAllowed: {}, randomSeed: 7
   };
   const plan = gas.planTeamWeeks_(ctx);
-  check('★★★★★★ 3 月沒有一日可以 ⇒ missing 及 missingDetail（原因類別逐日計）', plan.missing.AV.join() === '2099-03'
-    && JSON.stringify(plan.missingDetail.AV) === JSON.stringify([{ month: '2099-03', reasons: { UNAVAILABLE: 3, PREASSIGNED: 1, COMBINED: 1 } }]),
-  JSON.stringify(plan.missingDetail));
-  const lines = gas.describeTeamWeekGaps_(plan);
-  check('★★★★★★ 提示一句：組合、月份、原因類別、後果', lines.length === 1 && lines[0].indexOf('影音組合 AV：2099年3月找不到全組都可以服侍的主日') === 0
-    && /有成員不能服侍 3 個主日/.test(lines[0]) && /已預先安排領詩或司琴 1 個主日/.test(lines[0]) && /合堂或這一週不用排 1 個主日/.test(lines[0]), lines[0]);
-  check('★★★★ 找到組合週 ⇒ 沒有提示', gas.describeTeamWeekGaps_(gas.planTeamWeeks_(Object.assign({}, ctx, { unavailable: [] }))).length === 0);
-  check('★★★★ 沒有計劃 ⇒ []', gas.describeTeamWeekGaps_(null).length === 0);
+  // 第一百一十九輪批次 AF 組（刻意改動）：提示改為每個組合一句、寫成員名字、逐日寫明是哪一位（字眼見 round119_af_follow_up）
+  const members = gas.teamPlanMembers_(ctx, teams.list[0]);
+  const kinds = ctx.serviceDates.map((sd) => gas.teamWeekBlocksOn_(ctx, members, sd).map((b) => b.personId + ':' + b.kind).join('+'));
+  check('★★★★★★ 3 月沒有一日可以 ⇒ missing；逐日逐人的原因', plan.missing.AV.join() === '2099-03'
+    && JSON.stringify(kinds) === JSON.stringify(['P9801:UNAVAILABLE', 'P9801:UNAVAILABLE', 'P9802:PREASSIGNED', 'P9802:UNAVAILABLE', 'P9801:COMBINED+P9802:COMBINED']), JSON.stringify(kinds));
+  check('★★★★ 找到組合週 ⇒ 沒有 missing', gas.planTeamWeeks_(Object.assign({}, ctx, { unavailable: [] })).missing.AV.length === 0);
 }
 
 console.log('\n=== SE4：接線（生成確認窗、完成窗、狀態卡、「這一季還要做的」、上線前檢查） ===');
 {
   const gen = read('src/WebAppGenerate.gs');
   check('★★★★★ 生成確認窗：ruleExtrasNote', /ruleExtrasNote: \(typeof checkRuleExtrasData_ === 'function' \? describeRuleExtrasCheckNote_\(checkRuleExtrasData_\(\)\) : ''\)/.test(gen));
-  check('★★★★★ 生成完成窗：teamWeekGaps', /teamWeekGaps: result\.teamWeekGaps \|\| \[\]/.test(gen));
-  const mr = read('src/MultiRun.gs');
-  check('★★★★★ 最好的一次生成的組合週計劃 ⇒ teamWeekGaps；生成後記下（狀態卡）',
-    /teamWeekGaps: typeof describeTeamWeekGaps_ === 'function' \? describeTeamWeekGaps_\(best\.roster\.teamPlan\) : \[\]/.test(mr)
-    && /saveTeamWeekGaps_\(quarterId, genResult\.teamWeekGaps \|\| \[\]\)/.test(mr));
+  check('★★★★★ 生成完成窗：跟進事項', /followUp: typeof readRosterFollowUpSafe_ === 'function' \? readRosterFollowUpSafe_\(quarterId, result\.versionNo\) : null/.test(gen));
   const dash = read('src/WebAppDashboard.gs');
-  check('★★★★★ 狀態資料：ruleExtrasNote、teamWeekGaps（有版本才讀）', /ruleExtrasNote: \(typeof checkRuleExtrasData_/.test(dash)
-    && /teamWeekGaps: versionExists && typeof readTeamWeekGaps_ === 'function' \? readTeamWeekGaps_\(quarterId\) : \[\]/.test(dash));
+  check('★★★★★ 狀態資料：ruleExtrasNote；不再存生成當時的組合提示', /ruleExtrasNote: \(typeof checkRuleExtrasData_/.test(dash) && !/TeamWeekGaps/i.test(dash));
   check('★★★★★ 前端：確認窗、完成窗、這一季還要做的、狀態卡', /plan\.ruleExtrasNote/.test(read('src/ui/ScriptZone1.html'))
-    && /res\.teamWeekGaps/.test(read('src/ui/ScriptZone1.html')) && /d\.ruleExtrasNote/.test(read('src/ui/ScriptZone2.html'))
-    && /renderTeamWeekGaps_\(d\.teamWeekGaps \|\| \[\]\)/.test(read('src/ui/Script.html')));
+    && /res\.followUp/.test(read('src/ui/ScriptZone1.html')) && /d\.ruleExtrasNote/.test(read('src/ui/ScriptZone2.html'))
+    && /loadRosterFollowUp_\(dashboardState_\)/.test(read('src/ui/Script.html')));
   const pl = read('src/PreLaunchWeb.gs');
   check('★★★★★ 上線前檢查：三項「已填而且沒有問題／沒有問題」，有問題逐行列出', /影音組合（PostTeams）已填而且沒有問題/.test(pl)
     && /協唱（WorshipBackingSingers）已填而且沒有問題/.test(pl) && /詩班獻詩日例外（CHOIR_SUNDAY_ALLOWED）沒有問題/.test(pl)

@@ -13616,7 +13616,7 @@ const MUTATIONS = [
     id: "rd-plan-unavail",
     why: "組合週選了成員申報不能服侍的日子",
     file: "src/PostTeams.gs",
-    find: "          if (isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { why = 'UNAVAILABLE'; return false; }",
+    find: "      if (isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { add('UNAVAILABLE'); return false; }\n",
     replace: "",
     tests: ["tests/round105_rd_team_rules.test.js"]
   },
@@ -13632,7 +13632,7 @@ const MUTATIONS = [
     id: "rd-plan-reserved",
     why: "組合週選了成員預先安排了領詩的日子",
     file: "src/PostTeams.gs",
-    find: "        if (reserved) { why = 'PREASSIGNED'; return false; }",
+    find: "    if (reserved) { add('PREASSIGNED', pre[reserved].postId); return; }\n",
     replace: "",
     tests: ["tests/round105_rd_team_rules.test.js"]
   },
@@ -14246,9 +14246,9 @@ const MUTATIONS = [
   },
   {
     id: "se-no-missing-detail",
-    why: "找不到組合週不記原因",
+    why: "找不到組合週的月份沒有記下",
     file: "src/PostTeams.gs",
-    find: "          plan.missingDetail[team.teamId].push({ month: m, reasons: reasons });",
+    find: "          plan.missing[team.teamId].push(m);\n",
     replace: "",
     tests: ["tests/round111_se_rule_extras_check.test.js"]
   },
@@ -14256,16 +14256,16 @@ const MUTATIONS = [
     id: "se-reason-unav-as-other",
     why: "不能服侍歸錯類",
     file: "src/PostTeams.gs",
-    find: "{ why = 'UNAVAILABLE'; return false; }",
-    replace: "{ why = 'OTHER'; return false; }",
+    find: "{ add('UNAVAILABLE'); return false; }",
+    replace: "{ add('OTHER', postId); return false; }",
     tests: ["tests/round111_se_rule_extras_check.test.js"]
   },
   {
     id: "se-no-gap-in-result",
-    why: "完成窗沒有找不到組合週的提示",
+    why: "完成窗沒有跟進事項",
     file: "src/WebAppGenerate.gs",
-    find: "    teamWeekGaps: result.teamWeekGaps || []",
-    replace: "    teamWeekGaps: []",
+    find: "followUp: typeof readRosterFollowUpSafe_ === 'function' ? readRosterFollowUpSafe_(quarterId, result.versionNo) : null",
+    replace: "followUp: null",
     tests: ["tests/round111_se_rule_extras_check.test.js"]
   },
   {
@@ -15939,8 +15939,8 @@ const MUTATIONS = [
     id: "z118_ze_choir",
     why: "當月只剩獻詩日時仍然選做組合週",
     file: "src/PostTeams.gs",
-    find: "{ why = 'CHOIR'; return false; }",
-    replace: "{ why = ''; }",
+    find: "{ add('CHOIR'); return false; }",
+    replace: "{ return true; }",
     tests: ["tests/round118_ze_team_choir.test.js"]
   },
   {
@@ -15969,9 +15969,9 @@ const MUTATIONS = [
   },
   {
     id: "z118_ze_hint",
-    why: "取消了的組合週沒有列入提示",
+    why: "取消了的組合週沒有記入找不到組合週的月份",
     file: "src/PostTeams.gs",
-    find: "    entry.reasons.INCOMPLETE = (entry.reasons.INCOMPLETE || 0) + 1;",
+    find: "    if (plan.missing[team.teamId].indexOf(month) === -1) plan.missing[team.teamId].push(month);\n",
     replace: "",
     tests: ["tests/round118_ze_team_choir.test.js"]
   },
@@ -16654,7 +16654,167 @@ const MUTATIONS = [
     find: "function () { return saveUnavailableLocked_(payload); });",
     replace: "function () { const r = saveUnavailableLocked_(payload); return r.ok ? Object.assign(r, readUnavailableAfterSave_(payload.quarterId)) : r; });",
     tests: ["tests/round119_ad_locks.test.js"]
-  }
+  },
+  {
+    id: "z119_af_first_only",
+    why: "遇到第一位成員就停，寫不出另一位",
+    file: "src/PostTeams.gs",
+    find: "if (isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { add('UNAVAILABLE')",
+    replace: "if (out.length === 0 && isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { add('UNAVAILABLE')",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_blank_claim",
+    why: "有留空仍寫「沒有留空」",
+    file: "src/RosterFollowUp.gs",
+    find: "        + (blank.length === 0\n",
+    replace: "        + (true\n",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_warn_style",
+    why: "有留空不用警告樣式",
+    file: "src/RosterFollowUp.gs",
+    find: "      warn: blank.length > 0,",
+    replace: "      warn: false,",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_false_reason",
+    why: "名單上可以而沒有安排到，仍寫「沒有兩人都可以的主日」",
+    file: "src/RosterFollowUp.gs",
+    find: "        if (blocks.length === 0) allBlocked = false;\n",
+    replace: "",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_choir_names",
+    why: "全組詩班獻詩仍逐個寫名",
+    file: "src/RosterFollowUp.gs",
+    find: "    if (g.kind === 'CHOIR' && g.names.length === memberCount) return '詩班獻詩';\n",
+    replace: "",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_soft_as_block",
+    why: "「盡量」規則當作不能擔任",
+    file: "src/RosterFollowUp.gs",
+    find: "filter(function (v) { return v.level === RULE_LEVELS.HARD; })[0];\n    const label",
+    replace: "filter(function (v) { return true; })[0];\n    const label",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_team_plan",
+    why: "不計組合週，漏了「只在影音組合週事奉」",
+    file: "src/RosterFollowUp.gs",
+    find: "      teamPlan: teamPlan\n",
+    replace: "      teamPlan: null\n",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_self_count",
+    why: "計算時把那一格自己也計入",
+    file: "src/RosterFollowUp.gs",
+    find: "    const today = (byDate[cell.serviceDate] || []).filter(function (a) { return a !== cell; });",
+    replace: "    const today = (byDate[cell.serviceDate] || []).slice();",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_prev_week",
+    why: "上一個主日沒有計入 ⇒ 連續兩週看不到",
+    file: "src/RosterFollowUp.gs",
+    find: "i > 0 ? postsOf(byDate[dates[i - 1]] || [])",
+    replace: "i > 0 ? {}",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_manual_listed",
+    why: "人手填的格當作系統的安排",
+    file: "src/RosterFollowUp.gs",
+    find: "if (!a.personId || (a.assignSource !== ASSIGN_SOURCE.AUTO && a.assignSource !== ASSIGN_SOURCE.FORCED)) return;",
+    replace: "if (!a.personId) return;",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_soft_listed",
+    why: "「盡量」規則逐格列出",
+    file: "src/RosterFollowUp.gs",
+    find: "      if (v.level === RULE_LEVELS.SEMI_HARD && semi",
+    replace: "      if (semi",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_stale_version",
+    why: "狀態卡不看最新一版",
+    file: "src/RosterFollowUp.gs",
+    find: "Number(r[C.VERSION_NO]) === Number(versionNo);",
+    replace: "Number(r[C.VERSION_NO]) === 0;",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_fail_breaks",
+    why: "計算失敗令生成變成失敗",
+    file: "src/RosterFollowUp.gs",
+    find: "    log_('WARN', '計算排不到人的格失敗：' + err.message);\n    return { error: err.message };",
+    replace: "    throw err;",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_ok_always",
+    why: "算不到時寫「全部排好」",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "    if (!f || f.error) {",
+    replace: "    if (!f || f.error) { return [make('div', { text: '全部排好。' })];",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_note_warn",
+    why: "組合說明用警告樣式",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "className: n.warn ? 'warn-head' : 'lines' }),",
+    replace: "className: 'warn-head' }),",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_no_ways",
+    why: "沒有列出做法",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "    way(3, FOLLOW_UP_WAYS.FILL_IN, []);\n",
+    replace: "",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_late",
+    why: "遲來的回覆蓋過新季度",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "    if (seq !== followUpSeq_) return;\n    clear(box);\n    followUpShownFor_",
+    replace: "    clear(box);\n    followUpShownFor_",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_silent_fail",
+    why: "讀不到時當作沒有問題",
+    file: "src/ui/ScriptRosterFollowUp.html",
+    find: "      box.hidden = false;\n      return;",
+    replace: "      box.hidden = true;\n      return;",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_ui_not_loaded",
+    why: "狀態卡沒有讀跟進事項",
+    file: "src/ui/Script.html",
+    find: "    if (typeof loadRosterFollowUp_ === 'function') loadRosterFollowUp_(dashboardState_);\n",
+    replace: "",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
+  {
+    id: "z119_af_confirm_no_date",
+    why: "確認窗沒有列出是哪個主日",
+    file: "src/StaffingCheck.gs",
+    find: "dateSpecific: STAFFING_DATE_REASONS.indexOf(reason) !== -1",
+    replace: "dateSpecific: false",
+    tests: ["tests/round119_af_follow_up.test.js"]
+  },
 ];
 
 /**

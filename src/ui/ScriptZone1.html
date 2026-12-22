@@ -154,7 +154,14 @@
       const box = make('div', { className: 'warnbox' }, [
         make('div', { text: '以下崗位人手不足，生成後會留空（最少 ' + st.totalBlanks + ' 格）：', className: 'warn-head' })
       ]);
-      (st.posts || []).forEach((p) => box.appendChild(make('div', { text: '・' + p.text, className: 'vio-row' })));
+      (st.posts || []).forEach((p) => {
+        box.appendChild(make('div', { text: '・' + p.text, className: 'vio-row' }));
+        // 第一百一十九輪批次 AF 組：可以指明是哪個主日的，逐個列出（次數上限引致的留空，未生成之前不知道是哪一日）
+        (p.blankWeeks || []).filter((w) => w.dateSpecific).forEach((w) => box.appendChild(make('div', {
+          text: '　' + humanDate(w.serviceDate) + '：' + w.reasonText, className: 'vio-row'
+        })));
+      });
+      box.appendChild(make('div', { text: '也可以先生成，之後直接在職事表那一格填名字。', className: 'vio-row' }));
       staffingNodes.push(box);
     }
     openConfirm({
@@ -199,13 +206,9 @@
       res.autoConfirmMessage ? make('div', { text: res.autoConfirmMessage, className: 'lines' }) : null,
       // 第一百零九輪批次 SB 組
       res.priorWeeksNote ? make('div', { text: res.priorWeeksNote, className: 'warn-head' }) : null,
-      // 第一百一十一輪批次 SE 組：找不到組合週的月份
-      ...(res.teamWeekGaps || []).map((t) => make('div', { text: t, className: 'warn-head' })),
-      make('div', {
-        text: res.serviceDateCount + ' 個主日、' + res.postCount + ' 個崗位'
-          + (res.genuineGapCount > 0 ? '、有 ' + res.genuineGapCount + ' 格未能安排' : ''),
-        className: 'lines'
-      })
+      make('div', { text: res.serviceDateCount + ' 個主日、' + res.postCount + ' 個崗位', className: 'lines' }),
+      // 第一百一十九輪批次 AF 組：逐格列出排不到人的原因及做法；沒有問題 ⇒「全部排好」
+      ...generateFollowUpNodes_(res.followUp, res.genuineGapCount, res.sheetUrl)
     ];
 
     // -1 ＝ 算唔到。唔可以當成 0（0 等於話「檢查過，冇嘢要填」）。

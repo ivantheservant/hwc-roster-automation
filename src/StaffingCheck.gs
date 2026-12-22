@@ -51,6 +51,10 @@ const STAFFING_REASON_TEXT = {
   SAME_DAY: '名單上的人那一日已經擔任不可以兼任的崗位（例如領詩、司琴）'
 };
 
+/** 可以指明是哪一個主日的原因（次數上限等引致的留空，未生成之前不知道是哪一日）。 */
+const STAFFING_DATE_REASONS = [STAFFING_REASON.ALL_UNAVAILABLE, STAFFING_REASON.ROLE, STAFFING_REASON.EXCLUDED,
+  STAFFING_REASON.MIXED_FILTERS, STAFFING_REASON.SAME_DAY];
+
 /** 人手檢查有計入的硬規則（其餘被設成 HARD 的規則會列在 notes）。 */
 const STAFFING_MODELED_RULE_IDS = [
   'HARD_ELIGIBILITY', 'HARD_UNAVAILABLE', 'HARD_DISTINCT_SLOT', 'HARD_MUTEX_GROUP', 'HARD_ROLE_REQUIRED',
@@ -437,7 +441,7 @@ function computeStaffingCheck_(ctx) {
       b.blanks += slot.need - got;
       b.reasons[reason] = (b.reasons[reason] || 0) + (slot.need - got);
       b.blankWeeks.push({ serviceDate: slot.serviceDate, blanks: slot.need - got, reasonCode: reason,
-        reasonText: STAFFING_REASON_TEXT[reason] });
+        reasonText: STAFFING_REASON_TEXT[reason], dateSpecific: STAFFING_DATE_REASONS.indexOf(reason) !== -1 });
     }
   });
   const posts = Object.keys(byPost).map(function (id) { return byPost[id]; })

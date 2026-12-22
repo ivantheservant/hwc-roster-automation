@@ -258,18 +258,68 @@ function backingSingerEntryFor_(ctx, personId, leaders) {
 }
 
 /**
+ * 組合裏在職、而崗位仍然存在的成員（排組合週用）。**純函式。**
+ * @param {Object} context 生成器 context
+ * @param {Object} team 組合
+ * @returns {Object[]} {personId, level, postIds}
+ */
+function teamPlanMembers_(context, team) {
+  return team.members.map(function (m) {
+    return { personId: m.personId, level: m.level,
+      postIds: m.postIds.filter(function (id) { return !!findPost_(context.posts, id); }) };
+  }).filter(function (m) { return m.postIds.length > 0 && !!(context.peopleById || {})[m.personId]; });
+}
+
+/**
+ * 這一個主日不可以做組合週的原因，逐個成員列出（每人只列第一個原因）。可以 ⇒ []。**純函式。**
+ * 第一百一十九輪批次 AF 組：以前遇到第一位成員就停，畫面說不出是哪一位。
+ * @param {Object} context 生成器 context
+ * @param {Object[]} members `teamPlanMembers_()` 的結果
+ * @param {Object} sd 主日
+ * @returns {Array<{personId: string, kind: string, postId: string}>}
+ *   kind：BACKING 協唱／PREASSIGNED 已預先安排其他崗位／CHOIR 詩班獻詩／COMBINED 合堂或不用排／UNAVAILABLE 不能服侍／OTHER 崗位已預先安排其他人
+ */
+function teamWeekBlocksOn_(context, members, sd) {
+  const d = sd.serviceDate;
+  const pre = context.preAssignments || {};
+  const exclusive = context.sameDayExclusivePostIds || [];
+  const special = (context.specialByDate || {})[d] || {};
+  const skip = { skipPostIds: special.skipPostIds || [], lockPostIds: special.lockPostIds || [] };
+  const leaders = preassignedLeadersOn_(context, d);
+  const out = [];
+  members.forEach(function (m) {
+    const add = function (kind, postId) { out.push({ personId: m.personId, kind: kind, postId: postId || '' }); };
+    const hard = backingSingerEntryFor_(context, m.personId, leaders);
+    if (hard && hard.level === POST_TEAM_LEVELS.HARD) { add('BACKING'); return; }
+    // 預先安排了同日不兼任崗位（領詩、司琴）而那不是他的組合崗位 ⇒ 這一日不可以
+    const reserved = Object.keys(pre).filter(function (k) {
+      const c = pre[k];
+      return c.serviceDate === d && c.personId === m.personId && exclusive.indexOf(c.postId) !== -1 && m.postIds.indexOf(c.postId) === -1;
+    })[0];
+    if (reserved) { add('PREASSIGNED', pre[reserved].postId); return; }
+    m.postIds.every(function (postId) {
+      // 第一百一十八輪批次 ZE 組：詩班獻詩日，詩班成員不做組合週（CHOIR_SUNDAY_ALLOWED 列了的照舊可以）
+      if (isChoirSundayConflict_(context, m.personId, !!sd.choirSinging, d, postId)) { add('CHOIR'); return false; }
+      if (skip.lockPostIds.indexOf(postId) !== -1
+        || getSkipReason_(findPost_(context.posts, postId), sd, skip, context.rules || {})) { add('COMBINED'); return false; }
+      if (isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { add('UNAVAILABLE'); return false; }
+      const preCell = pre[cellKey_(d, postId, 1)];
+      if (preCell && (preCell.personId || preCell.freeText) && preCell.personId !== m.personId) { add('OTHER', postId); return false; }
+      return true;
+    });
+  });
+  return out;
+}
+
+/**
  * 生成之前，為每個組合選定組合週。**純函式。** 同一個 RANDOM_SEED ⇒ 同一批日子。
  * @param {Object} context 生成器 context
  * @returns {{byTeam: Object.<string, string[]>, handoff: Object.<string, string>, missing: Object.<string, string[]>}}
  */
 function planTeamWeeks_(context) {
-  // 第一百一十一輪批次 SE 組：missingDetail＝找不到組合週的月份及原因類別（describeTeamWeekGaps_() 用）
-  const plan = { byTeam: {}, handoff: {}, missing: {}, missingDetail: {} };
+  const plan = { byTeam: {}, handoff: {}, missing: {} };
   const teams = (context.teams && context.teams.list) || [];
   if (teams.length === 0) return plan;
-  const rules = context.rules || {};
-  const exclusive = context.sameDayExclusivePostIds || [];
-  const pre = context.preAssignments || {};
   const months = [];
   const byMonth = {};
   context.serviceDates.forEach(function (sd) {
@@ -280,44 +330,11 @@ function planTeamWeeks_(context) {
   teams.forEach(function (team) {
     plan.byTeam[team.teamId] = [];
     plan.missing[team.teamId] = [];
-    plan.missingDetail[team.teamId] = [];
-    const members = team.members.map(function (m) {
-      return { personId: m.personId, level: m.level,
-        postIds: m.postIds.filter(function (id) { return !!findPost_(context.posts, id); }) };
-    }).filter(function (m) { return m.postIds.length > 0 && !!(context.peopleById || {})[m.personId]; });
+    const members = teamPlanMembers_(context, team);
     if (members.length === 0) return;
     plan.handoff[team.teamId] = teamHandoffPostId_({ members: members }, context.posts);
     const random = makeSeededRandom_(((context.randomSeed || 0) + stringSeed_(team.teamId)) >>> 0);
-    // 第一百一十一輪批次 SE 組：回傳這一日不可以做組合週的原因類別（TEAM_WEEK_BLOCK_LABELS 的鍵）；可以 ⇒ ''
-    const blockReason = function (sd) {
-      const d = sd.serviceDate;
-      const special = (context.specialByDate || {})[d] || { skipPostIds: [], lockPostIds: [] };
-      const leaders = preassignedLeadersOn_(context, d);
-      let why = '';
-      members.every(function (m) {
-        const hard = backingSingerEntryFor_(context, m.personId, leaders);
-        if (hard && hard.level === POST_TEAM_LEVELS.HARD) { why = 'BACKING'; return false; }
-        // 預先安排了同日不兼任崗位（領詩、司琴）而那不是他的組合崗位 ⇒ 這一日不可以
-        const reserved = Object.keys(pre).some(function (k) {
-          const c = pre[k];
-          return c.serviceDate === d && c.personId === m.personId && exclusive.indexOf(c.postId) !== -1 && m.postIds.indexOf(c.postId) === -1;
-        });
-        if (reserved) { why = 'PREASSIGNED'; return false; }
-        return m.postIds.every(function (postId) {
-          // 第一百一十八輪批次 ZE 組：詩班獻詩日，詩班成員不做組合週（CHOIR_SUNDAY_ALLOWED 列了的照舊可以）
-          if (isChoirSundayConflict_(context, m.personId, !!sd.choirSinging, d, postId)) { why = 'CHOIR'; return false; }
-          const post = findPost_(context.posts, postId);
-          if (getSkipReason_(post, sd, { skipPostIds: special.skipPostIds || [], lockPostIds: special.lockPostIds || [] }, rules)) { why = 'COMBINED'; return false; }
-          if ((special.lockPostIds || []).indexOf(postId) !== -1) { why = 'COMBINED'; return false; }
-          if (isPersonUnavailable_(m.personId, d, postId, context.unavailable || [])) { why = 'UNAVAILABLE'; return false; }
-          const preCell = pre[cellKey_(d, postId, 1)];
-          if (preCell && (preCell.personId || preCell.freeText) && preCell.personId !== m.personId) { why = 'OTHER'; return false; }
-          return true;
-        });
-      });
-      return why;
-    };
-    const valid = function (sd) { return blockReason(sd) === ''; };
+    const valid = function (sd) { return teamWeekBlocksOn_(context, members, sd).length === 0; };
     const cost = function (sd, chosen) {
       const d = sd.serviceDate;
       let c = 0;
@@ -334,12 +351,6 @@ function planTeamWeeks_(context) {
       for (let n = 0; n < team.perMonth; n++) {
         if (cands.length === 0) {
           plan.missing[team.teamId].push(m);
-          const reasons = {};
-          byMonth[m].forEach(function (sd) {
-            const r = blockReason(sd);
-            if (r) reasons[r] = (reasons[r] || 0) + 1;
-          });
-          plan.missingDetail[team.teamId].push({ month: m, reasons: reasons });
           break;
         }
         const chosen = plan.byTeam[team.teamId];
@@ -373,10 +384,6 @@ function cancelIncompleteTeamWeeks_(plan, context, dateStr, weekByPerson) {
     plan.byTeam[team.teamId] = weeks.filter(function (d) { return d !== dateStr; });
     const month = dateStr.slice(0, 7);
     if (plan.missing[team.teamId].indexOf(month) === -1) plan.missing[team.teamId].push(month);
-    const detail = plan.missingDetail[team.teamId];
-    let entry = detail.filter(function (x) { return x.month === month; })[0];
-    if (!entry) { entry = { month: month, reasons: {} }; detail.push(entry); }
-    entry.reasons.INCOMPLETE = (entry.reasons.INCOMPLETE || 0) + 1;
     cancelled.push(team.teamId);
   });
   return cancelled;
