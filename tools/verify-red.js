@@ -17432,6 +17432,22 @@ const MUTATIONS = [
     tests: ["tests/round121_ca_grid_posts.test.js"]
   },
   {
+    id: "z121_ca_postsrow",
+    why: "崗位勾選直排，把整張表推到視窗以外",
+    file: "src/ui/Style.html",
+    find: ".prop-opts.ug-scope-posts { flex-direction: row;",
+    replace: ".prop-opts.ug-scope-posts { flex-direction: column;",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_ca_keepall",
+    why: "整表輸入每行的按鈕逐字換行",
+    file: "src/ui/Style.html",
+    find: "min-height: 0; word-break: keep-all; flex: 0 0 auto; }",
+    replace: "min-height: 0; }",
+    tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
     id: "z121_cb_allornone",
     why: "有不合格的一行仍然寫入其餘的行",
     file: "src/BatchRows.gs",

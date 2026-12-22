@@ -196,7 +196,9 @@
   }
   .ug-table thead .ug-name { z-index: 3; }
   .ug-rowbtns { display: flex; gap: 4px; margin-top: 2px; }
-  .ug-rowbtns button { font-size: var(--fs-tiny); padding: 2px 6px; min-height: 0; }
+  .ug-rowbtns button { font-size: var(--fs-tiny); padding: 2px 6px; min-height: 0; word-break: keep-all; flex: 0 0 auto; }
+  /* 第一百二十一輪：崗位勾選橫排換行；直排會把整張表推到視窗以外 */
+  .prop-opts.ug-scope-posts { flex-direction: row; flex-wrap: wrap; gap: 2px 4px; margin-bottom: 8px; }
   .ug-cell {
     min-width: 52px; height: 40px; text-align: center; cursor: pointer; user-select: none;
     scroll-margin: 60px 10px 10px 150px;

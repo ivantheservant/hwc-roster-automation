@@ -358,7 +358,7 @@
     const fields = brFieldsOf_(r);
     if (r.isNew) {
       return '新增：' + r.name + '　' + fields.filter((f) => f.type !== 'check' && (r.now[f.key].length > 0 || f.blankText))
-        .map((f) => f.label + '「' + (r.now[f.key].length > 0 ? brValueText_(f, r.now[f.key]) : f.blankText) + '」').join('、');
+        .map((f) => f.label.replace('（可多選）', '') + '「' + (r.now[f.key].length > 0 ? brValueText_(f, r.now[f.key]) : f.blankText) + '」').join('、');
     }
     return br_.spec.rowTitle(r) + '：' + brChanged_(r).map((f) =>
       f.label + '由「' + brValueText_(f, r.base[f.key]) + '」改為「' + brValueText_(f, r.now[f.key]) + '」').join('；');

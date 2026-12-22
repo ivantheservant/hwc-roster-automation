@@ -234,6 +234,12 @@ function makeUi() {
   v.click('P9702', D); v.press('整季'); v.press('清除');
   check('★★★★★★ 只可查看：看得到，不可以改、不可以加人', v.cell('P9702', B).textContent === '主席、讀經' && v.count() === '沒有未儲存的改動' && v.q('ugNodes_.input').disabled === true);
 
+  // 版面：崗位勾選要橫排換行，直排會把整張表推到視窗以外；〔整季〕〔清除〕不可以逐字換行
+  const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ui', 'Style.html'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(sel + ' {'); return at === -1 ? '' : css.slice(at, css.indexOf('}', at)); };
+  check('★★★★ 崗位勾選橫排換行', /flex-direction: row/.test(rule('.prop-opts.ug-scope-posts')) && /flex-wrap: wrap/.test(rule('.prop-opts.ug-scope-posts')));
+  check('★★★★ 每行的〔整季〕〔清除〕不逐字換行', /word-break: keep-all; flex: 0 0 auto/.test(rule('.ug-rowbtns button')));
+
   finished = true;
   console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);
   process.exit(fail === 0 ? 0 : 1);
