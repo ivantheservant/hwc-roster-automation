@@ -460,7 +460,7 @@ function buildRoleImpactRows_(o) {
         '以下按這個崗位的歷史服侍次數由高至低排列（只顯示 PersonID，姓名請自行到 NameMapping 對照）'));
       it.dropped.forEach(function (d) {
         rows.push(diagRow_('5. 被規則剔走的人', '　' + label + '　' + d.personId,
-          '歷史 ' + d.historicalCount + ' 次',
+          isHistoricalCountRecorded_(d.historicalCount) ? '歷史 ' + d.historicalCount + ' 次' : '歷史次數：沒有記錄',
           '原因：不持有所需身分、或有生效中的個人崗位排除、或本季全部主日都不能服侍'));
       });
     }

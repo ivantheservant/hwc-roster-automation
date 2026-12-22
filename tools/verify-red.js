@@ -15734,6 +15734,38 @@ const MUTATIONS = [
     find: "    preAssignMismatch: preAssignMismatch,\n    // 第六十七輪批次 AG／AH 組：狀態卡常駐——空格同已放行嘅違反\n    sendWarnings: sendWarnings,\n",
     replace: "    preAssignMismatch: preAssignMismatch,\n",
     tests: ["tests/round117_yb_dashboard_parallel.test.js"]
+  },
+  {
+    id: "z118_zf_median0",
+    why: "第一百一十八輪 ZF：沒有記錄的人當作 0 次計分",
+    file: "src/Generator.gs",
+    find: "  const median = medianOf_(personIds\n",
+    replace: "  const median = 0 * medianOf_(personIds\n",
+    tests: ["tests/round118_zf_no_history.test.js"]
+  },
+  {
+    id: "z118_zf_zero_rec",
+    why: "第一百一十八輪 ZF：把 0 當作有記錄",
+    file: "src/Generator.gs",
+    find: "  return Number(count) > 0;\n",
+    replace: "  return count !== undefined && Number(count) >= 0;\n",
+    tests: ["tests/round118_zf_no_history.test.js"]
+  },
+  {
+    id: "z118_zf_quota",
+    why: "第一百一十八輪 ZF：新人的配額只有 1 次",
+    file: "src/Generator.gs",
+    find: "    quotas[personId] = Math.max(1, Math.min(personMaxOf(personId), Math.round(filled[personId])));",
+    replace: "    quotas[personId] = 1;",
+    tests: ["tests/round118_zf_no_history.test.js"]
+  },
+  {
+    id: "z118_zf_score",
+    why: "第一百一十八輪 ZF：選人計分沒有用中位數",
+    file: "src/Generator.gs",
+    find: "      historicalForScore: historicalForScore[personId],\n      tieBreak",
+    replace: "      tieBreak",
+    tests: ["tests/round118_zf_no_history.test.js"]
   }
 ];
 

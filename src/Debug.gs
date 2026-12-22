@@ -85,7 +85,8 @@ function debugSoftRules_(quarterId) {
         + '　扣分=' + c.penalty
         + '　獎勵=' + c.bonus
         + '　選人分=' + (c.selectionScore === undefined ? '-' : c.selectionScore.toFixed(3))
-        + '（歷史次數=' + c.historicalCount
+        + '（歷史次數=' + (isHistoricalCountRecorded_(c.historicalCount) ? c.historicalCount
+          : '沒有記錄，計分用名單上其他人的中位數 ' + (c.historicalForScore || 0))
         + '，距上次服侍=' + (c.staleness === null ? '從未' : c.staleness + '天') + '）'
         + (c.violations.length > 0 ? '　違反[' + c.violations.join(',') + ']' : '')
         + isChair);

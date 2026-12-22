@@ -48,8 +48,8 @@ function buildGeneratorContext_(quarterId) {
   // `context.eligibility.byPost` 嘅地方（候選池、`HARD_ELIGIBILITY` 檢查、
   // 崗位動用率統計……）自動睇到同一份增補後嘅名單，唔使逐個呼叫點去改，
   // 亦都唔會有邊個地方漏咗改而同其他地方對唔上。
-  // `historicalCount` 唔會被增補（新任堂委喺呢個崗位嘅歷史次數本來就係 0），
-  // 呢個係正確嘅：配額按歷史比例分配，佢確實冇歷史。
+  // `historicalCount` 不會被增補；沒有記錄的人在計分和計配額時用其他人的中位數代替
+  //（第一百一十八輪批次 ZF 組，見 fillMissingHistoricalCounts_()），這裏保留真實數字。
   const roleContext = buildRoleContext_(eligibility, posts, timezone);
   eligibility.byPost = roleContext.eligibleByPost;
 
@@ -115,6 +115,7 @@ function buildGeneratorContext_(quarterId) {
  *
  * 配額 = (該人全崗位 HistoricalCount 總和 / 全體總和) × 本季可派格數 × 配額倍率
  * 四捨五入後，最少 1 次，最多不超過該人的 MaxPerQuarter（個人值或 Config 預設）。
+ * 全部崗位都沒有歷史次數的人，用其他人配額的中位數（第一百一十八輪批次 ZF 組）。
  *
  * @param {Object} eligibility readEligibility_() 的結果
  * @param {Object.<string, Object>} peopleById 在職人員索引
@@ -139,14 +140,36 @@ function computePersonQuotas_(eligibility, peopleById, serviceDates, posts, rule
     });
   });
 
+  const personMaxOf = function (personId) {
+    const person = peopleById[personId];
+    return (person && person.maxPerQuarter !== null && !isNaN(person.maxPerQuarter))
+      ? person.maxPerQuarter : maxPerQuarterDefault;
+  };
   const quotas = {};
   Object.keys(personTotals).forEach(function (personId) {
-    const person = peopleById[personId];
-    const personMax = (person && person.maxPerQuarter !== null && !isNaN(person.maxPerQuarter))
-      ? person.maxPerQuarter : maxPerQuarterDefault;
     const share = grandTotal === 0 ? 0 : personTotals[personId] / grandTotal;
     const raw = Math.round(share * totalSlots * multiplier);
-    quotas[personId] = Math.max(1, Math.min(personMax, raw));
+    quotas[personId] = Math.max(1, Math.min(personMaxOf(personId), raw));
+  });
+  if (grandTotal === 0) return quotas; // 全部人都沒有記錄 ⇒ 大家相同
+
+  // 第一百一十八輪批次 ZF 組：全部崗位都沒有記錄的人（新加入名單），以前配額只有 1 次，第二次起就被扣分。
+  // 改為用其他人配額的中位數；有部分崗位有記錄的人照舊；個人上限照舊優先。
+  const recordedQuotas = {};
+  Object.keys(personTotals).forEach(function (personId) {
+    if (isHistoricalCountRecorded_(personTotals[personId])) recordedQuotas[personId] = quotas[personId];
+  });
+  const listed = {};
+  Object.keys(personTotals).forEach(function (personId) { listed[personId] = true; });
+  Object.keys(eligibility.byPost || {}).forEach(function (postId) {
+    const post = findPost_(posts, postId);
+    if (!post || !post.autoGenerate) return;
+    eligibility.byPost[postId].forEach(function (personId) { if (peopleById[personId]) listed[personId] = true; });
+  });
+  const filled = fillMissingHistoricalCounts_(Object.keys(listed), recordedQuotas);
+  Object.keys(listed).forEach(function (personId) {
+    if (recordedQuotas[personId] !== undefined) return;
+    quotas[personId] = Math.max(1, Math.min(personMaxOf(personId), Math.round(filled[personId])));
   });
   return quotas;
 }
@@ -782,6 +805,8 @@ function pickPerson_(state) {
   // 依 PersonID 排序後才抽亂數，確保同一 RANDOM_SEED 每次產生相同結果
   const sorted = candidates.slice().sort();
   const historicalByPost = state.context.eligibility.historicalCount[state.post.postId] || {};
+  // 第一百一十八輪批次 ZF 組：沒有歷史次數的人用同一崗位其他人的中位數計分
+  const historicalForScore = fillMissingHistoricalCounts_(sorted, historicalByPost);
   const scored = sorted.map(function (personId) {
     const violations = evaluateViolations_(personId, state);
     const lastServed = state.lastServed[personId] || '';
@@ -794,6 +819,7 @@ function pickPerson_(state) {
       lastServed: lastServed,
       staleness: lastServed ? daysBetween_(lastServed, state.serviceDate.serviceDate) : null,
       historicalCount: historicalByPost[personId] || 0,
+      historicalForScore: historicalForScore[personId],
       tieBreak: state.random()
     };
   });
@@ -852,6 +878,7 @@ function pickPerson_(state) {
           bonus: c.bonus,
           selectionScore: c.selectionScore,
           historicalCount: c.historicalCount,
+          historicalForScore: c.historicalForScore,
           staleness: c.staleness,
           score: c.score,
           violations: c.violations.map(function (v) { return v.ruleId; })
@@ -956,6 +983,48 @@ function pickEpsilonWinner_(finalists, strategy, epsilon) {
 }
 
 /**
+ * 第一百一十八輪批次 ZF 組：一個歷史次數算不算「有記錄」。
+ * 新增資格時系統寫 0（WebAppEligibility.gs、RequestsApply.gs），所以空白和 0 都是「沒有記錄」，不是「真的做過 0 次」。
+ * @param {*} count Eligibility.HistoricalCount
+ * @returns {boolean}
+ */
+function isHistoricalCountRecorded_(count) {
+  return Number(count) > 0;
+}
+
+/**
+ * 一組數字的中位數；空陣列回傳 0。
+ * @param {number[]} values 數字
+ * @returns {number}
+ */
+function medianOf_(values) {
+  if (!values || values.length === 0) return 0;
+  const sorted = values.slice().sort(function (a, b) { return a - b; });
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * 第一百一十八輪批次 ZF 組：沒有記錄的人用其他人（有記錄）的中位數代替。**純函式**，不改傳入的資料。
+ * 只用於計分，不寫回工作表，亦不用於畫面顯示。全部人都沒有記錄 ⇒ 全部是 0（大家相同）。
+ * 選人計分（pickPerson_）和配額（computePersonQuotas_）共用這一支，不可以各寫一次。
+ * @param {string[]} personIds 要計分的人
+ * @param {Object.<string, number>} countByPerson {PersonID: 有記錄的數字}
+ * @returns {Object.<string, number>} {PersonID: 計分用的數字}
+ */
+function fillMissingHistoricalCounts_(personIds, countByPerson) {
+  const source = countByPerson || {};
+  const median = medianOf_(personIds
+    .filter(function (id) { return isHistoricalCountRecorded_(source[id]); })
+    .map(function (id) { return Number(source[id]); }));
+  const out = {};
+  personIds.forEach(function (id) {
+    out[id] = isHistoricalCountRecorded_(source[id]) ? Number(source[id]) : median;
+  });
+  return out;
+}
+
+/**
  * 計算每位候選人的選人分數，分數越高越優先。
  * 由兩個正規化為 0–1 的分項按 Config 的 SELECTION_WEIGHT_HISTORICAL 加權合併：
  * 歷史服侍次數（Eligibility.HistoricalCount）與距上次服侍的天數。
@@ -977,7 +1046,9 @@ function applySelectionScores_(scored, historicalWeight) {
   });
 
   const recencyNorm = normalizeValues_(stalenessValues);
-  const historicalNorm = normalizeValues_(scored.map(function (c) { return c.historicalCount; }));
+  const historicalNorm = normalizeValues_(scored.map(function (c) {
+    return c.historicalForScore === undefined ? c.historicalCount : c.historicalForScore;
+  }));
 
   scored.forEach(function (c, i) {
     c.selectionScore = historicalWeight * historicalNorm[i] + (1 - historicalWeight) * recencyNorm[i];

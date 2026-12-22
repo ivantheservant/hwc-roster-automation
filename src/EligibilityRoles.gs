@@ -136,7 +136,7 @@ function buildEligibilityRoleExpansion_(eligibility, roles) {
 
 /**
  * 經身分加入的人沿用原本那一行的 HistoricalCount（就地補入 `eligibility.historicalCount`）。
- * 名字本身在名單上的人照舊；從來沒有那一行的人＝0（新任，確實沒有歷史）。
+ * 名字本身在名單上的人照舊；從來沒有那一行的人＝0（沒有記錄；計分時用其他人的中位數，見 fillMissingHistoricalCounts_()）。
  * @param {Object} eligibility `readEligibility_()` 的結果（會就地修改 historicalCount）
  * @param {Object.<string, Object.<string, string[]>>} roleOnlyByPost `buildEligibilityRoleExpansion_()` 的結果
  * @returns {void}
