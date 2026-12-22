@@ -52,7 +52,13 @@ function buildUnavailableList_(quarterId, keyword) {
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
   const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
   // 第七十五輪批次 CM 組：每一筆標明「同揀咗嘅季度重唔重疊」，前端預設只顯示重疊而生效中嘅。
-  const range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
+  // 讀不到季度日期 ⇒ null，前端就不過濾（寧可多列，不可以靜靜收起）
+  let range = null;
+  try {
+    range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
+  } catch (err) {
+    log_('WARN', 'buildUnavailableList_ 讀不到季度日期：' + err.message);
+  }
 
   const peopleById = {};
   const people = [];
@@ -163,29 +169,6 @@ function readPendingSubmissionsSafe_(timezone) {
   } catch (err) {
     log_('WARN', 'apiListUnavailable：事奉人員申報讀不到：' + err.message);
     return { items: [], error: err.message };
-  }
-}
-
-/**
- * 第七十五輪批次 CM 組：季度嘅起訖日（`Quarters.StartDate`／`EndDate`）。
- *
- * Ivan 手動測試 A：重設之後以為仲有測試資料，其實係其他季度嘅紀錄
- *（`Unavailable` 冇季度欄，舊畫面全部列出）。
- * 讀唔到 ⇒ `null`，前端就唔過濾（寧可多列，唔可以靜靜收埋）。
- * @param {string} quarterId 季度 ID
- * @param {string} timezone 時區
- * @returns {?{start: string, end: string}}
- */
-function readQuarterDateRangeForUnavailable_(quarterId, timezone) {
-  try {
-    const q = findQuarter_(String(quarterId || '').trim());
-    if (!q) return null;
-    const start = toDateString_(q[COLUMNS.QUARTERS.START_DATE], timezone);
-    const end = toDateString_(q[COLUMNS.QUARTERS.END_DATE], timezone);
-    return (start && end) ? { start: start, end: end } : null;
-  } catch (err) {
-    log_('WARN', 'readQuarterDateRangeForUnavailable_ 讀不到季度日期：' + err.message);
-    return null;
   }
 }
 

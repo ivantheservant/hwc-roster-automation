@@ -93,12 +93,6 @@ function subtractServiceDates_(from, to, removed, dates) {
   return out;
 }
 
-/** yyyy-MM-dd 加減日數。**純函式**（用 UTC 計，不受夏令時間影響）。 */
-function shiftDateString_(dateStr, days) {
-  const p = String(dateStr).split('-').map(Number);
-  return new Date(Date.UTC(p[0], p[1] - 1, p[2] + days)).toISOString().slice(0, 10);
-}
-
 /** 這段日期之內有沒有星期日。**純函式。** */
 function dateRangeHasSunday_(from, to) {
   const p = String(from).split('-').map(Number);

@@ -16974,6 +16974,46 @@ const MUTATIONS = [
     find: "  writeRowFields_(sheet, headers, found.sheetRow, (function () {",
     replace: "  writeRowFields_(sheet, headers, found.sheetRow - 1, (function () {",
     tests: ["tests/round120_ba_row_numbers.test.js"]
+  },
+  {
+    id: "z120_bb_dup",
+    why: "同名的全域函式再次出現",
+    file: "src/UnavailableGrid.gs",
+    find: "/** 這段日期之內有沒有星期日。**純函式。** */",
+    replace: "function shiftDateString_(d, n) { return d; }\n/** 這段日期之內有沒有星期日。**純函式。** */",
+    tests: ["tests/round120_bb_duplicates.test.js"]
+  },
+  {
+    id: "z120_bb_list",
+    why: "讀不到季度日期 ⇒ 〔不能服侍的日期〕整個打不開",
+    file: "src/WebAppUnavailable.gs",
+    find: "    log_('WARN', 'buildUnavailableList_ 讀不到季度日期：' + err.message);",
+    replace: "    throw err;",
+    tests: ["tests/round120_bb_duplicates.test.js"]
+  },
+  {
+    id: "z120_bb_swallow",
+    why: "讀不到季度時靜靜當作沒有這一季 ⇒ 自動確認略過、等候確認的數目變成 0",
+    file: "src/PersonalUnavailable.gs",
+    find: "  const q = findQuarter_(String(quarterId || '').trim());\n  if (!q) return null;\n  const start = toDateString_(q[COLUMNS.QUARTERS.START_DATE], timezone);",
+    replace: "  let q = null; try { q = findQuarter_(String(quarterId || '').trim()); } catch (e) { return null; }\n  if (!q) return null;\n  const start = toDateString_(q[COLUMNS.QUARTERS.START_DATE], timezone);",
+    tests: ["tests/round120_bb_duplicates.test.js"]
+  },
+  {
+    id: "z120_bb_key",
+    why: "名單收件人的鍵沒有 LIST: ⇒ 〔選擇收件人〕選不到審閱名單",
+    file: "src/SendBatch.gs",
+    find: "  return 'LIST:' + String(r.email || '').trim().toLowerCase();",
+    replace: "  return String(r.email || '').trim().toLowerCase();",
+    tests: ["tests/round120_bb_duplicates.test.js", "tests/send_options.test.js"]
+  },
+  {
+    id: "z120_bb_resume",
+    why: "續寄時認不出名單收件人已經寄過，多寄一封",
+    file: "src/SendBatch.gs",
+    find: "    const key = sendRecipientKey_({ personId: row[C.PERSON_ID], email: row[C.EMAIL] });",
+    replace: "    const key = String(row[C.PERSON_ID] || String(row[C.EMAIL] || '').trim().toLowerCase());",
+    tests: ["tests/round120_bb_duplicates.test.js"]
   }
 ];
 

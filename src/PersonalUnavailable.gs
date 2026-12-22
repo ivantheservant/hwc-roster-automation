@@ -841,10 +841,10 @@ function notifyUnavailableDecisions_(decided, names, postNames) {
  */
 function autoConfirmPendingSubmissionsForQuarter_(quarterId, decidedBy) {
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-  const range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
-  if (!range) return { confirmed: 0, message: '' };
   let ids;
   try {
+    const range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
+    if (!range) return { confirmed: 0, message: '' };
     ids = readUnavailableSubmissions_(timezone).filter(function (s) {
       return s.status === UNAVAILABLE_SUBMISSION_STATUS.PENDING && s.serviceDate >= range.start && s.serviceDate <= range.end;
     }).map(function (s) { return s.submissionId; });
@@ -865,7 +865,10 @@ function autoConfirmPendingSubmissionsForQuarter_(quarterId, decidedBy) {
 }
 
 /**
- * 該季的日子範圍（Quarters 的 StartDate／EndDate）。找不到 ⇒ null。
+ * 該季的日子範圍（Quarters 的 StartDate／EndDate）。找不到 ⇒ null；**讀不到工作表 ⇒ 拋錯，由呼叫端決定怎樣做**：
+ * 列表照樣全部列出、自動確認停下來、等候確認的數目顯示讀不到。
+ * 第一百二十輪批次 BB 組：之前 `WebAppUnavailable.gs` 有另一份同名函式，出錯時回 null 並蓋過這一份，
+ * 結果讀不到時自動確認會靜靜略過，等候確認的數目會變成 0。
  * @param {string} quarterId 季度
  * @param {string} timezone 時區
  * @returns {?{start: string, end: string}}

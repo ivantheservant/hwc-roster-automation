@@ -65,12 +65,18 @@ function shouldStopForSendBudget_(startedAt, loopStartedAt, processedCount, now,
 }
 
 /**
- * 收件人的識別鍵（事奉人員用 PersonID；名單收件人用電郵小寫）。
- * @param {Object} r 收件人
+ * 收件人的識別鍵：事奉人員用 PersonID；名單收件人用 `LIST:` 加電郵小寫。
+ * 〔選擇收件人〕的勾選（`pickedKeys`）和分批寄出的進度都用這個鍵。
+ *
+ * ⚠️ 不可以只用 PersonID：審閱本的收件人是堂委名單，沒有 PersonID，只用 PersonID 就一個都選不到。
+ * 第一百二十輪批次 BB 組：之前 `SendOptions.gs` 有另一份同名函式（Apps Script 實際用的是那一份），現在只保留這一份，做法照舊。
+ * @param {Object} recipient 收件人
  * @returns {string}
  */
-function sendRecipientKey_(r) {
-  return String((r && r.personId) || String((r && r.email) || '').trim().toLowerCase());
+function sendRecipientKey_(recipient) {
+  const r = recipient || {};
+  if (r.personId) return String(r.personId);
+  return 'LIST:' + String(r.email || '').trim().toLowerCase();
 }
 
 function sendBatchStore_() {
@@ -134,8 +140,9 @@ function readSendBatchProcessedKeys_(record, rows) {
   const out = {};
   const okStatuses = [MAIL_STATUS.SENT, MAIL_STATUS.DRY_RUN];
   (rows || readSheet_(SHEETS.SEND_LOG)).forEach(function (row) {
-    const key = String(row[C.PERSON_ID] || String(row[C.EMAIL] || '').trim().toLowerCase());
-    if (!key) return;
+    if (!String(row[C.PERSON_ID] || '') && !String(row[C.EMAIL] || '').trim()) return;
+    // 第一百二十輪批次 BB 組：和收件人名單用同一個鍵。之前這裏少了 `LIST:`，續寄時認不出名單收件人已經寄過，會多寄一次
+    const key = sendRecipientKey_({ personId: row[C.PERSON_ID], email: row[C.EMAIL] });
     if (String(row[C.SEND_BATCH_ID] || '') === record.id) { out[key] = true; return; }
     if (String(row[C.QUARTER_ID]) !== record.quarterId) return;
     if (Number(row[C.VERSION_NO]) !== Number(record.versionNo)) return;

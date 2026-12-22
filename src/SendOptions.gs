@@ -206,21 +206,6 @@ function resolveSendOptions_(stage, sendOptions, templates) {
 }
 
 /**
- * 一個收件人喺「自己揀」名單入面嘅鍵。
- *
- * ⚠️ 唔可以淨係用 `personId`：REVIEW 階段**只有 LIST 收件人**（堂委名單），
- * 佢哋冇 PersonID。淨係用 PersonID 嘅話，喺 REVIEW 揀「自己揀」
- * 會一個人都揀唔到，而個彈窗睇落完全正常。
- *
- * @param {Object} recipient 收件人
- * @returns {string} 鍵
- */
-function sendRecipientKey_(recipient) {
-  if (recipient.personId) return recipient.personId;
-  return 'LIST:' + String(recipient.email || '').trim().toLowerCase();
-}
-
-/**
  * 按收件範圍篩收件人。
  *
  * ⚠️ 呢個係**執行上游決定**，唔係喺呢度再判斷一次。
