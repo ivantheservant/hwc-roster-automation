@@ -757,6 +757,14 @@ function getConfigKeySeeds_() {
       editable: 'TRUE'
     },
     {
+      // 第一百一十九輪批次 AB 組：平均分配顧及之後還有沒有機會
+      key: CONFIG_KEYS.SCORE_POST_SCARCITY, type: CONFIG_TYPES.INT, group: 'SCORE',
+      defaultValue: String(SCORE_DEFAULTS.POST_SCARCITY),
+      description: 'SOFT_POST_SPREAD 的一部分（主席、當值）：這一季未做過該崗位的人，之後可以做的主日愈少，愈早排他，'
+        + '避免有人整季 0 次而有人做兩次。加分＝這個數字 ÷（1＋之後仍然可以做的主日數）。0＝不用；上限 450 分；SCORE_POST_SPREAD＝0 時亦不生效。',
+      editable: 'TRUE'
+    },
+    {
       key: CONFIG_KEYS.SCORE_TIE_EPSILON, type: CONFIG_TYPES.DEC, group: 'SCORE',
       defaultValue: String(DEFAULTS.SCORE_TIE_EPSILON),
       description: '候選人分數相差多少以內視為「同分」，令 RANDOM_SEED 的隨機決勝真正生效。'

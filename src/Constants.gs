@@ -983,7 +983,9 @@ const SCORE_DEFAULTS = {
   PREFERENCE_BONUS: 50,
   SELECTION_WEIGHT: 45,
   // 第一百一十八輪批次 ZC 組：同一季平均分配，每多做一次扣幾多分（按量度決定）
-  POST_SPREAD: 200
+  POST_SPREAD: 200,
+  // 第一百一十九輪批次 AB 組：這一季未做過該崗位的人，之後機會愈少愈早排（強度 ÷（1＋之後可以做的主日數））
+  POST_SCARCITY: 300
 };
 
 /**
@@ -1615,6 +1617,8 @@ const CONFIG_KEYS = {
   SCORE_SELECTION_WEIGHT: 'SCORE_SELECTION_WEIGHT',
   // 第一百一十八輪批次 ZC 組：SOFT_POST_SPREAD 的強度
   SCORE_POST_SPREAD: 'SCORE_POST_SPREAD',
+  // 第一百一十九輪批次 AB 組：平均分配顧及之後還有沒有機會
+  SCORE_POST_SCARCITY: 'SCORE_POST_SCARCITY',
   MULTIRUN_ATTEMPTS: 'MULTIRUN_ATTEMPTS',
   RANDOM_SEED: 'RANDOM_SEED',
   CARRY_OVER_WEEKS: 'CARRY_OVER_WEEKS',

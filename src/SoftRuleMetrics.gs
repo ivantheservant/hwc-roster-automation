@@ -599,7 +599,8 @@ function measureSoftRuleMetrics_(quarterId, versionNo) {
     // 第一百一十八輪批次 ZC 組：平均分配的崗位（沒有生效 ⇒ []）
     postSpread: postSpreadStats_(context, context.assignments || []).map(function (s) {
       return Object.assign({ postNameTC: ruleExtrasPostNameOf_(context, s.postId),
-        unusedNames: s.unused.map(function (id) { return ruleExtrasNameOf_(context, id); }) }, s);
+        unusedNames: s.unused.map(function (id) { return ruleExtrasNameOf_(context, id); }),
+        noChanceNames: s.noChance.map(function (id) { return ruleExtrasNameOf_(context, id); }) }, s);
     }),
     roleFocus: roleFocus
   };
@@ -727,7 +728,8 @@ function buildSoftRuleMetricRows_(m) {
   // 第一百一十八輪批次 ZC 組：平均分配的崗位，每人次數分佈（規則沒有生效的季度不列）
   (m.postSpread || []).forEach(function (s) {
     rows.push(diagRow_('3. 同一季平均分配', s.postNameTC, '最多 ' + s.max + ' 次　分佈（次數:人數） ' + formatHistogram_(s.histogram),
-      s.unused.length === 0 ? '名單上每人都有排到' : '整季 0 次：' + s.unusedNames.join('、')));
+      (s.unused.length === 0 ? '名單上可以做的人都有排到' : '整季 0 次：' + s.unusedNames.join('、'))
+        + (s.noChance.length === 0 ? '' : '；這一季沒有一個主日可以做：' + s.noChanceNames.join('、'))));
   });
 
   // ---- 4. 準硬規則違反（含明細）----

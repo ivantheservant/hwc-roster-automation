@@ -75,7 +75,8 @@ console.log('=== 扣分 ===');
   ctx.serviceDates.slice(0, 6).forEach(function (d) { rows.push(cell(d.serviceDate, 'DEACON', 'P9001')); });
   rows.push(cell(ctx.serviceDates[6].serviceDate, 'DEACON', 'P9002'));
   const stateOf = function (extra) {
-    return { context: Object.assign({}, ctx, extra || {}), post: gas.findPost_(ctx.posts, 'DEACON'), serviceDate: ctx.serviceDates[8], weekByPost: {}, assignments: rows,
+    // 第一百一十九輪：這裏只核對做得多的扣分，稀缺加分（SCORE_POST_SCARCITY）另有 round119_ab_scarcity 測試
+    return { context: Object.assign({}, ctx, { scoreWeights: Object.assign({}, ctx.scoreWeights, { postScarcity: 0 }) }, extra || {}), post: gas.findPost_(ctx.posts, 'DEACON'), serviceDate: ctx.serviceDates[8], weekByPost: {}, assignments: rows,
       postCount: { 'P9001|DEACON': 6, 'P9002|DEACON': 1 } };
   };
   const s = scored(); gas.applyPostSpread_(s, stateOf());

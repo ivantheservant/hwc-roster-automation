@@ -119,6 +119,8 @@ function buildFineTuneContextCore_(quarterId, versionNo, opts) {
     backingSingers: extras.backingSingers,
     worshipPostId: extras.worshipPostId,
     choirSundayAllowed: extras.choirSundayAllowed,
+    // 第一百一十九輪批次 AB 組：平均分配的強度（和生成用同一組設定）
+    scoreWeights: readScoreWeights_(config),
     maxMoves: Number(config[CONFIG_KEYS.FINETUNE_MAX_MOVES]) || DEFAULTS.FINETUNE_MAX_MOVES,
     maxPerQuarterDefault: Number(config[CONFIG_KEYS.DEFAULT_MAX_PER_QUARTER]) || 8,
     // 預設 TRUE（維持原行為：SEMI_HARD 違反一律回報）。讀一次存進 context，
@@ -1059,12 +1061,15 @@ function rankReplacementCandidates_(pool, violation, state, context) {
   });
   const busy = function (id) { return sameDay[id] && sameDay[id].length > 0 ? 1 : 0; };
   // 第一百一十八輪批次 ZC 組：同一季平均分配的崗位，先考慮這個崗位做得較少的人
-  const spread = postSpreadCountsForReplacement_(violation, state, context) || {};
+  const spread = postSpreadForReplacement_(violation, state, context, pool) || { counts: {}, scarcity: {} };
   const order = pool.slice().sort(function (a, b) {
     const da = busy(a) - busy(b);
     if (da !== 0) return da;
-    const ds = (spread[a] || 0) - (spread[b] || 0);
+    const ds = (spread.counts[a] || 0) - (spread.counts[b] || 0);
     if (ds !== 0) return ds;
+    // 第一百一十九輪批次 AB 組：同是未做過，之後可以做的主日較少的人先考慮
+    const dr = (spread.scarcity[b] || 0) - (spread.scarcity[a] || 0);
+    if (dr !== 0) return dr;
     const dq = (quarterCount[a] || 0) - (quarterCount[b] || 0);
     if (dq !== 0) return dq;
     return a < b ? -1 : (a > b ? 1 : 0);

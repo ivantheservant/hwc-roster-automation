@@ -16142,6 +16142,166 @@ const MUTATIONS = [
     find: "    const weightColumnAdded = ensureWeightTargetColumn_();",
     replace: "    const weightColumnAdded = false;",
     tests: ["tests/round101_zd_admin_tools.test.js"]
+  },
+  {
+    id: "z119_ab_apply",
+    why: "稀缺加分沒有計入 ⇒ 有人整季 0 次而有人 2 次",
+    file: "src/PostSpread.gs",
+    find: "  applyPostScarcity_(scored, state, counts);\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_done",
+    why: "做過的人都有稀缺加分",
+    file: "src/PostSpread.gs",
+    find: "    if (entry || counts[id]) return;",
+    replace: "    if (entry) return;",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_pref_reached",
+    why: "偏好已達目標的人都有加分",
+    file: "src/PostSpread.gs",
+    find: "    if (entry || counts[id]) return;",
+    replace: "    if (counts[id]) return;",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_pref_wait",
+    why: "偏好未達目標的人被機會少的人壓後",
+    file: "src/PostSpread.gs",
+    find: "  if (most > 0) waiting.forEach(function (id) { out[id] = most; });",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_later",
+    why: "由季初計起，不是只計之後的主日",
+    file: "src/PostSpread.gs",
+    find: "return sd.serviceDate > dateStr; });",
+    replace: "return !!sd.serviceDate; });",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_unavail",
+    why: "不能服侍的主日都當作有機會",
+    file: "src/PostSpread.gs",
+    find: "  if (isRuleEnabled_(rules, RULE_IDS.UNAVAILABLE) && isPersonUnavailable_(personId, d, post.postId, ctx.unavailable || [])) return false;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_combined",
+    why: "合堂、特別主日都當作有機會",
+    file: "src/PostSpread.gs",
+    find: "  if (getSkipReason_(post, sd, { skipPostIds: special.skipPostIds || [] }, rules)) return false;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_exclusive",
+    why: "已預先安排領詩、司琴的主日都當作有機會",
+    file: "src/PostSpread.gs",
+    find: "  if ((fixed[d + '|' + personId] || []).some(function (id) { return id !== post.postId; })) return false;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_choir",
+    why: "詩班獻詩日都當作有機會",
+    file: "src/PostSpread.gs",
+    find: "  if (isChoirSundayConflict_(ctx, personId, !!sd.choirSinging, d, post.postId)) return false;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_excluded",
+    why: "暫時不做的主日都當作有機會",
+    file: "src/PostSpread.gs",
+    find: "personId, post.postId, d)) return false;\n  const singer",
+    replace: "personId, post.postId, '1900-01-01')) return false;\n  const singer",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_announce",
+    why: "報告都用稀缺加分",
+    file: "src/PostSpread.gs",
+    find: "|| !post || postId === postSpreadAnnouncePostId_(ctx.rules)) return out;",
+    replace: "|| !post) return out;",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_spread0",
+    why: "平均分配關了仍然加分",
+    file: "src/PostSpread.gs",
+    find: "  if (postSpreadStrength_(ctx) === 0) return 0;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_cap",
+    why: "稀缺加分沒有上限",
+    file: "src/PostSpread.gs",
+    find: "  return Math.min(POST_SCARCITY_CAP, typeof v",
+    replace: "  return Math.min(1e9, typeof v",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_semi",
+    why: "違反準硬規則的人都有加分",
+    file: "src/PostSpread.gs",
+    find: "  const group = clean.length > 0 ? clean : usable;",
+    replace: "  const group = usable;",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_config",
+    why: "Config 沒有作用",
+    file: "src/Generator.gs",
+    find: "CONFIG_KEYS.SCORE_POST_SCARCITY, SCORE_DEFAULTS.POST_SCARCITY)",
+    replace: "CONFIG_KEYS.SCORE_POST_SPREAD, SCORE_DEFAULTS.POST_SCARCITY)",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_best",
+    why: "選優不理會有人 0 次而有人 2 次",
+    file: "src/MultiRun.gs",
+    find: "  if (unevenGap !== 0) return unevenGap < 0;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_uneven",
+    why: "量度沒有交出不平均的人數",
+    file: "src/MultiRun.gs",
+    find: "return sum + s.uneven; }, 0)",
+    replace: "return sum; }, 0)",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_nochance",
+    why: "整季不能服侍的人都算 0 次",
+    file: "src/PostSpread.gs",
+    find: "      (could ? unused : noChance).push(id);",
+    replace: "      unused.push(id);",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_repeat_pref",
+    why: "偏好做 2 次的人令版本被當作不平均",
+    file: "src/PostSpread.gs",
+    find: "      if (counts[id] > Math.max(1, (wanted && wanted.target) || 0)) repeated = true;",
+    replace: "      if (counts[id] > 1) repeated = true;",
+    tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ab_replace",
+    why: "調整時不理會之後的機會",
+    file: "src/FineTune.gs",
+    find: "    if (dr !== 0) return dr;\n",
+    replace: "",
+    tests: ["tests/round119_ab_scarcity.test.js"]
   }
 ];
 

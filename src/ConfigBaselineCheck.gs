@@ -149,6 +149,7 @@ function getConfigBaselineSnapshot_() {
       SCORE_PREFERENCE_BONUS: { launchTargetValue: '50', source: '已核實的實際值' },
       // 第一百一十八輪批次 ZC 組：同一季平均分配的強度
       SCORE_POST_SPREAD: { launchTargetValue: '200', source: '程式碼預設值（試算表現時實際值未核實）' },
+      SCORE_POST_SCARCITY: { launchTargetValue: '300', source: '程式碼預設值（試算表現時實際值未核實）' },
       SCORE_SELECTION_WEIGHT: { launchTargetValue: '45', source: '已核實的實際值' },
       SCORE_TIE_EPSILON: { launchTargetValue: '0', source: '已核實的實際值' },
       SCRIPT_ACCOUNT_EMAIL: { launchTargetValue: '', source: '程式碼預設值（試算表現時實際值未核實）' },

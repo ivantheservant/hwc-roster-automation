@@ -220,7 +220,8 @@ function readScoreWeights_(config) {
     chairDualBonus: readNumericConfig_(config, CONFIG_KEYS.SCORE_CHAIR_DUAL_BONUS, SCORE_DEFAULTS.CHAIR_DUAL_BONUS),
     preferenceBonus: readNumericConfig_(config, CONFIG_KEYS.SCORE_PREFERENCE_BONUS, SCORE_DEFAULTS.PREFERENCE_BONUS),
     selectionWeight: readNumericConfig_(config, CONFIG_KEYS.SCORE_SELECTION_WEIGHT, SCORE_DEFAULTS.SELECTION_WEIGHT),
-    postSpread: readNumericConfig_(config, CONFIG_KEYS.SCORE_POST_SPREAD, SCORE_DEFAULTS.POST_SPREAD)
+    postSpread: readNumericConfig_(config, CONFIG_KEYS.SCORE_POST_SPREAD, SCORE_DEFAULTS.POST_SPREAD),
+    postScarcity: readNumericConfig_(config, CONFIG_KEYS.SCORE_POST_SCARCITY, SCORE_DEFAULTS.POST_SCARCITY)
   };
 }
 

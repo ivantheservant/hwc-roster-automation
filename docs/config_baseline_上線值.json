@@ -605,6 +605,13 @@
       "launchTargetDiffersFromCurrent": false,
       "group": "SCORE"
     },
+    "SCORE_POST_SCARCITY": {
+      "source": "程式碼預設值（試算表現時實際值未核實）",
+      "currentValue": "300",
+      "launchTargetValue": "300",
+      "launchTargetDiffersFromCurrent": false,
+      "group": "SCORE"
+    },
     "SCORE_SELECTION_WEIGHT": {
       "source": "已核實的實際值",
       "currentValue": "45",

@@ -65,6 +65,7 @@ function generateBest_(quarterId, attempts) {
       hardViolations: evaluation.hardViolations,
       deviation: evaluation.deviation,
       spreadOver: evaluation.spreadOver,
+      spreadUneven: evaluation.spreadUneven,
       histogramText: evaluation.histogramText,
       chiSquare: evaluation.chiSquare,
       warningCount: roster.warnings.length
@@ -164,6 +165,9 @@ function isBetterCandidate_(candidate, best) {
   if (candidate.hardViolations !== best.hardViolations) {
     return candidate.hardViolations < best.hardViolations;
   }
+  // 第一百一十九輪批次 AB 組：主席、當值「有人 0 次而有人做 2 次或以上」的版本排在後面
+  const unevenGap = (candidate.spreadUneven || 0) - (best.spreadUneven || 0);
+  if (unevenGap !== 0) return unevenGap < 0;
   // 第一百一十八輪批次 ZC 組：平均分配的崗位，每人超過 2 次的總數較少者優先（規則沒有生效 ⇒ 兩邊都是 0）
   const spreadGap = (candidate.spreadOver || 0) - (best.spreadOver || 0);
   if (spreadGap !== 0) return spreadGap < 0;
@@ -206,8 +210,10 @@ function evaluateRosterQuality_(context, roster, scope, baseline) {
   const compared = followChair ? Object.assign({}, metrics, { chairEq: null, announce: null }) : metrics;
 
   const histogram = buildCountHistogram_(values);
+  const spread = postSpreadStats_(context, roster.assignments);
   return {
-    spreadOver: postSpreadStats_(context, roster.assignments).reduce(function (sum, s) { return sum + s.over; }, 0),
+    spreadOver: spread.reduce(function (sum, s) { return sum + s.over; }, 0),
+    spreadUneven: spread.reduce(function (sum, s) { return sum + s.uneven; }, 0),
     metrics: metrics,
     histogram: histogram,
     histogramText: formatHistogram_(histogram),
