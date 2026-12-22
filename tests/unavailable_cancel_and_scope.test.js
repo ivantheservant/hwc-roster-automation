@@ -43,7 +43,7 @@ const gas = loadGasSource([
   'Constants.gs', 'Utils.gs', 'SheetReader.gs', 'Config.gs',
   'QuarterStage.gs', 'Roles.gs', 'PersonPostWeight.gs',
   'Generator.gs', 'FineTune.gs', 'StateSource.gs',
-  'RosterWriter.gs', 'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'UnavailableGrid.gs'
+  'RosterWriter.gs', 'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'BatchRows.gs', 'UnavailableGrid.gs'
 ]);
 
 const Q = '2027T3';

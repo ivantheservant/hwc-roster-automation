@@ -684,8 +684,7 @@
   const STAFFING_AFFECTING_CALLS = ['apiApplyEligibilitySheet', 'apiSaveEligibilityBatch', 'apiSaveUnavailable', 'apiSaveUnavailableGrid',
     // 第九十輪批次 QC 組：接受事奉人員申報＝加入不能服侍的日期
     'apiDecideUnavailableSubmissions',
-    'apiSavePersonPostWeightBatch', 'apiAddRole', 'apiSaveRole', 'apiRolesTermChangeExecute', 'apiAddExclusion', 'apiAddExclusions',
-    'apiSaveExclusion', 'apiLiftExclusion', 'apiRuleReviewImportExecute', 'apiSaveCombinedServices',
+    'apiSavePersonPostWeightBatch', 'apiSaveRolesBatch', 'apiRolesTermChangeExecute', 'apiSaveExclusionsBatch', 'apiRuleReviewImportExecute', 'apiSaveCombinedServices',
     // 第九十八輪批次 YA 組：預先安排的領詩、司琴（同日不兼任會避開他們）
     'apiSavePreAssignments'];
   /** 下一個彈窗最上面要寫的人手提醒（寫一次就清空）。 */
@@ -1146,7 +1145,9 @@
     // 第九十輪批次 QC 組：事奉人員申報〔不接受〕〔全部接受〕（〔接受〕已由 /^接受/ 涵蓋）
     /^不接受$/, /^全部接受$/,
     // 第一百一十二輪批次 UC 組：〔複製訊息〕＝取得個人連結（等同這個人的鑰匙），只有可以修改的人
-    /^複製訊息$/
+    /^複製訊息$/,
+    // 第一百二十一輪批次 CB／CC／CD 組：多筆輸入的〔加一行〕〔加一位〕
+    /^加一行$/, /^加一位$/
   ];
   /** 文字對上面的規則、但只是打開一個只看的畫面。 */
   // 第一百一十五輪批次 WC 組：〔再試一次〕只重做唯讀的載入，只可查看的人一樣可以按

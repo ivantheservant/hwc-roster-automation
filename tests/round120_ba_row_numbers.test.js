@@ -37,6 +37,8 @@ const LAYOUTS = {
   '中間有兩行空白': (sh) => insertBlank(sh, 4, 2),
   '中間及最後都有空白行': (sh) => { insertBlank(sh, 5, 1); sh.getRange(sh.getLastRow() + 1, 1, 2, sh.getLastColumn()).setValues([0, 0].map(() => Array(sh.getLastColumn()).fill(''))); }
 };
+// 第一百二十一輪批次 CB／CC 組：〔暫時不做某崗位〕〔身分〕改用多筆輸入的入口，原意（只改正確的一行）不變
+const one = (id, was, now) => ({ adds: [], updates: [{ key: 'k', id: id, was: was, now: now }] });
 const EXTRA = ['WebAppExclusions.gs', 'WebAppRoles.gs', 'ManualEmail.gs', 'WebAppEligibility.gs', 'WebAppWeightEdit.gs', 'CombinedSkipBackfill.gs',
   'WebAppPreQuarterEdit.gs', 'WebAppRuleReview.gs', 'WebAppHwcas.gs'];
 const scene = () => {
@@ -94,15 +96,15 @@ const ACTIONS = [
   { name: '〔不能服侍的日期〕修改：編號不存在', key: 'UNAVAILABLE', none: true, seed: seedUnav,
     run: (g) => g.apiSaveUnavailable({ quarterId: '2099T1', unavailableId: 'U9', personId: 'P9703', dateFrom: T1[2], dateTo: T1[2], appliesTo: 'ALL', reason: '新原因' }) },
   { name: '〔暫時不做某崗位〕修改', key: 'PERSON_POST_EXCLUSIONS', idCol: 'EXCLUSION_ID', id: 'X3', seed: seedExcl,
-    run: (g) => g.apiSaveExclusion({ exclusionId: 'X3', personId: 'P9703', postId: 'READ', reason: '新原因', effectiveFrom: '2099-01-01', effectiveTo: '' }),
+    run: (g) => g.apiSaveExclusionsBatch(one('X3', { reason: '舊原因', postId: 'CHAIR' }, { reason: '新原因', postId: 'READ' })),
     want: (r, C) => r[C.REASON] === '新原因' && r[C.POST_ID] === 'READ' },
   { name: '〔暫時不做某崗位〕解除', key: 'PERSON_POST_EXCLUSIONS', idCol: 'EXCLUSION_ID', id: 'X3', seed: seedExcl,
-    run: (g) => g.apiLiftExclusion('X3', '2099-02-01'),
+    run: (g) => g.apiSaveExclusionsBatch(one('X3', { effectiveTo: '' }, { effectiveTo: '2099-02-01' })),
     want: (r, C, g, tz) => g.toDateString_(r[C.EFFECTIVE_TO], tz) === '2099-02-01' && r[C.REASON] === '舊原因' },
-  { name: '〔暫時不做某崗位〕解除：編號不存在', key: 'PERSON_POST_EXCLUSIONS', none: true, seed: seedExcl, run: (g) => g.apiLiftExclusion('X9', '2099-02-01') },
+  { name: '〔暫時不做某崗位〕解除：編號不存在', key: 'PERSON_POST_EXCLUSIONS', none: true, seed: seedExcl, run: (g) => g.apiSaveExclusionsBatch(one('X9', { effectiveTo: '' }, { effectiveTo: '2099-02-01' })) },
   { name: '身分修改', key: 'ROLES', idCol: 'ROLE_ASSIGNMENT_ID', id: 'R3',
     seed: (sc) => { const R = sc.C.ROLES; return seed(sc, 'ROLES', IDS.map((id, i) => ({ [R.ROLE_ASSIGNMENT_ID]: 'R' + (i + 1), [R.PERSON_ID]: id, [R.ROLE_CODE]: 'DEACON', [R.ACTIVE]: true }))); },
-    run: (g) => g.apiSaveRole({ roleAssignmentId: 'R3', personId: 'P9703', roleCode: 'COMMITTEE', effectiveFrom: '2099-01-01', effectiveTo: '', active: true }),
+    run: (g) => g.apiSaveRolesBatch(one('R3', { roleCode: 'DEACON' }, { roleCode: 'COMMITTEE' })),
     want: (r, C) => r[C.ROLE_CODE] === 'COMMITTEE' },
   { name: '別名修改', key: 'NAME_ALIAS', idCol: 'ALIAS_ID', id: 'A3',
     seed: (sc) => { const A = sc.C.NAME_ALIAS; return seed(sc, 'NAME_ALIAS', IDS.map((id, i) => ({ [A.ALIAS_ID]: 'A' + (i + 1), [A.ALIAS]: '別名' + i, [A.PERSON_ID]: id, [A.ACTIVE]: true }))); },

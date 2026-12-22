@@ -92,11 +92,12 @@ console.log('\n=== E1【核心】唔可以改試算表：原值同顯示值要�
     /notes: String\(row\[R\.NOTES\] \|\| ''\)\.trim\(\),/.test(roles));
   check('★★★★★ 另外回一個 `notesDisplay` 畀畫面用',
     /notesDisplay: displayableNote_\(row\[R\.NOTES\], nameTC\),/.test(roles));
-  check('★★★★★ 畫面印嘅係 `notesDisplay`',
-    /r\.notesDisplay\) \{[\s\S]{0,160}?'備註：' \+ r\.notesDisplay/.test(zone3));
-  check('★★★★★ 而「修改」欄位預填嘅仍然係 `e.notes` 原值'
-    + '——預填成 `notesDisplay` 嘅話，撳「儲存」就會把試算表嗰格抹咗',
-    /const notesInput = textField\(e\.notes, '備註（可留空）'\);/.test(zone3));
+  // 第一百二十一輪批次 CC 組：列表和修改合為一個畫面（每行一個備註輸入框）。輸入框顯示 `notesDisplay`，
+  // 而比較「有沒有改過」用原值 `r.notes`——沒有碰過那一格，就不會寫入（行為測試見 round121_cc_roles）。
+  check('★★★★★ 畫面顯示嘅係 `notesDisplay`', /shown: \(r\) => \(r\.isNew \? '' : r\.meta\.notesDisplay\)/.test(zone3));
+  check('★★★★★ 而用來比較同寫入嘅仍然係 `r.notes` 原值'
+    + '——用 `notesDisplay` 嘅話，撳「儲存」就會把試算表嗰格抹咗',
+    /effectiveTo: r\.effectiveTo, notes: r\.notes, active: r\.active/.test(zone3) && !/notes: r\.notesDisplay/.test(zone3));
   check('★★★★★ 畫面唔會再直接印 `r.notes`',
     !/'備註：' \+ r\.notes[^D]/.test(stripComments(zone3)));
 
@@ -115,9 +116,10 @@ console.log('\n=== E1 範圍：PersonPostExclusions 嗰邊而家根本冇顯示�
   const exclusions = stripComments(read('src/WebAppExclusions.gs'));
   check('★★★★ 限制清單後端冇 `notesDisplay`（因為前端冇顯示備註）',
     exclusions.indexOf('notesDisplay') === -1);
-  check('★★★★★ 而前端限制那一段亦冇印備註'
-    + '（如果將來加，一定要行 `displayableNote_()`）',
-    !/exclusionRow[\s\S]{0,1200}?'備註：'/.test(stripComments(zone3)));
+  // 第一百二十一輪批次 CB 組刻意改動：Ivan 要求備註可以直接在列表修改，所以現在有一個備註輸入框；
+  // 仍然不可以另外印一行「備註：」（要印就要用 `displayableNote_()`）。
+  check('★★★★★ 前端限制那一段沒有另外印備註（只有輸入框）',
+    zone3.indexOf('function renderExclusions') !== -1 && !/'備註：'/.test(stripComments(zone3.slice(zone3.indexOf('function renderExclusions')))));
 }
 
 console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);

@@ -51,98 +51,99 @@ function apiListRoles(keyword) {
   assertWebAppRequestAllowed_('apiListRoles');
   beginSheetReadMemo_();
   try {
-    const R = COLUMNS.ROLES;
-    const M = COLUMNS.NAME_MAPPING;
-    const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-    const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
-
-    let raw = [];
-    let sheetExists = true;
-    try {
-      raw = readOptionalSheet_(SHEETS.ROLES);
-    } catch (err) {
-      sheetExists = false;
-      log_('INFO', 'Roles 工作表未建立：' + err.message);
-    }
-
-    const nameIndex = buildPersonNameIndex_();
-
-    // 全部人（供「新增一行」嘅下拉用）——只列在職嘅，但**唔會**因此
-    // 隱藏已停用者本來就有嘅身分行（歷史紀錄一律照顯示）。
-    const allPeople = [];
-    readSheet_(SHEETS.NAME_MAPPING).forEach(function (row) {
-      const id = String(row[M.PERSON_ID] || '').trim();
-      if (!id) return;
-      if (!isTrueValue_(row[M.ACTIVE])) return;
-      allPeople.push({ personId: id, nameTC: String(row[M.NAME_TC] || '').trim() || id });
-    });
-    allPeople.sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; });
-
-    const byPerson = {};
-    const order = [];
-    raw.forEach(function (row) {
-      const personId = String(row[R.PERSON_ID] || '').trim();
-      if (!personId) return;
-      const nameTC = nameIndex[personId] || personId;
-      if (!matchesPeopleSearch_(keyword, [nameTC, personId])) return;
-
-      const from = toDateString_(row[R.EFFECTIVE_FROM], timezone);
-      const to = toDateString_(row[R.EFFECTIVE_TO], timezone);
-      const active = isTrueValue_(row[R.ACTIVE]);
-      const roleCode = String(row[R.ROLE_CODE] || '').trim().toUpperCase();
-
-      if (!byPerson[personId]) {
-        byPerson[personId] = { personId: personId, nameTC: nameTC, rows: [] };
-        order.push(personId);
-      }
-      byPerson[personId].rows.push({
-        roleAssignmentId: String(row[R.ROLE_ASSIGNMENT_ID] || '').trim(),
-        roleCode: roleCode,
-        // 畫面永遠顯示中文。認唔出嘅代號原樣顯示 ＋ 標記，**唔可以靜靜當成
-        // 一個已知身分**——打錯字嘅話規則會靜靜失效，而畫面睇落正常。
-        roleLabel: ROLE_LABELS_TC[roleCode] || roleCode,
-        unknownRoleCode: !ROLE_LABELS_TC[roleCode],
-        effectiveFrom: from,
-        effectiveTo: to,
-        active: active,
-        // ⚠️ `notes` 係**原值**，畀「修改」欄位用。唔可以喺呢度清走——
-        // 清走嘅話幹事一撳「儲存」就會把試算表嗰個值抹咗。
-        notes: String(row[R.NOTES] || '').trim(),
-        // `notesDisplay` 先係畫面用嗰個（階段 E1：備註同個名一樣就唔顯示）。
-        notesDisplay: displayableNote_(row[R.NOTES], nameTC),
-        // 「現任」＝ Active 而且今日喺生效期內
-        current: active && (!from || from <= today) && (!to || to >= today)
-      });
-    });
-
-    const people = order.map(function (id) { return byPerson[id]; });
-    people.sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; });
-
-    return {
-      ok: true,
-      sheetExists: sheetExists,
-      today: today,
-      roleChoices: listRoleChoices_(),
-      people: people,
-      allPeople: allPeople,
-      currentCount: people.reduce(function (n, p) {
-        return n + p.rows.filter(function (r) { return r.current; }).length;
-      }, 0)
-    };
+    return buildRoleList_(keyword);
   } finally {
     endSheetReadMemo_();
   }
 }
 
 /**
+ * 名單的內容（`apiListRoles()` 及儲存之後的回覆共用）。**只讀；讀表快取由呼叫端開關。**
+ * @param {string=} keyword 姓名／編號搜尋
+ * @returns {Object}
+ */
+function buildRoleList_(keyword) {
+  const R = COLUMNS.ROLES;
+  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
+  const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
+
+  let raw = [];
+  let sheetExists = true;
+  try {
+    raw = readOptionalSheet_(SHEETS.ROLES);
+  } catch (err) {
+    sheetExists = false;
+    log_('INFO', 'Roles 工作表未建立：' + err.message);
+  }
+
+  const nameIndex = buildPersonNameIndex_();
+
+  // 全部人（供〔加一行〕選人）——只列在職的，但**不會**因此
+  // 隱藏已停用的人本來就有的身分行（歷史紀錄一律照樣顯示）。
+  const allPeople = readPeopleForPicker_();
+
+  const byPerson = {};
+  const order = [];
+  raw.forEach(function (row) {
+    const personId = String(row[R.PERSON_ID] || '').trim();
+    if (!personId) return;
+    const nameTC = nameIndex[personId] || personId;
+    if (!matchesPeopleSearch_(keyword, [nameTC, personId])) return;
+
+    const from = toDateString_(row[R.EFFECTIVE_FROM], timezone);
+    const to = toDateString_(row[R.EFFECTIVE_TO], timezone);
+    const active = isTrueValue_(row[R.ACTIVE]);
+    const roleCode = String(row[R.ROLE_CODE] || '').trim().toUpperCase();
+
+    if (!byPerson[personId]) {
+      byPerson[personId] = { personId: personId, nameTC: nameTC, rows: [] };
+      order.push(personId);
+    }
+    byPerson[personId].rows.push({
+      roleAssignmentId: String(row[R.ROLE_ASSIGNMENT_ID] || '').trim(),
+      roleCode: roleCode,
+      // 畫面永遠顯示中文。認唔出嘅代號原樣顯示 ＋ 標記，**唔可以靜靜當成
+      // 一個已知身分**——打錯字嘅話規則會靜靜失效，而畫面睇落正常。
+      roleLabel: ROLE_LABELS_TC[roleCode] || roleCode,
+      unknownRoleCode: !ROLE_LABELS_TC[roleCode],
+      effectiveFrom: from,
+      effectiveTo: to,
+      active: active,
+      // ⚠️ `notes` 係**原值**，畀「修改」欄位用。唔可以喺呢度清走——
+      // 清走嘅話幹事一撳「儲存」就會把試算表嗰個值抹咗。
+      notes: String(row[R.NOTES] || '').trim(),
+      // `notesDisplay` 先係畫面用嗰個（階段 E1：備註同個名一樣就唔顯示）。
+      notesDisplay: displayableNote_(row[R.NOTES], nameTC),
+      // 「現任」＝ Active 而且今日喺生效期內
+      current: active && (!from || from <= today) && (!to || to >= today)
+    });
+  });
+
+  const people = order.map(function (id) { return byPerson[id]; });
+  people.sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; });
+
+  return {
+    ok: true,
+    sheetExists: sheetExists,
+    today: today,
+    roleChoices: listRoleChoices_(),
+    people: people,
+    allPeople: allPeople,
+    currentCount: people.reduce(function (n, p) {
+      return n + p.rows.filter(function (r) { return r.current; }).length;
+    }, 0)
+  };
+}
+
+/**
  * 共用：驗一行身分嘅輸入。
  * @param {Object} p {personId, roleCode, effectiveFrom, effectiveTo}
  * @param {string} timezone
- * @returns {{ok: boolean, message: string, values: Object}}
+ * @returns {{ok: boolean, what: string, message: string, values: Object}}
  */
 function validateRoleInput_(p, timezone) {
   const bad = function (what, actions) {
-    return { ok: false, message: buildThreePartMessage_(what, '甚麼都沒有改動。', actions), values: {} };
+    return { ok: false, what: what, message: buildThreePartMessage_(what, '甚麼都沒有改動。', actions), values: {} };
   };
 
   const personId = String(p.personId || '').trim();
@@ -187,141 +188,78 @@ function validateRoleInput_(p, timezone) {
   };
 }
 
-/** `RoleAssignmentID` 用 `ROLE-<時間戳>-<序號>`，同其他表嘅 ID 風格一致。 */
-function allocateRoleAssignmentId_(existingIds) {
-  const base = 'ROLE-' + compactTimestamp_();
-  let n = 1;
-  while (existingIds[base + '-' + n]) n++;
-  return base + '-' + n;
-}
-
-/** 讀出全部已用嘅 `RoleAssignmentID`（用嚟避免撞號）。 */
-function readExistingRoleIds_() {
-  const R = COLUMNS.ROLES;
-  const ids = {};
-  try {
-    readOptionalSheet_(SHEETS.ROLES).forEach(function (row) {
-      const id = String(row[R.ROLE_ASSIGNMENT_ID] || '').trim();
-      if (id) ids[id] = true;
-    });
-  } catch (err) {
-    log_('INFO', 'Roles 工作表未建立，視為沒有任何 ID：' + err.message);
-  }
-  return ids;
+/**
+ * 第一百二十一輪批次 CC 組：同一個人、同一個身分，生效期間重疊的行。**純函式。**
+ *
+ * 只看這一次加入或者改過身分、日期、啟用的行——名單上本來已經重疊、這次又沒有碰過的，不阻礙其他改動。
+ * @param {{key: string, values: Object, changed: ?string[]}[]} rows 儲存之後的全部行（changed：null＝新增、[]＝沒有改）
+ * @returns {{key: string, values: Object, what: string}[]}
+ */
+function findRoleOverlaps_(rows) {
+  const live = rows.filter(function (r) { return r.values.active; });
+  const out = [];
+  live.forEach(function (r) {
+    const touched = !r.changed || r.changed.some(function (k) { return k !== 'notes'; });
+    if (!touched) return;
+    const other = live.filter(function (x) {
+      return x !== r && x.values.personId === r.values.personId && x.values.roleCode === r.values.roleCode
+        && effectiveRangesOverlap_(x.values, r.values);
+    })[0];
+    if (!other) return;
+    out.push({ key: r.key, values: r.values, what: '和這個人另一行相同身分的生效期間重疊：'
+      + (other.values.effectiveFrom || '一直以來') + ' 至 ' + (other.values.effectiveTo || '現在') });
+  });
+  return out;
 }
 
 /**
- * 新增一行身分。**會寫入。**
- * @param {Object} payload {personId, roleCode, effectiveFrom, effectiveTo, notes}
+ * 第一百二十一輪批次 CC 組：多筆輸入的欄位及核對規則（見 `BatchRows.gs`）。
+ *
+ * ⚠️ 沒有「刪除」。停用就是取消「啟用」，卸任就是填「生效至」（見檔頭）。
+ * @param {string} timezone 時區
  * @returns {Object}
  */
-function apiAddRole(payload) {
-  assertWebAppRequestAllowed_();
-  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
-  return withMutationLock_('加入身分', function () { return addRoleLocked_(payload); });
-}
-
-/** `apiAddRole()` 的內容（在鎖之內執行）。 */
-function addRoleLocked_(payload) {
-  const p = payload || {};
+function roleBatchSpec_(timezone) {
   const R = COLUMNS.ROLES;
-  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-
-  const check = validateRoleInput_(p, timezone);
-  if (!check.ok) return { ok: false, message: check.message };
-  const v = check.values;
-
-  const opened = openSheetForEdit_(SHEETS.ROLES);
-  const roleId = allocateRoleAssignmentId_(readExistingRoleIds_());
-
-  const record = {};
-  record[R.ROLE_ASSIGNMENT_ID] = roleId;
-  record[R.PERSON_ID] = v.personId;
-  record[R.ROLE_CODE] = v.roleCode;
-  record[R.EFFECTIVE_FROM] = v.effectiveFrom;
-  record[R.EFFECTIVE_TO] = v.effectiveTo;
-  record[R.ACTIVE] = true;
-  record[R.NOTES] = sheetSafeText_(String(p.notes || '').trim());   // 第一百零九輪批次 SC 組：不可以變成公式
-
-  appendRowFields_(opened.sheet, opened.headers, record);
   const nameIndex = buildPersonNameIndex_();
-  writeZone3Audit_({
-    action: 'ROLE_ADD',
-    targetSheet: SHEETS.ROLES,
-    targetKey: roleId,
-    oldValue: '（新增）',
-    newValue: describeFields_(record,
-      [R.PERSON_ID, R.ROLE_CODE, R.EFFECTIVE_FROM, R.EFFECTIVE_TO, R.ACTIVE]),
-    notes: (nameIndex[v.personId] || v.personId) + '　' + (ROLE_LABELS_TC[v.roleCode] || v.roleCode)
-  });
-
   return {
-    ok: true,
-    roleAssignmentId: roleId,
-    nameTC: nameIndex[v.personId] || v.personId,
-    roleLabel: ROLE_LABELS_TC[v.roleCode] || v.roleCode
+    sheetName: SHEETS.ROLES,
+    idColumn: R.ROLE_ASSIGNMENT_ID,
+    idPrefix: 'ROLE',
+    personColumn: R.PERSON_ID,
+    fields: {
+      roleCode: { column: R.ROLE_CODE, label: '身分', type: 'code' },
+      effectiveFrom: { column: R.EFFECTIVE_FROM, label: '生效日', type: 'date' },
+      effectiveTo: { column: R.EFFECTIVE_TO, label: '生效至', type: 'date' },
+      active: { column: R.ACTIVE, label: '啟用', type: 'bool' },
+      notes: { column: R.NOTES, label: '備註', type: 'text' }
+    },
+    actions: { add: 'ROLE_ADD', update: 'ROLE_UPDATE' },
+    expand: function (add) { return [Object.assign({}, add, { active: true })]; },
+    validate: function (values) { return validateRoleInput_(values, timezone); },
+    describe: function (values) {
+      return (nameIndex[values.personId] || values.personId) + '　' + (ROLE_LABELS_TC[values.roleCode] || values.roleCode || '（沒有身分）');
+    },
+    conflicts: findRoleOverlaps_
   };
 }
 
 /**
- * 改一行身分。**會寫入。**
+ * 〔身分（堂委／執事）〕▸〔儲存〕：一次寫入全部新增及修改。**會寫入。**
  *
- * ⚠️ 冇「刪除」。停用就係 `Active` 取消勾選，卸任就係填「生效至」。
- * @param {Object} payload {roleAssignmentId, personId, roleCode, effectiveFrom, effectiveTo, active, notes}
- * @returns {Object}
+ * 有任何一行不合格就全部不寫；同一人同一身分的生效期間重疊亦不可以。
+ * @param {{quarterId: string, adds: Object[], updates: Object[]}} payload 格式見 `planBatchRows_()`
+ * @returns {Object} {ok, message, bad, added, updated, unchanged, list, staffingNote, refreshError}
  */
-function apiSaveRole(payload) {
+function apiSaveRolesBatch(payload) {
   assertWebAppRequestAllowed_();
   const p = payload || {};
-  const R = COLUMNS.ROLES;
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-
-  const roleId = String(p.roleAssignmentId || '').trim();
-  if (!roleId) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_('沒有指定要改哪一行。', '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次'])
-    };
-  }
-
-  const check = validateRoleInput_(p, timezone);
-  if (!check.ok) return { ok: false, message: check.message };
-  const v = check.values;
-
-  // ⚠️ 用 ID 重新搵列號，**唔信前端傳嚟嗰個**（見 findRowById_ 嘅說明）。
-  const found = findRowById_(SHEETS.ROLES, R.ROLE_ASSIGNMENT_ID, roleId);
-  if (found.sheetRow === -1) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '找不到要改的那一行（' + roleId + '）。',
-        '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次', '可能有人剛剛在試算表改動過這張工作表'])
-    };
-  }
-
-  const opened = openSheetForEdit_(SHEETS.ROLES);
-  const FIELDS = [R.PERSON_ID, R.ROLE_CODE, R.EFFECTIVE_FROM, R.EFFECTIVE_TO, R.ACTIVE, R.NOTES];
-
-  const newValues = {};
-  newValues[R.PERSON_ID] = v.personId;
-  newValues[R.ROLE_CODE] = v.roleCode;
-  newValues[R.EFFECTIVE_FROM] = v.effectiveFrom;
-  newValues[R.EFFECTIVE_TO] = v.effectiveTo;
-  newValues[R.ACTIVE] = p.active !== false;
-  newValues[R.NOTES] = sheetSafeText_(String(p.notes || '').trim());   // 第一百零九輪批次 SC 組：不可以變成公式
-
-  writeRowFields_(opened.sheet, opened.headers, found.sheetRow, newValues);
-  writeZone3Audit_({
-    action: 'ROLE_UPDATE',
-    targetSheet: SHEETS.ROLES,
-    targetKey: roleId,
-    oldValue: describeFields_(found.record, FIELDS),
-    newValue: describeFields_(newValues, FIELDS)
+  const saved = withMutationLock_('儲存身分', function () {
+    return writeBatchRows_(roleBatchSpec_(timezone), p, timezone);
   });
-
-  return { ok: true, roleAssignmentId: roleId };
+  if (!saved.ok) return saved;
+  return Object.assign(saved, readAfterBatchSave_(String(p.quarterId || '').trim(), function () { return buildRoleList_(''); }));
 }
 
 /* ============================================================

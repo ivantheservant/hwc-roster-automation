@@ -1306,21 +1306,93 @@
    * ============================================================
    *
    * ⚠️ 呢個畫面平時幾乎唔會用。真正會用到嘅時刻只有一個：**換屆**。
-   * 所以整個畫面嘅重心係嗰粒「換屆」掣，唔係逐行編輯。
+   * 所以「換屆」放在最上面；其餘時間每個身分一行，直接修改（第一百二十一輪批次 CC 組）。
    */
 
   let rolesData = null;
 
-  function openRoles(keyword) {
+  function openRoles() {
     runAction('讀取身分名單', async () => {
-      rolesData = await callServer('apiListRoles', keyword || '');
-      renderRoles(keyword || '');
+      rolesData = await callServer('apiListRoles', '');
+      renderRoles();
     });
   }
 
-  function renderRoles(keyword) {
-    const nodes = [];
+  /**
+   * 第一百二十一輪批次 CC 組：每個身分一行，直接修改；〔加一行〕可以重複按；最後一次儲存
+   * （共用部分見 ScriptBatchInput.html；伺服器 `apiSaveRolesBatch`）。
+   */
+  function renderRoles() {
+    const ended = (r) => !r.base.effectiveTo && r.now.effectiveTo;
+    const roleLabel = (code) => (rolesData.roleChoices.filter((c) => c.roleCode === code)[0] || {}).label || code;
+    openBatchRows_({
+      title: '身分（堂委／執事）', saveApi: 'apiSaveRolesBatch', unit: '行',
+      fields: [
+        // ⚠️ 畫面永遠顯示中文，`value` 才是英文碼
+        { key: 'roleCode', label: '身分', type: 'select', options: rolesData.roleChoices.map((c) => ({ value: c.roleCode, label: c.label })) },
+        { key: 'effectiveFrom', label: '生效日', type: 'date', blankText: '留空＝一直以來都是' },
+        { key: 'effectiveTo', label: '生效至', type: 'date', blankText: '留空＝仍然在任' },
+        // 備註和名字一樣就不顯示（只改顯示：沒有改過這一格，就不會寫入）
+        { key: 'notes', label: '備註', type: 'text', placeholder: '備註（可留空）', wide: true, shown: (r) => (r.isNew ? '' : r.meta.notesDisplay) },
+        { key: 'active', label: '啟用', type: 'check', only: 'old' }
+      ],
+      fillKeys: ['roleCode', 'effectiveFrom', 'effectiveTo'],
+      people: () => rolesData.allPeople,
+      listRows: () => rolesData.people.reduce((all, p) => all.concat(p.rows.map((r) => ({
+        id: r.roleAssignmentId, personId: p.personId, name: p.nameTC, meta: r,
+        now: { roleCode: r.roleCode, effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo, notes: r.notes, active: r.active }
+      }))), []),
+      load: (list) => { rolesData = list; },
+      header: () => rolesHeaderNodes_(),
+      actions: () => [button('檢查名單', () => loadRoleOverview(), 'secondary')],
+      below: () => [make('div', { id: 'roleOverview', className: 'sec' })],
+      sections: (rows, filtered) => [{
+        title: rows.length === 0 ? (filtered ? '沒有符合搜尋的人。' : '名單上還沒有任何身分紀錄。') : '現有的身分（' + rows.length + ' 行）',
+        rows: rows, off: (r) => !r.meta.current
+      }],
+      rowTitle: (r) => r.name + '　' + roleLabel(r.base.roleCode),
+      rowTags: (r) => [
+        make('span', { text: r.personId, className: 'idtag' }),
+        // 認不出的身分代號一定要標出來：打錯字的話，那條規則會靜靜失效，而畫面看起來完全正常
+        r.meta.unknownRoleCode ? make('span', { text: '這個身分代號系統不認得，等於沒有身分', className: 'tag tag-bad' }) : null,
+        make('span', { text: r.meta.current ? '在任' : '已卸任／未生效', className: 'tag' }),
+        r.meta.active ? null : make('span', { text: '已停用', className: 'tag' })
+      ].filter((n) => n),
+      check: (r, rows) => {
+        if (!r.now.roleCode) return '沒有選身分。';
+        if (r.now.effectiveFrom && r.now.effectiveTo && r.now.effectiveFrom > r.now.effectiveTo) return '生效日比生效至遲。';
+        const live = (x) => x.isNew ? !!x.personId : x.now.active;
+        const onlyNotes = !r.isNew && brChanged_(r).every((f) => f.key === 'notes');
+        const other = live(r) && !onlyNotes && rows.filter((x) => x !== r && live(x) && x.personId === r.personId
+          && x.now.roleCode === r.now.roleCode && batchRangesOverlap_(x.now, r.now))[0];
+        return other ? '和這個人另一行相同身分的生效期間重疊：' + (other.now.effectiveFrom || '一直以來') + ' 至 ' + (other.now.effectiveTo || '現在') + '。' : '';
+      },
+      rowNotes: (r) => [
+        ended(r) ? '填了「生效至」＝ ' + r.now.effectiveTo + '，代表他在那一日之後不再是' + roleLabel(r.now.roleCode) + '。那一日之前的職事表不受影響。' : '',
+        !r.isNew && r.base.active && !r.now.active
+          ? '取消「啟用」＝這一行完全不算數（連過去也不算）。如果只是卸任，應該填「生效至」而不是取消啟用。' : ''
+      ].filter((t) => t),
+      summary: (dirty, rows) => [rolesAfterSaveNode_(rows)]
+    });
+  }
 
+  /** 摘要：儲存之後今日的現任名單——報告、當值會按這份名單排人。 */
+  function rolesAfterSaveNode_(rows) {
+    const today = rolesData.today;
+    const holders = rolesData.roleChoices.map((c) => {
+      const names = rows.filter((r) => (r.isNew ? r.personId : r.now.active) && r.now.roleCode === c.roleCode
+        && (r.now.effectiveFrom || '') <= today && (r.now.effectiveTo || '9999-12-31') >= today)
+        .map((r) => r.personId + '\n' + r.name).filter((x, i, all) => all.indexOf(x) === i).map((x) => x.split('\n')[1]);
+      return { label: c.label, names: names };
+    });
+    return make('div', { className: 'sec' }, [
+      sectionTitle('儲存之後，今日現任' + holders.map((h) => h.label + ' ' + h.names.length + ' 位').join('、'))
+    ].concat(holders.map((h) => make('div', { text: h.label + '：' + (h.names.join('、') || '（沒有）'), className: 'vio-row' })))
+      .concat([para('報告、當值會按這份名單排人。', 'muted')]));
+  }
+
+  function rolesHeaderNodes_() {
+    const nodes = [];
     if (!rolesData.sheetExists) {
       nodes.push(make('div', { className: 'vio vio-hard' }, [
         make('div', {
@@ -1335,9 +1407,8 @@
       ]));
     }
 
-    // 規格 4.3：呢段字逐字照抄，唔可以改寫成「摘要版」。
-    // 換屆做錯嘅後果係**追溯**性嘅——舊季度嘅職事表會突然變成違規，
-    // 而嗰啲季度早就寄咗信、印咗 PDF。所以要把「點解」寫足。
+    // 規格 4.3：這段字逐字照抄，不可以改寫成「摘要版」。換屆做錯的後果是**追溯**性的——
+    // 舊季度的職事表會突然變成違規，而那些季度早就寄了信、印了 PDF。
     nodes.push(make('div', { className: 'warnbox' }, [
       make('div', { text: '換屆時不要刪除舊的行。', className: 'warn-head' }),
       make('div', {
@@ -1350,223 +1421,14 @@
         className: 'lines'
       })
     ]));
-
-    nodes.push(row([
-      button('換屆', () => openTermChange(), 'danger'),
-      button('＋ 新增一行', () => openRoleEditor(), '')
-    ], 'row-right'));
-
-    nodes.push(peopleSearchBox(keyword, (k) => openRoles(k)));
+    nodes.push(row([button('換屆', () => requestCloseModal(() => openTermChange()), 'danger')], 'row row-right'));
+    nodes.push(para('「生效日」留空＝一直以來都是。「生效至」留空＝仍然在任。卸任時填「生效至」，不要刪除整行。'
+      + '「啟用」取消勾選＝這一行不算數；不會刪除。新一屆通常只需要填「生效日」（就職日）。日期請用 2026-11-08 這種寫法（年-月-日）。', 'muted'));
     nodes.push(make('div', {
       text: '目前在任共 ' + rolesData.currentCount + ' 項身分（判斷基準日：' + rolesData.today + '）。',
       className: 'muted'
     }));
-
-    if (rolesData.people.length === 0) {
-      nodes.push(make('div', {
-        text: keyword ? '沒有符合搜尋的人。' : '名單上還沒有任何身分紀錄。',
-        className: 'muted'
-      }));
-    }
-    // 按人分組——一個人可以同時是堂委又是執事，或者卸任後再連任。
-    rolesData.people.forEach((p) => nodes.push(rolePersonRow(p)));
-
-    nodes.push(make('div', { id: 'roleOverview', className: 'sec' }));
-
-    openModal('身分（堂委／執事）', nodes, [
-      button('檢查名單', () => loadRoleOverview(), 'secondary'),
-      button('關閉', () => closeModalAndRefresh(), '')
-    ]);
-  }
-
-  /** 一個人一行，下面列出佢全部身分行。同「不能服侍的日期」一樣嘅精簡清單風格。 */
-  function rolePersonRow(p) {
-    const box = make('div', { className: 'prop' });
-    box.appendChild(make('div', { className: 'prop-head' }, [
-      make('span', { text: p.nameTC }),
-      make('span', { text: p.personId, className: 'idtag' })
-    ]));
-
-    p.rows.forEach((r) => {
-      const line = make('div', { className: 'prop-opts' + (r.current ? '' : ' is-off') });
-      const head = make('div', {});
-      head.appendChild(make('span', { text: r.roleLabel }));
-      if (r.unknownRoleCode) {
-        // 認唔出嘅身分代號**一定要標出嚟**：打錯字嘅話，
-        // 嗰條規則會靜靜失效，而畫面上睇落完全正常。
-        head.appendChild(make('span', {
-          text: '這個身分代號系統不認得，等於沒有身分', className: 'tag tag-bad'
-        }));
-      }
-      head.appendChild(make('span', {
-        text: '　' + (r.effectiveFrom || '（一直以來）') + ' 至 '
-          + (r.effectiveTo || '現在'),
-        className: 'muted'
-      }));
-      head.appendChild(make('span', {
-        text: r.current ? '在任' : '已卸任／未生效', className: 'tag'
-      }));
-      if (!r.active) head.appendChild(make('span', { text: '已停用', className: 'tag' }));
-      line.appendChild(head);
-      // ⚠️ 顯示用 `notesDisplay`（備註同個名一樣就唔顯示——見
-      // `displayableNote_()`），「修改」欄位用返 `notes` 原值。
-      // 兩個混咗嘅話，幹事一撳「儲存」就會把試算表嗰個備註抹咗。
-      if (r.notesDisplay) {
-        line.appendChild(make('div', { text: '備註：' + r.notesDisplay, className: 'muted' }));
-      }
-
-      const slot = make('div', {});
-      line.appendChild(slot);
-      line.appendChild(row([button('修改', () => {
-        if (slot.firstChild) { clear(slot); return; }   // 再撳一次收埋
-        slot.appendChild(roleEditorFields(p, r));
-      }, 'link')], 'row-right'));
-      box.appendChild(line);
-    });
-
-    return box;
-  }
-
-  /** 撳「修改」之後先展開嘅欄位。 */
-  function roleEditorFields(person, existing) {
-    const e = existing || {};
-    const box = make('div', { className: 'prop-opts' });
-
-    const roleSel = document.createElement('select');
-    rolesData.roleChoices.forEach((c) => {
-      const o = document.createElement('option');
-      o.value = c.roleCode;
-      // ⚠️ 畫面永遠顯示中文，`value` 先係英文碼。幹事唔應該見到英文代號。
-      o.textContent = c.label;
-      if (e.roleCode === c.roleCode) o.selected = true;
-      roleSel.appendChild(o);
-    });
-
-    const fromInput = dateInput(e.effectiveFrom || '');
-    const toInput = dateInput(e.effectiveTo || '');
-    const notesInput = textField(e.notes, '備註（可留空）');
-
-    const activeCb = document.createElement('input');
-    activeCb.type = 'checkbox';
-    activeCb.checked = e.active !== false;
-    const activeLabel = make('label', { className: 'check-row' });
-    activeLabel.appendChild(activeCb);
-    activeLabel.appendChild(make('span', { text: '啟用（取消勾選＝這一行不算數；不會刪除）' }));
-
-    box.appendChild(make('div', { className: 'prop-head' }, [
-      make('span', { text: '身分' }), roleSel,
-      make('span', { text: '生效日' }), fromInput,
-      make('span', { text: '生效至' }), toInput
-    ]));
-    box.appendChild(make('div', { className: 'prop-head' }, [
-      make('span', { text: '備註' }), notesInput
-    ]));
-    box.appendChild(activeLabel);
-    box.appendChild(make('div', {
-      text: '「生效日」留空＝一直以來都是。「生效至」留空＝仍然在任。'
-        + '卸任時填「生效至」，不要刪除整行。',
-      className: 'muted'
-    }));
-
-    box.appendChild(row([button('儲存這一行', () => {
-      const payload = {
-        roleAssignmentId: e.roleAssignmentId,
-        personId: person.personId,
-        roleCode: roleSel.value,
-        effectiveFrom: fromInput.value.trim(),
-        effectiveTo: toInput.value.trim(),
-        notes: notesInput.value.trim(),
-        active: activeCb.checked
-      };
-      const label = roleSel.options[roleSel.selectedIndex].textContent;
-      const warn = [];
-      if (!e.effectiveTo && payload.effectiveTo) {
-        warn.push('填了「生效至」＝ ' + payload.effectiveTo
-          + '，代表他在那一日之後不再是' + label + '。那一日之前的職事表不受影響。');
-      }
-      if (e.active !== false && !activeCb.checked) {
-        warn.push('取消「啟用」＝這一行完全不算數（連過去也不算）。'
-          + '如果只是卸任，應該填「生效至」而不是取消啟用。');
-      }
-      openConfirm({
-        title: '確定要儲存嗎',
-        bodyNodes: [para('會改動 1 行：' + person.nameTC + '　' + label + '。')]
-          .concat(warn.map((w) => make('div', { text: w, className: 'vio vio-warn' }))),
-        confirmLabel: '確定儲存',
-        onConfirm: () => runAction('儲存中', async () => {
-          const res = await callServerMutating('apiSaveRole', payload);
-          if (!res.ok) { showErrorModal('身分', new Error(res.message)); return; }
-          setStatus('已儲存。');
-          openRoles('');
-        })
-      });
-    }, '')], 'row-right'));
-
-    return box;
-  }
-
-  /** 新增一行（要先揀人）。 */
-  function openRoleEditor() {
-    const personSel = document.createElement('select');
-    rolesData.allPeople.forEach((p) => {
-      const o = document.createElement('option');
-      o.value = p.personId;
-      o.textContent = p.nameTC;
-      personSel.appendChild(o);
-    });
-
-    const roleSel = document.createElement('select');
-    rolesData.roleChoices.forEach((c) => {
-      const o = document.createElement('option');
-      o.value = c.roleCode;
-      o.textContent = c.label;
-      roleSel.appendChild(o);
-    });
-
-    const fromInput = dateInput('');
-    const toInput = dateInput('');
-    const notesInput = textField('', '備註（可留空）');
-
-    openModal('新增一行身分', [
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '誰' }), personSel,
-        make('span', { text: '身分' }), roleSel
-      ]),
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '生效日' }), fromInput,
-        make('span', { text: '生效至' }), toInput,
-        make('span', { text: '備註' }), notesInput
-      ]),
-      para('新一屆通常只需要填「生效日」（就職日），「生效至」留空。', 'muted'),
-      para('日期請用 2026-11-08 這種寫法（年-月-日）。', 'muted')
-    ], [
-      button('加入', () => {
-        const name = personSel.options[personSel.selectedIndex].textContent;
-        const label = roleSel.options[roleSel.selectedIndex].textContent;
-        openConfirm({
-          title: '確定要加入嗎',
-          bodyNodes: [
-            para('會加入 1 行：' + name + '　' + label + '。'),
-            para('生效日：' + (fromInput.value.trim() || '（留空＝一直以來都是）')
-              + '　生效至：' + (toInput.value.trim() || '（留空＝仍然在任）'))
-          ],
-          confirmLabel: '確定加入',
-          onConfirm: () => runAction('加入中', async () => {
-            const res = await callServerMutating('apiAddRole', {
-              personId: personSel.value,
-              roleCode: roleSel.value,
-              effectiveFrom: fromInput.value.trim(),
-              effectiveTo: toInput.value.trim(),
-              notes: notesInput.value.trim()
-            });
-            if (!res.ok) { showErrorModal('身分', new Error(res.message)); return; }
-            setStatus('已加入 ' + res.nameTC + '　' + res.roleLabel + '。');
-            openRoles('');
-          })
-        });
-      }, ''),
-      button('取消', () => renderRoles(''), 'secondary')
-    ]);
+    return nodes;
   }
 
   /* ── 換屆（批次動作）───────────────────────────────────── */
@@ -1595,7 +1457,7 @@
         const plan = await callServer('apiRolesTermChangePlan', dateIn.value.trim());
         renderTermChangePlan(plan);
       }), ''),
-      button('取消', () => renderRoles(''), 'secondary')
+      button('取消', () => renderRoles(), 'secondary')
     ]);
   }
 
@@ -1607,8 +1469,8 @@
     if (plan.rows.length === 0) {
       openModal('換屆', [
         para('沒有任何現任的身分行需要處理——每一行都已經有「生效至」了。'),
-        para('如果這一屆已經換過，直接用「＋ 新增一行」加入新一屆就可以。', 'muted')
-      ], [button('知道了', () => renderRoles(''), '')]);
+        para('如果這一屆已經換過，直接用「加一行」加入新一屆就可以。', 'muted')
+      ], [button('知道了', () => renderRoles(), '')]);
       return;
     }
 
@@ -1671,8 +1533,8 @@
             })
           ]));
         }
-        nodes.push(para('下一步：用「＋ 新增一行」逐個加入新一屆。'));
-        openModal('換屆完成', nodes, [button('完成', () => openRoles(''), '')]);
+        nodes.push(para('下一步：用「加一行」逐個加入新一屆。'));
+        openModal('換屆完成', nodes, [button('完成', () => openRoles(), '')]);
       })
     });
   }
@@ -1707,16 +1569,81 @@
 
   let exclusionData = null;
 
-  function openExclusions(keyword) {
+  function openExclusions() {
     runAction('讀取個人崗位限制', async () => {
-      exclusionData = await callServer('apiListExclusions', keyword || '');
-      renderExclusions(keyword || '');
+      exclusionData = await callServer('apiListExclusions', '');
+      renderExclusions();
     });
   }
 
-  function renderExclusions(keyword) {
-    const nodes = [];
+  /**
+   * 第一百二十一輪批次 CB 組：每條限制一行，直接修改；〔加一行〕可以重複按；最後一次儲存
+   * （共用部分見 ScriptBatchInput.html；伺服器 `apiSaveExclusionsBatch`）。
+   */
+  function renderExclusions() {
+    // 只列真實存在的崗位（不會打錯）；現有的行如果崗位表沒有這個代號，會另外標示
+    const posts = exclusionData.posts.map((p) => ({ value: p.postId, label: p.postNameTC }));
+    const postName = (id) => (posts.filter((p) => p.value === id)[0] || {}).label || id;
+    openBatchRows_({
+      title: '暫時不做某崗位', saveApi: 'apiSaveExclusionsBatch', unit: '行',
+      fields: [
+        { key: 'postIds', label: '崗位（可多選）', type: 'multi', options: posts, only: 'new' },
+        { key: 'postId', label: '崗位', type: 'select', options: posts, only: 'old' },
+        { key: 'reason', label: '原因', type: 'text', placeholder: '原因（必填，例如：膝傷，暫時不能站）', wide: true },
+        { key: 'effectiveFrom', label: '生效日', type: 'date', blankText: '留空＝即時生效' },
+        { key: 'effectiveTo', label: '解除日', type: 'date', blankText: '留空＝暫時無限期' },
+        { key: 'notes', label: '備註', type: 'text', placeholder: '備註（可留空）', only: 'old' },
+        { key: 'active', label: '啟用', type: 'check', only: 'old' }
+      ],
+      fillKeys: ['reason', 'effectiveFrom', 'effectiveTo'],
+      people: () => exclusionData.people,
+      listRows: () => exclusionData.current.concat(exclusionData.lifted).map((r) => ({
+        id: r.exclusionId, personId: r.personId, name: r.nameTC,
+        meta: { lifted: exclusionData.lifted.indexOf(r) !== -1, unknownPost: r.unknownPost, active: r.active },
+        now: { postId: r.postId, reason: r.reason, effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo, notes: r.notes, active: r.active }
+      })),
+      load: (list) => { exclusionData = list; },
+      header: () => exclusionHeaderNodes_(),
+      // 已解除的另放一節，**不刪**——要看得到「那一段時間確實生效過」
+      sections: (rows) => {
+        const live = rows.filter((r) => !r.meta.lifted);
+        const lifted = rows.filter((r) => r.meta.lifted);
+        const out = [{ title: live.length ? '生效中（' + live.length + ' 條）' : '目前沒有生效中的限制。', rows: live, off: (r) => !r.meta.active }];
+        if (lifted.length) out.push({ title: '已解除（' + lifted.length + ' 條，保留紀錄，不會刪除）', rows: lifted, off: () => true });
+        return out;
+      },
+      rowTitle: (r) => r.name + '　' + postName(r.base.postId),
+      rowTags: (r) => [
+        // 崗位表沒有這個代號 ⇒ 這條限制根本不會生效，而畫面看起來完全正常
+        r.meta.unknownPost ? make('span', { text: '崗位表沒有這個代號，這一條不會生效', className: 'tag tag-bad' }) : null,
+        r.meta.active ? null : make('span', { text: '已停用', className: 'tag' })
+      ].filter((n) => n),
+      // 已解除的不再有〔解除限制〕——按了只會令人以為要再解除一次
+      rowButtons: (r) => (r.meta.lifted ? [] : [button('解除限制', () => {
+        brFill_(r, 'effectiveTo', exclusionData.today);
+        if (r.inputs.effectiveTo) r.inputs.effectiveTo.focus();
+      }, 'secondary')]),
+      check: (r) => {
+        if (r.isNew && r.now.postIds.length === 0) return '沒有選崗位。';
+        if (!r.now.reason && (r.isNew || r.base.reason)) return '沒有填原因。';
+        if (r.now.effectiveFrom && r.now.effectiveTo && r.now.effectiveFrom > r.now.effectiveTo) return '生效日比解除日遲。';
+        return '';
+      },
+      rowNotes: (r) => [
+        // 為甚麼是「填日期」而不是「刪行」「取消啟用」，一定要講
+        !r.isNew && !r.base.effectiveTo && r.now.effectiveTo
+          ? '解除的意思是「由這一日起，可以再排他做這個崗位」。系統只會填上「解除日」，不會刪除這一行，也不會把它設成停用。'
+            + '這樣舊季度的職事表仍然看得出「那一段時間確實不應該排他」。' : '',
+        !r.isNew && r.base.active && !r.now.active
+          ? '取消「啟用」＝這一行從頭到尾都不算數（連過去的季度也會變成「當時本來可以排他」）。如果只是想解除，請用「解除限制」填日期。' : ''
+      ].filter((t) => t),
+      summary: (dirty, rows) => exclusionOverlapNodes_(dirty, rows, postName)
+        .concat([para('已經生成的職事表不會自己改。要按「儲存」系統才會重新檢查。', 'muted')])
+    });
+  }
 
+  function exclusionHeaderNodes_() {
+    const nodes = [];
     if (!exclusionData.sheetExists) {
       nodes.push(make('div', { className: 'vio vio-hard' }, [
         make('div', {
@@ -1729,281 +1656,36 @@
         })
       ]));
     }
-
-    // 規格 4.5：呢兩句一定要有，而且要逐字照抄。
-    //
-    // 混淆呢兩件事嘅後果：幹事想「呢半年唔好排佢做主席」，
-    // 就會去取消佢主席嘅資格——而嗰個係「以後永遠唔會排佢」，
-    // 而且日後想恢復嗰陣，「佢做過幾多次」呢個歷史已經斷咗。
+    // 規格 4.5：這兩句一定要有，而且要逐字照抄。混淆的後果：幹事想「這半年不要排他做主席」，
+    // 就去取消他主席的資格——而那是「以後永遠不會排他」。
     nodes.push(make('div', { className: 'warnbox' }, [
       make('div', { text: '崗位資格 = 這個人從來沒做過這個崗位。', className: 'warn-head' }),
       make('div', { text: '暫時不做 = 這個人做得到，但這一段時間不排他。', className: 'warn-head' })
     ]));
-
-    nodes.push(row([
-      button('＋ 新增一條', () => openExclusionEditor(null), '')
-    ], 'row-right'));
-    nodes.push(peopleSearchBox(keyword, (k) => openExclusions(k)));
-
-    if (exclusionData.current.length === 0) {
-      nodes.push(make('div', { text: '目前沒有生效中的限制。', className: 'muted' }));
-    } else {
-      const box = make('div', { className: 'sec' }, [
-        sectionTitle('生效中（' + exclusionData.current.length + ' 條）')
-      ]);
-      exclusionData.current.forEach((r) => box.appendChild(exclusionRow(r, false)));
-      nodes.push(box);
-    }
-
-    // 已解除嘅摺入一節，**唔刪**——要睇得返「嗰段時間確實生效過」。
-    if (exclusionData.lifted.length > 0) {
-      const box = make('div', { className: 'sec' }, [
-        sectionTitle('已解除（' + exclusionData.lifted.length + ' 條，保留紀錄，不會刪除）')
-      ]);
-      exclusionData.lifted.forEach((r) => box.appendChild(exclusionRow(r, true)));
-      nodes.push(box);
-    }
-
-    openModal('暫時不做某崗位', nodes, [button('關閉', () => closeModalAndRefresh(), '')]);
+    nodes.push(para('「生效日」留空＝即時生效。「解除日」留空＝暫時無限期（日後解除時再填，不要刪除整行）。'
+      + '「啟用」取消勾選＝這一行從頭到尾都不算數；只是解除的話請用「解除限制」。日期請用 2026-11-08 這種寫法（年-月-日）。', 'muted'));
+    nodes.push(para('原因一定要填。三個月之後，沒有原因的限制沒有人記得為甚麼，'
+      + '也就沒有人夠膽解除它。', 'muted'));
+    return nodes;
   }
 
-  function exclusionRow(r, isLifted) {
-    const box = make('div', { className: 'prop' + (isLifted ? ' is-off' : '') });
-    const head = make('div', { className: 'prop-head' });
-    head.appendChild(make('span', { text: r.nameTC }));
-    head.appendChild(make('span', { text: '　' + r.postNameTC }));
-    if (r.unknownPost) {
-      // 崗位表冇呢個代號 ⇒ 呢條限制根本唔會生效，而畫面睇落完全正常。
-      head.appendChild(make('span', {
-        text: '崗位表沒有這個代號，這一條不會生效', className: 'tag tag-bad'
-      }));
-    }
-    if (!r.active) head.appendChild(make('span', { text: '已停用', className: 'tag' }));
-    box.appendChild(head);
-
-    box.appendChild(make('div', {
-      text: (r.effectiveFrom || '（即時生效）') + ' 至 '
-        + (r.effectiveTo || '仍然生效') + '　原因：' + r.reason,
-      className: 'muted'
+  /** 摘要：同一人同一崗位的生效期間重疊——只提示，不擋。 */
+  function exclusionOverlapNodes_(dirty, rows, postName) {
+    const items = [];
+    rows.forEach((r) => {
+      if (r.isNew ? !r.personId : !r.now.active) return;
+      (r.isNew ? r.now.postIds : [r.now.postId]).forEach((postId) => items.push({ r: r, postId: postId, touched: dirty.indexOf(r) !== -1 }));
+    });
+    const range = (r) => (r.now.effectiveFrom || '即時生效') + ' 至 ' + (r.now.effectiveTo || '仍然生效');
+    const texts = [];
+    items.forEach((a, i) => items.slice(i + 1).forEach((b) => {
+      if (!(a.touched || b.touched) || a.r.personId !== b.r.personId || a.postId !== b.postId || !batchRangesOverlap_(a.r.now, b.r.now)) return;
+      texts.push(a.r.name + '　' + postName(a.postId) + '：' + range(a.r) + '，和 ' + range(b.r));
     }));
-
-    const slot = make('div', {});
-    box.appendChild(slot);
-
-    const buttons = [button('修改', () => {
-      if (slot.firstChild) { clear(slot); return; }
-      slot.appendChild(exclusionEditorFields(r));
-    }, 'link')];
-    // 已解除嘅唔會再有「解除」掣——按落去只會令人以為要再解除一次。
-    if (!isLifted) buttons.unshift(button('解除限制', () => openLiftExclusion(r), ''));
-    box.appendChild(row(buttons, 'row-right'));
-    return box;
-  }
-
-  /** 解除：直接彈日期選擇，預設今日（規格 4.5）。 */
-  function openLiftExclusion(r) {
-    const dateIn = dateInput(exclusionData.today);
-    openModal('解除限制', [
-      para('解除的意思是「由這一日起，可以再排他做這個崗位」。'),
-      make('div', { className: 'sec' }, [
-        make('div', { text: r.nameTC + '　' + r.postNameTC, className: 'vio-row' }),
-        make('div', { text: '原因：' + r.reason, className: 'vio-row' }),
-        make('div', {
-          text: '生效期間：' + (r.effectiveFrom || '（即時生效）') + ' 至 仍然生效',
-          className: 'vio-row'
-        })
-      ]),
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '解除日' }), dateIn
-      ]),
-      // 解除做成「填日期」而唔係「刪行」／「取消啟用」嘅原因，一定要講。
-      // 唔講嘅話，下一個人會覺得「刪咗佢乾淨啲」。
-      make('div', { className: 'warnbox' }, [
-        make('div', {
-          text: '系統只會填上「解除日」，不會刪除這一行，也不會把它設成停用。',
-          className: 'warn-head'
-        }),
-        make('div', {
-          text: '這樣舊季度的職事表仍然看得出「那一段時間確實不應該排他」。'
-            + '如果刪除或者停用，舊季度就會變成「當時本來可以排他」，那是錯的。',
-          className: 'lines'
-        })
-      ])
-    ], [
-      button('確定解除', () => {
-        openConfirm({
-          title: '確定要解除嗎',
-          bodyNodes: [
-            para('會改動 1 行：' + r.nameTC + '　' + r.postNameTC + '。'),
-            para('「解除日」會填成 ' + (dateIn.value.trim() || '（空白）')
-              + '，其餘欄位一格都不會改。')
-          ],
-          confirmLabel: '確定解除',
-          onConfirm: () => runAction('解除中', async () => {
-            const res = await callServerMutating('apiLiftExclusion',
-              r.exclusionId, dateIn.value.trim());
-            if (!res.ok) { showErrorModal('解除限制', new Error(res.message)); return; }
-            setStatus('已解除（解除日 ' + res.effectiveTo + '）。');
-            openExclusions('');
-          })
-        });
-      }, ''),
-      button('取消', () => renderExclusions(''), 'secondary')
-    ]);
-  }
-
-  /** 撳「修改」之後先展開嘅欄位。 */
-  function exclusionEditorFields(r) {
-    const box = make('div', { className: 'prop-opts' });
-
-    const postSel = document.createElement('select');
-    exclusionData.posts.forEach((p) => {
-      const o = document.createElement('option');
-      o.value = p.postId;
-      o.textContent = p.postNameTC;
-      if (r.postId === p.postId) o.selected = true;
-      postSel.appendChild(o);
-    });
-
-    const reasonInput = textField(r.reason, '原因（必填）');
-    const fromInput = dateInput(r.effectiveFrom || '');
-    const toInput = dateInput(r.effectiveTo || '');
-    const notesInput = textField(r.notes, '備註（可留空）');
-
-    const activeCb = document.createElement('input');
-    activeCb.type = 'checkbox';
-    activeCb.checked = r.active !== false;
-    const activeLabel = make('label', { className: 'check-row' });
-    activeLabel.appendChild(activeCb);
-    activeLabel.appendChild(make('span', {
-      text: '啟用（取消勾選＝這一行從頭到尾都不算數；只是解除的話請用「解除限制」）'
-    }));
-
-    box.appendChild(make('div', { className: 'prop-head' }, [
-      make('span', { text: '崗位' }), postSel,
-      make('span', { text: '原因' }), reasonInput
-    ]));
-    box.appendChild(make('div', { className: 'prop-head' }, [
-      make('span', { text: '生效日' }), fromInput,
-      make('span', { text: '解除日' }), toInput,
-      make('span', { text: '備註' }), notesInput
-    ]));
-    box.appendChild(activeLabel);
-
-    box.appendChild(row([button('儲存這一條', () => {
-      const payload = {
-        exclusionId: r.exclusionId,
-        personId: r.personId,
-        postId: postSel.value,
-        reason: reasonInput.value.trim(),
-        effectiveFrom: fromInput.value.trim(),
-        effectiveTo: toInput.value.trim(),
-        notes: notesInput.value.trim(),
-        active: activeCb.checked
-      };
-      const warn = [];
-      if (r.active !== false && !activeCb.checked) {
-        warn.push('取消「啟用」＝這一行從頭到尾都不算數（連過去的季度也會變成'
-          + '「當時本來可以排他」）。如果只是想解除，請用「解除限制」填日期。');
-      }
-      openConfirm({
-        title: '確定要儲存嗎',
-        bodyNodes: [para('會改動 1 行：' + r.nameTC + '　'
-          + postSel.options[postSel.selectedIndex].textContent + '。')]
-          .concat(warn.map((w) => make('div', { text: w, className: 'vio vio-warn' }))),
-        confirmLabel: '確定儲存',
-        onConfirm: () => runAction('儲存中', async () => {
-          const res = await callServerMutating('apiSaveExclusion', payload);
-          if (!res.ok) { showErrorModal('暫時不做某崗位', new Error(res.message)); return; }
-          setStatus('已儲存。');
-          openExclusions('');
-        })
-      });
-    }, '')], 'row-right'));
-
-    return box;
-  }
-
-  /** 新增一條。 */
-  function openExclusionEditor() {
-    const personSel = document.createElement('select');
-    exclusionData.people.forEach((p) => {
-      const o = document.createElement('option');
-      o.value = p.personId;
-      o.textContent = p.nameTC;
-      personSel.appendChild(o);
-    });
-
-    // 第一百零一輪批次 ZD 組：崗位可多選（每個崗位一行）
-    const postBoxes = [];
-    const postList = make('div', { className: 'excl-posts' });
-    exclusionData.posts.forEach((p) => {
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'excl-post';
-      cb.value = p.postId;
-      postBoxes.push({ cb: cb, name: p.postNameTC });
-      const line = make('label', { className: 'check-row' });
-      line.appendChild(cb);
-      line.appendChild(make('span', { text: p.postNameTC }));
-      postList.appendChild(line);
-    });
-    const allPosts = button('全選崗位', () => postBoxes.forEach((x) => { x.cb.checked = true; }), 'link');
-
-    const reasonInput = textField('', '原因（必填，例如：膝傷，暫時不能站）');
-    const fromInput = dateInput('');
-    const toInput = dateInput('');
-
-    openModal('新增一條限制', [
-      make('div', { className: 'warnbox' }, [
-        make('div', { text: '崗位資格 = 這個人從來沒做過這個崗位。', className: 'warn-head' }),
-        make('div', { text: '暫時不做 = 這個人做得到，但這一段時間不排他。', className: 'warn-head' })
-      ]),
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '誰' }), personSel
-      ]),
-      make('div', { className: 'sec' }, [sectionTitle('崗位（可多選）'), postList, row([allPosts])]),
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '原因' }), reasonInput
-      ]),
-      make('div', { className: 'prop-head' }, [
-        make('span', { text: '生效日' }), fromInput,
-        make('span', { text: '解除日' }), toInput
-      ]),
-      para('「生效日」留空＝即時生效。「解除日」留空＝暫時無限期'
-        + '（日後解除時再填，不要刪除整行）。', 'muted'),
-      para('原因一定要填。三個月之後，沒有原因的限制沒有人記得為甚麼，'
-        + '也就沒有人夠膽解除它。', 'muted')
-    ], [
-      button('加入', () => {
-        const name = personSel.options[personSel.selectedIndex].textContent;
-        const picked = postBoxes.filter((x) => x.cb.checked);
-        if (picked.length === 0) { showErrorModal('暫時不做某崗位', new Error('請最少選一個崗位。')); return; }
-        openConfirm({
-          title: '確定要加入嗎',
-          bodyNodes: [
-            para('會加入 ' + picked.length + ' 行：這一段時間不排 ' + name + ' 做「' + picked.map((x) => x.name).join('、') + '」。'),
-            para('生效日：' + (fromInput.value.trim() || '（留空＝即時生效）')
-              + '　解除日：' + (toInput.value.trim() || '（留空＝暫時無限期）')),
-            para('已經生成的職事表不會自己改。要按「儲存」系統才會重新檢查。', 'muted')
-          ],
-          confirmLabel: '確定加入',
-          onConfirm: () => runAction('加入中', async () => {
-            const res = await callServerMutating('apiAddExclusions', {
-              personId: personSel.value,
-              postIds: picked.map((x) => x.cb.value),
-              reason: reasonInput.value.trim(),
-              effectiveFrom: fromInput.value.trim(),
-              effectiveTo: toInput.value.trim()
-            });
-            if (!res.ok) { showErrorModal('暫時不做某崗位', new Error(res.message)); return; }
-            setStatus('已加入。');
-            openExclusions('');
-          })
-        });
-      }, ''),
-      button('取消', () => renderExclusions(''), 'secondary')
-    ]);
+    if (texts.length === 0) return [];
+    return [make('div', { className: 'vio vio-warn' }, [
+      make('div', { text: '以下的生效期間重疊（仍然可以儲存）：', className: 'vio-head' })
+    ].concat(texts.map((t) => make('div', { text: t, className: 'vio-row' }))))];
   }
 
 

@@ -5,6 +5,7 @@
    *
    *   ・選人：打一兩個字（中文名、英文名、別名），Enter 加入，找不到即時寫明
    *   ・伺服器說有不合格的項目 ⇒ 留在原本的畫面，最上面寫明，不合格的一行由各畫面自己標示
+   *   ・每條一行的畫面（〔暫時不做某崗位〕〔身分〕）：現有的行直接改、〔加一行〕可以重複按、一次儲存
    *   ・未儲存的改動、離開之前提示：用 Script.html 的 setModalGuard_()、requestCloseModal()
    */
 
@@ -95,5 +96,332 @@
   /** 儲存之後的一句；已經寫好但讀不到更新後的資料，要寫明「已經儲存」。 */
   function savedNoticeText_(text, res) {
     return text + (res.refreshError ? SAVED_NOT_REFRESHED_TITLE + '；關閉後再打開就會見到最新的列表。' : '');
+  }
+
+  /* ── 每條一行的多筆輸入 ─────────────────────────────────── */
+
+  /**
+   * 目前的多筆輸入畫面：{spec, rows, filter, fill, notice, error, nodes, seq}。
+   * 一行：{key, id, isNew, personId, name, base, now, meta, what（不合格的原因）, inputs, box, whatBox, noteBox}
+   */
+  let br_ = null;
+
+  /**
+   * 打開一個多筆輸入畫面。
+   * @param {Object} spec
+   *   title、saveApi、unit（'行'）、
+   *   fields: [{key, label, type: 'text'|'date'|'select'|'check'|'multi', options: [{value, label}], placeholder, only: 'new'|'old', wide, blankText, shown(row)}]
+   *   fillKeys：〔套用到所有新行〕可以一次填的欄
+   *   people()、listRows() ⇒ 現有的行 {id, personId, name, now, meta}、load(list) 儲存之後換上新資料
+   *   header() ⇒ Node[]、actions() ⇒ Node[]（底部左邊的按鈕）、below() ⇒ Node[]
+   *   sections(rows) ⇒ [{title, rows, off}]、rowTitle(row)、rowTags(row) ⇒ Node[]、rowButtons(row) ⇒ Node[]
+   *   check(row, rows) ⇒ 不合格的原因（可以是空白）、rowNotes(row) ⇒ string[]（要提醒的事）
+   *   summary(dirtyRows, rows) ⇒ Node[]（摘要另外要寫的事）
+   */
+  function openBatchRows_(spec) {
+    br_ = { spec: spec, rows: brExistingRows_(spec), filter: '', fill: {}, notice: '', error: '', nodes: {}, seq: 0 };
+    brShow_();
+  }
+
+  function brExistingRows_(spec) {
+    return spec.listRows().map((r, i) => ({
+      key: r.id || 'row' + i, id: r.id, isNew: false, personId: r.personId, name: r.name,
+      base: Object.assign({}, r.now), now: Object.assign({}, r.now), meta: r.meta || {}, what: ''
+    }));
+  }
+
+  function brFieldsOf_(row) { return br_.spec.fields.filter((f) => !f.only || f.only === (row.isNew ? 'new' : 'old')); }
+  function brChanged_(row) { return brFieldsOf_(row).filter((f) => JSON.stringify(row.now[f.key]) !== JSON.stringify(row.base[f.key])); }
+  /** 完全沒有填過的新行不算改動（按多了一次〔加一行〕也不會阻礙儲存）。 */
+  function brDirty_(row) { return brChanged_(row).length > 0 || (row.isNew && !!row.personId); }
+  function brDirtyRows_() { return br_ ? br_.rows.filter(brDirty_) : []; }
+
+  /** 一格的值 → 給人看的寫法。 */
+  function brValueText_(field, value) {
+    if (field.type === 'check') return value ? '啟用' : '停用';
+    if (field.type === 'select' || field.type === 'multi') {
+      const label = (v) => (field.options.filter((o) => o.value === v)[0] || {}).label || v;
+      return (field.type === 'multi' ? value : [value]).filter((v) => v).map(label).join('、') || '（空白）';
+    }
+    return value || '（空白）';
+  }
+
+  /** 日期一定是 2026-11-08 這種寫法，而且真的有這一日；空白可以。**純函式。** */
+  function isBatchDateOk_(text) {
+    if (!text) return true;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!m) return false;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+  }
+  /** 兩段生效期間有沒有重疊（空白＝沒有開始／結束日期）。**純函式。** */
+  function batchRangesOverlap_(a, b) {
+    return (a.effectiveFrom || '') <= (b.effectiveTo || '9999-12-31') && (b.effectiveFrom || '') <= (a.effectiveTo || '9999-12-31');
+  }
+
+  function brShow_() {
+    const spec = br_.spec;
+    br_.nodes = { count: make('span', {}), fresh: make('div', {}), list: make('div', {}) };
+    const notice = br_.notice ? make('div', { text: br_.notice, className: 'ug-notice' }) : null;
+    br_.notice = '';
+    openModal(spec.title, [batchErrorBox_(br_.error), notice].concat(spec.header()).concat([
+      row([button('加一行', () => brAddRow_(), ''), br_.nodes.count]),
+      br_.nodes.fresh,
+      peopleSearchBox(br_.filter, (k) => { br_.filter = k; brShow_(); }),
+      br_.nodes.list
+    ]).concat(spec.below ? spec.below() : []), [
+      button('儲存', () => brConfirmSave_(), '')
+    ].concat(spec.actions ? spec.actions() : []).concat([
+      button('關閉', () => requestCloseModal(closeModalKeepScreen_), 'secondary')
+    ]));
+    el('modalBackdrop').classList.add('modal-wide');
+    setModalGuard_({ count: () => brDirtyRows_().length, back: brShow_ });
+    brRenderFresh_();
+    brRenderList_();
+    brPaintCount_();
+  }
+
+  function brPaintCount_() { paintUnsavedCount_(br_.nodes.count, brDirtyRows_().length); }
+
+  /** 一行改了之後：顏色、不合格的原因、提醒。 */
+  function brPaintRow_(r) {
+    if (!r.box) return;
+    r.box.className = 'prop br-row' + (brDirty_(r) ? ' br-dirty' : '') + (r.what ? ' br-bad' : '') + (r.off ? ' is-off' : '');
+    r.whatBox.textContent = r.what;
+    r.whatBox.hidden = !r.what;
+    clear(r.noteBox);
+    br_.spec.rowNotes(r).forEach((t) => r.noteBox.appendChild(make('div', { text: t, className: 'vio vio-warn' })));
+  }
+  function brSet_(r, key, value) {
+    r.now[key] = value;
+    r.what = '';
+    brPaintRow_(r);
+    brPaintCount_();
+  }
+  /** 由按鈕（例如〔解除限制〕）填一格：畫面上的輸入框一併更新。 */
+  function brFill_(r, key, value) {
+    if (r.inputs && r.inputs[key]) r.inputs[key].value = value;
+    brSet_(r, key, value);
+  }
+
+  /** 一格的輸入元件。 */
+  function brControl_(field, value, onChange) {
+    let node;
+    const changed = () => onChange(field.type === 'check' ? node.checked : String(node.value || '').trim());
+    if (field.type === 'multi') {
+      const picked = (value || []).slice();
+      node = make('div', { className: 'br-multi' });
+      field.options.forEach((o) => {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = o.value;
+        cb.checked = picked.indexOf(o.value) !== -1;
+        cb.disabled = viewOnly_;
+        cb.addEventListener('change', () => {
+          const i = picked.indexOf(o.value);
+          if (cb.checked && i === -1) picked.push(o.value);
+          if (!cb.checked && i !== -1) picked.splice(i, 1);
+          onChange(field.options.map((x) => x.value).filter((v) => picked.indexOf(v) !== -1));
+        });
+        node.appendChild(make('label', { className: 'check-row inline' }, [cb, make('span', { text: o.label })]));
+      });
+      return node;
+    }
+    if (field.type === 'select') {
+      node = document.createElement('select');
+      const options = field.options.some((o) => o.value === value) ? field.options
+        : [{ value: value || '', label: value ? value + '（系統不認得）' : '（請選）' }].concat(field.options);
+      options.forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.value; opt.textContent = o.label; opt.selected = o.value === value;
+        node.appendChild(opt);
+      });
+      node.value = value || '';
+    } else if (field.type === 'check') {
+      node = document.createElement('input');
+      node.type = 'checkbox';
+      node.checked = !!value;
+    } else {
+      node = field.type === 'date' ? dateInput(value) : textField(value, field.placeholder);
+      node.addEventListener('input', changed);
+    }
+    node.disabled = viewOnly_;
+    node.addEventListener('change', changed);
+    return node;
+  }
+
+  function brFieldNode_(field, value, onChange, inputs) {
+    const control = brControl_(field, value, onChange);
+    if (inputs) inputs[field.key] = control;
+    const cls = 'br-field' + (field.wide ? ' br-wide' : '') + (field.type === 'multi' ? ' br-full' : '');
+    // 多個勾選各自已經是 label，外面不可以再包一層
+    return make(field.type === 'multi' ? 'div' : 'label', { className: cls }, [make('span', { text: field.label, className: 'br-label' }), control]);
+  }
+
+  /** 輸入框顯示的值。未改過的格可以用另一個顯示寫法（field.shown）；原值不變，沒有改就不會寫入。 */
+  function brShownValue_(field, r) {
+    return field.shown && r.now[field.key] === r.base[field.key] ? field.shown(r) : r.now[field.key];
+  }
+
+  /** 畫一行。 */
+  function brRowNode_(r, off) {
+    const spec = br_.spec;
+    r.off = !!off;
+    r.inputs = {};
+    r.box = make('div', {});
+    r.whatBox = make('div', { className: 'ug-notfound' });
+    r.noteBox = make('div', {});
+    const head = make('div', { className: 'prop-head' });
+    if (!r.isNew) {
+      head.appendChild(make('span', { text: spec.rowTitle(r) }));
+      spec.rowTags(r).forEach((n) => head.appendChild(n));
+    } else {
+      head.appendChild(make('span', { text: r.name || '新的一行' }));
+      if (r.personId) head.appendChild(button('改選另一位', () => { r.personId = ''; r.name = ''; brRenderFresh_(); brPaintCount_(); brFocus_(r); }, 'link'));
+    }
+    r.box.appendChild(head);
+    if (r.isNew && !r.personId) {
+      const picker = personPicker_({
+        people: spec.people, placeholder: '輸入名字（中文名、英文名或別名），按 Enter 選定',
+        onPick: (p) => { r.personId = p.personId; r.name = p.nameTC; r.what = ''; brRenderFresh_(); brPaintCount_(); brFocus_(r); }
+      });
+      r.inputs.person = picker.input;
+      r.box.appendChild(picker.input);
+      r.box.appendChild(picker.suggest);
+    }
+    r.box.appendChild(make('div', { className: 'br-fields' },
+      brFieldsOf_(r).map((f) => brFieldNode_(f, brShownValue_(f, r), (v) => brSet_(r, f.key, v), r.inputs))));
+    r.box.appendChild(r.whatBox);
+    r.box.appendChild(r.noteBox);
+    const buttons = r.isNew
+      ? [button('移除', () => { br_.rows = br_.rows.filter((x) => x !== r); brRenderFresh_(); brPaintCount_(); }, 'link')]
+      : (spec.rowButtons ? spec.rowButtons(r) : []);
+    if (buttons.length) r.box.appendChild(row(buttons, 'row row-right'));
+    brPaintRow_(r);
+    return r.box;
+  }
+
+  /** 焦點放在這一行第一個未填的地方。 */
+  function brFocus_(r) {
+    const first = r.inputs.person || brFieldsOf_(r).filter((f) => f.type !== 'multi').map((f) => r.inputs[f.key])[0];
+    if (first && first.focus) first.focus();
+  }
+
+  /** 〔加一行〕：可以重複按。 */
+  function brAddRow_() {
+    const now = {};
+    br_.spec.fields.filter((f) => f.only !== 'old').forEach((f) => { now[f.key] = f.type === 'multi' ? [] : ''; });
+    br_.seq++;
+    const r = { key: 'new' + br_.seq, id: '', isNew: true, personId: '', name: '', base: Object.assign({}, now), now: now, meta: {}, what: '' };
+    br_.rows.push(r);
+    brRenderFresh_();
+    brFocus_(r);
+  }
+
+  /** 新加的行，及「套用到所有新行」。 */
+  function brRenderFresh_() {
+    const box = clear(br_.nodes.fresh);
+    const fresh = br_.rows.filter((r) => r.isNew);
+    if (fresh.length === 0) return;
+    const fields = br_.spec.fields.filter((f) => br_.spec.fillKeys.indexOf(f.key) !== -1);
+    box.appendChild(make('div', { className: 'sec' }, [
+      sectionTitle('新加的行（' + fresh.length + ' ' + br_.spec.unit + '）'),
+      make('div', { className: 'br-fill' }, [
+        make('div', { text: '一次填到所有新行（空白的不會套用）：', className: 'muted' }),
+        make('div', { className: 'br-fields' }, fields.map((f) => brFieldNode_(f, br_.fill[f.key] || '', (v) => { br_.fill[f.key] = v; }))),
+        row([button('套用到所有新行', () => brFillAll_(), 'secondary')])
+      ])
+    ].concat(fresh.map((r) => brRowNode_(r, false)))));
+  }
+  function brFillAll_() {
+    const keys = br_.spec.fillKeys.filter((k) => br_.fill[k]);
+    if (keys.length === 0) { setStatus('請先填要套用的內容。', true); return; }
+    br_.rows.filter((r) => r.isNew).forEach((r) => { keys.forEach((k) => { r.now[k] = br_.fill[k]; }); r.what = ''; });
+    brRenderFresh_();
+    brPaintCount_();
+  }
+
+  /** 現有的行。搜尋只在畫面上篩選，不重讀；改過的行一定照樣顯示。 */
+  function brRenderList_() {
+    const box = clear(br_.nodes.list);
+    const k = br_.filter.trim().toLowerCase();
+    const shown = br_.rows.filter((r) => !r.isNew && (!k || brDirty_(r)
+      || [r.name, r.personId].concat(brFieldsOf_(r).filter((f) => f.type === 'select').map((f) => brValueText_(f, r.now[f.key])))
+        .some((t) => String(t || '').toLowerCase().indexOf(k) !== -1)));
+    br_.spec.sections(shown, !!k).forEach((s) => {
+      box.appendChild(make('div', { className: 'sec' }, [sectionTitle(s.title)].concat(s.rows.map((r) => brRowNode_(r, s.off(r))))));
+    });
+  }
+
+  /** 摘要的一行：新增甚麼，或者每一欄由甚麼改為甚麼。 */
+  function brDescribe_(r) {
+    const fields = brFieldsOf_(r);
+    if (r.isNew) {
+      return '新增：' + r.name + '　' + fields.filter((f) => f.type !== 'check' && (r.now[f.key].length > 0 || f.blankText))
+        .map((f) => f.label + '「' + (r.now[f.key].length > 0 ? brValueText_(f, r.now[f.key]) : f.blankText) + '」').join('、');
+    }
+    return br_.spec.rowTitle(r) + '：' + brChanged_(r).map((f) =>
+      f.label + '由「' + brValueText_(f, r.base[f.key]) + '」改為「' + brValueText_(f, r.now[f.key]) + '」').join('；');
+  }
+
+  /** 按〔儲存〕：先核對畫面上看得到的問題，再顯示摘要；未寫入。 */
+  function brConfirmSave_() {
+    const spec = br_.spec;
+    const dirty = brDirtyRows_();
+    if (dirty.length === 0) { setStatus('沒有改動，不用儲存。', true); return; }
+    br_.rows.forEach((r) => { r.what = ''; });
+    dirty.forEach((r) => {
+      const badDate = brFieldsOf_(r).filter((f) => f.type === 'date' && !isBatchDateOk_(r.now[f.key]))[0];
+      if (r.isNew && !r.personId) r.what = '沒有選人。';
+      else if (badDate) r.what = badDate.label + '「' + r.now[badDate.key] + '」看不懂，請用 2026-11-08 這種寫法（年-月-日）。';
+      else r.what = spec.check(r, br_.rows) || '';
+    });
+    const bad = dirty.filter((r) => r.what);
+    br_.error = bad.length === 0 ? '' : '有 ' + bad.length + ' ' + spec.unit + '未填好，未有儲存。請改正有顏色標示的一行：'
+      + bad.map((r) => (r.name || '新的一行') + '（' + r.what.replace(/。$/, '') + '）').join('、') + '。';
+    if (bad.length > 0) { brShow_(); return; }
+
+    const box = make('div', { className: 'sec' });
+    dirty.forEach((r) => {
+      box.appendChild(make('div', { text: brDescribe_(r), className: 'vio-row' }));
+      spec.rowNotes(r).forEach((t) => box.appendChild(make('div', { text: t, className: 'vio vio-warn' })));
+    });
+    openConfirm({
+      title: '確定要儲存嗎',
+      bodyNodes: [para('共 ' + dirty.length + ' ' + spec.unit + '改動：'), box].concat(spec.summary(dirty, br_.rows)),
+      confirmLabel: '確定儲存', cancelLabel: '返回繼續輸入',
+      onCancel: () => brShow_(),
+      onConfirm: () => runAction('儲存中', () => brSave_(dirty))
+    });
+  }
+
+  async function brSave_(dirty) {
+    const pick = (r, from) => brChanged_(r).reduce((o, f) => { o[f.key] = from[f.key]; return o; }, {});
+    const res = await callServerMutating(br_.spec.saveApi, {
+      quarterId: currentQuarterId,
+      adds: dirty.filter((r) => r.isNew).map((r) => Object.assign({ key: r.key, personId: r.personId }, r.now)),
+      updates: dirty.filter((r) => !r.isNew).map((r) => ({ key: r.key, id: r.id, was: pick(r, r.base), now: pick(r, r.now) }))
+    });
+    refreshInBackgroundAfterAction();
+    if (!res.ok) {
+      // 全部沒有寫入：輸入保留，不合格的一行用顏色標示
+      br_.error = res.message;
+      (res.bad || []).forEach((b) => br_.rows.filter((r) => r.key === b.key).forEach((r) => { r.what = r.what ? r.what + '；' + b.what : b.what; }));
+      brShow_();
+      return;
+    }
+    br_.error = '';
+    if (res.list) {
+      br_.spec.load(res.list);
+      br_.rows = brExistingRows_(br_.spec);
+    } else {
+      // 已經寫好，只是讀不到更新後的資料：新加的行未有編號，要重新打開才可以再改
+      br_.rows = br_.rows.filter((r) => !r.isNew);
+      br_.rows.forEach((r) => { r.base = Object.assign({}, r.now); });
+    }
+    br_.fill = {};
+    br_.notice = savedNoticeText_('已經儲存：新增 ' + res.added + ' ' + br_.spec.unit + '，修改 ' + res.updated + ' ' + br_.spec.unit + '。'
+      + (res.unchanged ? '另有 ' + res.unchanged + ' ' + br_.spec.unit + '之前已經是這個內容，沒有重複寫入。' : ''), res);
+    brShow_();
   }
 </script>

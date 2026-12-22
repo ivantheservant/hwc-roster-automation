@@ -22,7 +22,7 @@ function check(label, condition, extra) {
 
 const gas = loadGasSource([
   'Constants.gs', 'Utils.gs', 'SheetReader.gs', 'QuarterStage.gs', 'Generator.gs',
-  'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'UnavailableGrid.gs'
+  'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'BatchRows.gs', 'UnavailableGrid.gs'
 ]);
 const TZ = 'Pacific/Auckland';
 gas.Utilities = {

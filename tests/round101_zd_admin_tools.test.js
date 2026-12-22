@@ -34,7 +34,7 @@ const SELF = 'editor@example.invalid';
 function scene(opts) {
   opts = opts || {};
   const sc = buildRound75Scene({ extraFiles: ['AdminTools.gs', 'PersonIdFormat.gs', 'PreLaunchWeb.gs', 'GoLiveWizard.gs', 'ConfigSeed.gs', 'EmailTemplateSeed.gs',
-    'EmailTemplateUpdate.gs', 'WebAppPersonalLink.gs', 'PersonalLinkInMail.gs', 'WebApp.gs', 'WebAppExclusions.gs', 'WebAppRoster3Common.gs',
+    'EmailTemplateUpdate.gs', 'WebAppPersonalLink.gs', 'PersonalLinkInMail.gs', 'WebApp.gs', 'WebAppExclusions.gs', 'BatchRows.gs', 'WebAppRoster3Common.gs',
     'PreseasonPack.gs', 'UnavailableSchedule.gs', 'PersonalUnavailable.gs', 'UnavailableInvite.gs', 'SendAudience.gs', 'RolloutAudience.gs', 'PreseasonChange.gs', 'SeasonRehearsal.gs', 'CombinedSkipBackfill.gs', 'QuarterReset.gs', 'SelfTestRunner.gs'] });
   const g = sc.gas;
   g.Session = { getActiveUser: () => ({ getEmail: () => opts.self || SELF }) };
@@ -271,14 +271,17 @@ console.log('\n=== ZD9：暫時不做某崗位（崗位可多選）===');
   const g = sc.gas;
   const X = sc.C.PERSON_POST_EXCLUSIONS;
   if (!sc.ss.getSheetByName(sc.S.PERSON_POST_EXCLUSIONS)) seedSheet(sc.ss, sc.S.PERSON_POST_EXCLUSIONS, ['X'], Object.keys(X).map((k) => X[k]), []);
-  const bad = g.apiAddExclusions({ personId: 'P9701', postIds: ['READ', 'CHAIR'], reason: '', effectiveFrom: '', effectiveTo: '' });
+  // 第一百二十一輪批次 CB 組：改用多筆輸入的 `apiSaveExclusionsBatch`（舊的 `apiAddExclusions` 已刪去），原意不變
+  const add = (o) => g.apiSaveExclusionsBatch({ adds: [Object.assign({ key: 'n1', personId: 'P9701', effectiveFrom: '', effectiveTo: '' }, o)], updates: [] });
+  const bad = add({ postIds: ['READ', 'CHAIR'], reason: '' });
   check('★★★★★ 原因留空 ⇒ 一行都不寫', bad.ok === false && g.readSheet_(sc.S.PERSON_POST_EXCLUSIONS).length === 0, JSON.stringify(bad));
-  const r = g.apiAddExclusions({ personId: 'P9701', postIds: ['READ', 'CHAIR', 'READ'], reason: 'test 101', effectiveFrom: '', effectiveTo: '' });
+  const r = add({ postIds: ['READ', 'CHAIR', 'READ'], reason: 'test 101' });
   const rows = g.readSheet_(sc.S.PERSON_POST_EXCLUSIONS);
-  check('★★★★★★ 兩個崗位 ⇒ 兩行（重複的只算一次）；解除日留空＝直至另行通知', r.ok && r.exclusionIds.length === 2 && rows.length === 2
+  check('★★★★★★ 兩個崗位 ⇒ 兩行（重複的只算一次）；解除日留空＝直至另行通知', r.ok && r.added === 2 && rows.length === 2
     && rows.every((x) => String(x[X.EFFECTIVE_TO] || '') === ''), JSON.stringify(r));
-  check('★★★★ 沒有選崗位 ⇒ 拒絕', g.apiAddExclusions({ personId: 'P9701', postIds: [], reason: 'x' }).ok === false);
-  check('★★★★★ 介面：崗位用勾選（可多選）', /cb\.className = 'excl-post';/.test(read('src/ui/ScriptZone3.html')) && /callServerMutating\('apiAddExclusions'/.test(read('src/ui/ScriptZone3.html')));
+  check('★★★★ 沒有選崗位 ⇒ 拒絕', add({ postIds: [], reason: 'x' }).ok === false);
+  const z3 = read('src/ui/ScriptZone3.html');
+  check('★★★★★ 介面：崗位用勾選（可多選）', /key: 'postIds', label: '崗位（可多選）', type: 'multi'/.test(z3) && /saveApi: 'apiSaveExclusionsBatch'/.test(z3));
 }
 
 console.log('\n=== ZG：上線前檢查 ===');

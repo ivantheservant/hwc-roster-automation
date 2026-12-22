@@ -64,8 +64,11 @@ console.log('\n=== SC3 寫入位置全部經過共用函式 ===');
     && (read('src/WebAppPreQuarterEdit.gs').match(/updates\[S\.TITLE\] = sheetSafeText_/g) || []).length === 2
     && /newValues\[U\.REASON\] = sheetSafeText_/.test(read('src/WebAppUnavailable.gs'))
     && /record\[W\.REASON\] = sheetSafeText_/.test(read('src/WebAppWeightEdit.gs'))
-    && (read('src/WebAppExclusions.gs').match(/sheetSafeText_\(/g) || []).length === 4
-    && (read('src/WebAppRoles.gs').match(/sheetSafeText_\(/g) || []).length === 2);
+    // 第一百二十一輪批次 CB／CC 組：排除原因、排除備註、身分備註都經 BatchRows.gs 同一處寫入（新增及修改共用 toCell）
+    && /spec\.fields\[k\]\.type === 'text' \? sheetSafeText_\(value\) : value/.test(read('src/BatchRows.gs'))
+    && (read('src/BatchRows.gs').match(/toCell\(k, /g) || []).length === 2
+    && /label: '原因', type: 'text'/.test(read('src/WebAppExclusions.gs')) && /label: '備註', type: 'text'/.test(read('src/WebAppExclusions.gs'))
+    && /label: '備註', type: 'text'/.test(read('src/WebAppRoles.gs')));
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILURE(S)'}`);

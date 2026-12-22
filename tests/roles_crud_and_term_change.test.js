@@ -29,6 +29,9 @@ const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const backend = read('src/WebAppRoles.gs');
 const zone3 = read('src/ui/ScriptZone3.html');
 const common = read('src/ui/Script.html');
+// 第一百二十一輪批次 CC 組：單行寫入改為多筆輸入，共用部分在 BatchRows.gs／ScriptBatchInput.html（行為測試見 round121_cc_roles）
+const batch = read('src/BatchRows.gs');
+const batchUi = read('src/ui/ScriptBatchInput.html');
 
 function bodyOf(src, fnName) {
   const start = src.indexOf('function ' + fnName + '(');
@@ -113,7 +116,8 @@ console.log('\n=== C 畫面：規格指定嗰段字逐字照抄 ===');
 console.log('\n=== C 畫面永不顯示英文身分碼 ===');
 {
   check('★★★★★ 下拉嘅顯示文字用 label（中文），value 先係英文碼',
-    /o\.value = c\.roleCode;[\s\S]{0,200}?o\.textContent = c\.label;/.test(zone3));
+    /roleChoices\.map\(\(c\) => \(\{ value: c\.roleCode, label: c\.label \}\)\)/.test(zone3)
+    && /opt\.value = o\.value; opt\.textContent = o\.label;/.test(batchUi));
   check('★★★★★ 後端一律連 roleLabel 一齊回（前端唔使自己維護一份對照表）'
     + '——維護兩份就會有一日對唔上',
     /roleLabel: ROLE_LABELS_TC\[roleCode\] \|\| roleCode/.test(backend));
@@ -129,28 +133,25 @@ console.log('\n=== C 按人分組、精簡清單 ＋「修改」模式 ===');
 {
   check('★★★★★ 後端按人分組（一個人可以同時是堂委又是執事，或者卸任後再連任）',
     /byPerson\[personId\] = \{ personId: personId, nameTC: nameTC, rows: \[\] \}/.test(backend));
-  check('★★★★★ 前端唔係一次過展開全部編輯卡'
-    + '——同「不能服侍的日期」一致：撳「修改」先展開',
-    /if \(slot\.firstChild\) \{ clear\(slot\); return; \}[\s\S]{0,120}?roleEditorFields/.test(zone3));
+  // 第一百二十一輪批次 CC 組刻意改動：Ivan 要求每個身分一行，直接修改，不用逐個按「修改」再逐個儲存
+  check('★★★★★ 前端每個身分一行直接修改，一次儲存', /openBatchRows_\(\{\s*title: '身分（堂委／執事）', saveApi: 'apiSaveRolesBatch'/.test(zone3));
   check('★★★★ 有「現任」判斷（Active 而且今日喺生效期內）',
     /current: active && \(!from \|\| from <= today\) && \(!to \|\| to >= today\)/.test(backend));
 }
 
 console.log('\n=== C 單行寫入：四條區三規矩 ===');
 {
-  const save = bodyOf(backend, 'apiSaveRole');
-  const add = bodyOf(backend, 'addRoleLocked_');
+  const save = bodyOf(batch, 'writeBatchRows_');
   check('★★★★★ 改一行用 writeRowFields_（只改該行該欄，唔整行覆寫）',
-    /writeRowFields_\(opened\.sheet, opened\.headers, found\.sheetRow, newValues\)/.test(save));
+    /writeRowFields_\(opened\.sheet, opened\.headers, u\.sheetRow, after\)/.test(save));
   check('★★★★★ 用 ID 重新搵列號，唔信前端傳嚟嗰個',
-    /findRowById_\(SHEETS\.ROLES, R\.ROLE_ASSIGNMENT_ID, roleId\)/.test(save));
+    /indexSheetRowsById_\(spec\.sheetName, spec\.idColumn\)/.test(save));
   check('★★★★★ AuditLog 有 old 同 new 兩邊'
     + '——只記新值嘅話，日後查「究竟改咗啲乜」就要靠估',
-    /oldValue: describeFields_\(found\.record, FIELDS\)/.test(save)
-    && /newValue: describeFields_\(newValues, FIELDS\)/.test(save));
-  check('★★★★ 新增亦寫 AuditLog', /action: 'ROLE_ADD'/.test(add));
+    /describeFields_\(before, Object\.keys\(before\)\), describeFields_\(after, Object\.keys\(after\)\)/.test(save));
+  check('★★★★ 新增亦寫 AuditLog', /add: 'ROLE_ADD'/.test(backend) && /audit\(spec\.actions\.add/.test(save));
   check('★★★★★ 冇「刪除」掣（停用＝Active，卸任＝填生效至）',
-    !/apiDeleteRole|button\('刪除'/.test(backend + zone3));
+    !/apiDeleteRole|button\('刪除'/.test(backend + zone3 + batchUi));
 }
 
 console.log('\n=== C 輸入驗證：日期同身分 ===');
@@ -186,12 +187,13 @@ console.log('\n=== C 呼叫層：讀寫分流（階段 A 嗰條白名單）===')
   ['apiListRoles', 'apiRolesTermChangePlan', 'apiRoleOverview'].forEach((n) => {
     check('★★★★ ' + n + ' 喺唯讀白名單', readOnly.indexOf(n) !== -1);
   });
-  ['apiSaveRole', 'apiAddRole', 'apiRolesTermChangeExecute'].forEach((n) => {
+  ['apiSaveRolesBatch', 'apiRolesTermChangeExecute'].forEach((n) => {
     check('★★★★★ ' + n + ' **唔喺**白名單（佢哋會寫入）',
       readOnly.indexOf(n) === -1);
     check('★★★★★ 而且前端用 callServerMutating() 叫佢'
       + '——唔係嘅話，寫完之後區二嘅「還有 N 項未做」會停喺舊數',
-      zone3.indexOf("callServerMutating('" + n + "'") !== -1);
+      zone3.indexOf("callServerMutating('" + n + "'") !== -1
+      || (zone3.indexOf("saveApi: '" + n + "'") !== -1 && batchUi.indexOf('callServerMutating(br_.spec.saveApi') !== -1));
   });
 }
 

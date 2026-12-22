@@ -12693,10 +12693,10 @@ const MUTATIONS = [
   },
   {
     id: "zd-excl-partial",
-    why: "多選崗位不先驗證全部",
+    why: "選了多個崗位只寫第一個",
     file: "src/WebAppExclusions.gs",
-    find: "  if (postIds.length === 0) return { ok: false, message: '請最少選一個崗位。', exclusionIds: [] };",
-    replace: "  if (postIds.length === 0) return { ok: false, message: '請最少選一個崗位。', exclusionIds: [] };\n  postIds.length = 1;",
+    find: ".filter(function (x, i, all) { return x && all.indexOf(x) === i; })",
+    replace: ".filter(function (x, i, all) { return x && all.indexOf(x) === i; }).slice(0, 1)",
     tests: ["tests/round101_zd_admin_tools.test.js"]
   },
   {
@@ -14704,8 +14704,8 @@ const MUTATIONS = [
     id: "uc-viewonly-open",
     why: "只可查看的人〔複製訊息〕沒有變灰",
     file: "src/ui/Script.html",
-    find: "    /^複製訊息$/\n  ];",
-    replace: "    /^（略）$/\n  ];",
+    find: "    /^複製訊息$/,\n",
+    replace: "    /^（略）$/,\n",
     tests: ["tests/round112_uc_copy_message.test.js"]
   },
   {
@@ -16402,9 +16402,9 @@ const MUTATIONS = [
   {
     id: "z119_ac_after",
     why: "寫好之後讀不到列表就變成儲存失敗",
-    file: "src/UnavailableGrid.gs",
+    file: "src/BatchRows.gs",
     find: "    if (!out.list) out.refreshError = err.message;",
-    replace: "    if (!out.list) throw err;",
+    replace: "    throw err;",
     tests: ["tests/round119_ac_grid.test.js"]
   },
   {
@@ -16563,8 +16563,8 @@ const MUTATIONS = [
     id: "z119_ad_role",
     why: "加入身分沒有加鎖",
     file: "src/WebAppRoles.gs",
-    find: "  return withMutationLock_('加入身分', function () { return addRoleLocked_(payload); });",
-    replace: "  return addRoleLocked_(payload);",
+    find: "  const saved = withMutationLock_('儲存身分', function () {\n    return writeBatchRows_(roleBatchSpec_(timezone), p, timezone);\n  });",
+    replace: "  const saved = writeBatchRows_(roleBatchSpec_(timezone), p, timezone);",
     tests: ["tests/round119_ad_locks.test.js"]
   },
   {
@@ -17430,6 +17430,238 @@ const MUTATIONS = [
     find: "(res.refreshError ? SAVED_NOT_REFRESHED_TITLE",
     replace: "(false ? SAVED_NOT_REFRESHED_TITLE",
     tests: ["tests/round121_ca_grid_posts.test.js"]
+  },
+  {
+    id: "z121_cb_allornone",
+    why: "有不合格的一行仍然寫入其餘的行",
+    file: "src/BatchRows.gs",
+    find: "  if (plan.bad.length > 0) {",
+    replace: "  if (false) {",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_stale",
+    why: "打開畫面之後有人改過同一格，直接蓋過",
+    file: "src/BatchRows.gs",
+    find: "      if (inputBatchValue_(field, (u.was || {})[k]) !== current[id][k]) {",
+    replace: "      if (false) {",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_duprow",
+    why: "同一行在同一次改動出現兩次沒有擋住",
+    file: "src/BatchRows.gs",
+    find: "    if (seen[id]) {",
+    replace: "    if (false) {",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_repeat",
+    why: "重複送出時多寫一行",
+    file: "src/BatchRows.gs",
+    find: "      if (existing[signature(values)]) { unchanged++; return; }\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_onlychanged",
+    why: "沒有改變的格也寫入",
+    file: "src/BatchRows.gs",
+    find: "      if (value === current[id][k]) return;\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_unknownperson",
+    why: "名單以外的人沒有擋住",
+    file: "src/BatchRows.gs",
+    find: "    if (personId && !nameIndex[personId]) {",
+    replace: "    if (false) {",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_field",
+    why: "可以修改不應該修改的欄位",
+    file: "src/BatchRows.gs",
+    find: "      if (!field) { stale = '有不可以修改的欄位'; return; }",
+    replace: "      if (!field) return;",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_formula",
+    why: "新行的文字沒有防止變成公式",
+    file: "src/BatchRows.gs",
+    find: "spec.fields[k].type === 'text' ? sheetSafeText_(value) : value",
+    replace: "value",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_lift_action",
+    why: "解除沒有記為 EXCLUSION_LIFT",
+    file: "src/BatchRows.gs",
+    find: "audit(lifted ? spec.actions.lift : spec.actions.update",
+    replace: "audit(spec.actions.update",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_lock",
+    why: "儲存沒有拿鎖",
+    file: "src/WebAppExclusions.gs",
+    find: "  const saved = withMutationLock_('暫時不做某崗位', function () {\n    return writeBatchRows_(exclusionBatchSpec_(timezone), p, timezone);\n  });",
+    replace: "  const saved = writeBatchRows_(exclusionBatchSpec_(timezone), p, timezone);",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_oldreason",
+    why: "原本沒有原因的舊行不可以解除",
+    file: "src/WebAppExclusions.gs",
+    find: "touched('reason') ? values :",
+    replace: "true ? values :",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_post",
+    why: "崗位不在崗位表仍然寫入",
+    file: "src/WebAppExclusions.gs",
+    find: "touched('postId') && !postNames[values.postId]",
+    replace: "false",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_guard",
+    why: "只可查看的人可以儲存",
+    file: "src/WebAppExclusions.gs",
+    find: "function apiSaveExclusionsBatch(payload) {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiSaveExclusionsBatch(payload) {",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_fill",
+    why: "套用到所有新行把空白的也套用",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    const keys = br_.spec.fillKeys.filter((k) => br_.fill[k]);",
+    replace: "    const keys = br_.spec.fillKeys.slice();",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_fillold",
+    why: "套用到所有新行連現有的行也改了",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    br_.rows.filter((r) => r.isNew).forEach((r) => { keys",
+    replace: "    br_.rows.forEach((r) => { keys",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_filter",
+    why: "搜尋時未儲存的行看不到",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "(!k || brDirty_(r)\n",
+    replace: "(!k\n",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_baddate",
+    why: "不存在的日期沒有擋住",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);",
+    replace: "    return true;",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_guardui",
+    why: "有未儲存的改動，關閉之前沒有提示",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    setModalGuard_({ count: () => brDirtyRows_().length, back: brShow_ });\n",
+    replace: "    setModalGuard_(null);\n",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_badmark",
+    why: "伺服器拒絕之後不合格的一行沒有標示",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "r.what = r.what ? r.what + '；' + b.what : b.what;",
+    replace: "r.what = '';",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_sendall",
+    why: "修改時把沒有改變的欄也送出",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    const pick = (r, from) => brChanged_(r)",
+    replace: "    const pick = (r, from) => brFieldsOf_(r)",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_resend",
+    why: "已儲存而讀取失敗時，新行仍然當作未儲存",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "      br_.rows = br_.rows.filter((r) => !r.isNew);\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_rebase",
+    why: "已儲存而讀取失敗時，修改仍然當作未儲存",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "      br_.rows.forEach((r) => { r.base = Object.assign({}, r.now); });\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_picked",
+    why: "取消勾選崗位沒有作用",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "          if (!cb.checked && i !== -1) picked.splice(i, 1);\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_viewonly",
+    why: "只可查看的人可以在畫面上輸入",
+    file: "src/ui/ScriptBatchInput.html",
+    find: "    node.disabled = viewOnly_;\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_overlap",
+    why: "摘要沒有提示重疊",
+    file: "src/ui/ScriptZone3.html",
+    find: "    if (texts.length === 0) return [];",
+    replace: "    return [];",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_overlapoff",
+    why: "停用的行也當作重疊",
+    file: "src/ui/ScriptZone3.html",
+    find: "      if (r.isNew ? !r.personId : !r.now.active) return;\n",
+    replace: "",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_liftwrite",
+    why: "解除限制填的不是今日",
+    file: "src/ui/ScriptZone3.html",
+    find: "brFill_(r, 'effectiveTo', exclusionData.today)",
+    replace: "brFill_(r, 'effectiveTo', '')",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_liftedbtn",
+    why: "已解除的行仍然有解除限制",
+    file: "src/ui/ScriptZone3.html",
+    find: "rowButtons: (r) => (r.meta.lifted ? []",
+    replace: "rowButtons: (r) => (false ? []",
+    tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z121_cb_blockadd",
+    why: "只可查看的人可以按加一行",
+    file: "src/ui/Script.html",
+    find: "    /^加一行$/, /^加一位$/\n",
+    replace: "    /^加一位$/\n",
+    tests: ["tests/round121_cb_exclusions.test.js"]
   }
 ];
 

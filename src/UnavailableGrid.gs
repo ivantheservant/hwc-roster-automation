@@ -421,16 +421,5 @@ function writeUnavailableGrid_(quarterId, changes) {
  * @returns {{list: ?Object, staffingNote: string, refreshError: string}}
  */
 function readUnavailableAfterSave_(quarterId) {
-  const out = { list: null, staffingNote: '', refreshError: '' };
-  beginSheetReadMemo_();
-  try {
-    out.list = buildUnavailableList_(quarterId, '');
-    out.staffingNote = readStaffingChangeNote_(quarterId);
-  } catch (err) {
-    log_('WARN', '已經儲存，但讀不到更新後的列表：' + err.message);
-    if (!out.list) out.refreshError = err.message;
-  } finally {
-    endSheetReadMemo_();
-  }
-  return out;
+  return readAfterBatchSave_(quarterId, function () { return buildUnavailableList_(quarterId, ''); });
 }

@@ -10,7 +10,7 @@ const { loadGasSource } = require('./helpers/gas_loader.js');
 
 const gas = loadGasSource([
   'Constants.gs', 'Utils.gs', 'SheetReader.gs', 'QuarterStage.gs',
-  'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'UnavailableGrid.gs'
+  'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'BatchRows.gs', 'UnavailableGrid.gs'
 ]);
 
 let fail = 0;

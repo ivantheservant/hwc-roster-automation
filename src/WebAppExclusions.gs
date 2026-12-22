@@ -37,98 +37,97 @@ function apiListExclusions(keyword) {
   assertWebAppRequestAllowed_('apiListExclusions');
   beginSheetReadMemo_();
   try {
-    const X = COLUMNS.PERSON_POST_EXCLUSIONS;
-    const M = COLUMNS.NAME_MAPPING;
-    const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-    const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
-
-    let raw = [];
-    let sheetExists = true;
-    try {
-      raw = readOptionalSheet_(SHEETS.PERSON_POST_EXCLUSIONS);
-    } catch (err) {
-      sheetExists = false;
-      log_('INFO', 'PersonPostExclusions 工作表未建立：' + err.message);
-    }
-
-    const nameIndex = buildPersonNameIndex_();
-    const postNames = {};
-    const posts = [];
-    readPosts_().forEach(function (row) {
-      const postId = String(row[COLUMNS.POSTS.POST_ID] || '').trim();
-      if (!postId) return;
-      const nameTC = String(row[COLUMNS.POSTS.POST_NAME_TC] || '').trim() || postId;
-      postNames[postId] = nameTC;
-      posts.push({ postId: postId, postNameTC: nameTC });
-    });
-
-    const people = [];
-    readSheet_(SHEETS.NAME_MAPPING).forEach(function (row) {
-      const id = String(row[M.PERSON_ID] || '').trim();
-      if (!id) return;
-      if (!isTrueValue_(row[M.ACTIVE])) return;
-      people.push({ personId: id, nameTC: String(row[M.NAME_TC] || '').trim() || id });
-    });
-    people.sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; });
-
-    const current = [];
-    const lifted = [];
-    raw.forEach(function (row) {
-      const personId = String(row[X.PERSON_ID] || '').trim();
-      const postId = String(row[X.POST_ID] || '').trim();
-      if (!personId || !postId) return;
-      const nameTC = nameIndex[personId] || personId;
-      if (!matchesPeopleSearch_(keyword, [nameTC, personId, postNames[postId] || postId])) return;
-
-      const to = toDateString_(row[X.EFFECTIVE_TO], timezone);
-      const item = {
-        exclusionId: String(row[X.EXCLUSION_ID] || '').trim(),
-        personId: personId,
-        nameTC: nameTC,
-        postId: postId,
-        // 崗位表冇呢個 postId ⇒ **標出嚟**，唔可以只顯示個代號當冇事：
-        // 打錯 PostID 嘅話，呢條限制根本唔會生效，而畫面睇落完全正常。
-        postNameTC: postNames[postId] || postId,
-        unknownPost: !postNames[postId],
-        reason: String(row[X.REASON] || '').trim(),
-        effectiveFrom: toDateString_(row[X.EFFECTIVE_FROM], timezone),
-        effectiveTo: to,
-        active: isTrueValue_(row[X.ACTIVE]),
-        notes: String(row[X.NOTES] || '').trim()
-      };
-      // 已解除 ＝ EffectiveTo 早過今日。**唔係**「Active=FALSE」——
-      // 見檔頭：兩者對舊季度嘅意思完全唔同。
-      if (to && to < today) lifted.push(item);
-      else current.push(item);
-    });
-
-    const byName = function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; };
-    current.sort(byName);
-    lifted.sort(byName);
-
-    return {
-      ok: true,
-      sheetExists: sheetExists,
-      today: today,
-      current: current,
-      lifted: lifted,
-      people: people,
-      posts: posts
-    };
+    return buildExclusionList_(keyword);
   } finally {
     endSheetReadMemo_();
   }
 }
 
 /**
+ * 列表的內容（`apiListExclusions()` 及儲存之後的回覆共用）。**只讀；讀表快取由呼叫端開關。**
+ * @param {string=} keyword 姓名／編號搜尋
+ * @returns {Object}
+ */
+function buildExclusionList_(keyword) {
+  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
+  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
+  const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
+
+  let raw = [];
+  let sheetExists = true;
+  try {
+    raw = readOptionalSheet_(SHEETS.PERSON_POST_EXCLUSIONS);
+  } catch (err) {
+    sheetExists = false;
+    log_('INFO', 'PersonPostExclusions 工作表未建立：' + err.message);
+  }
+
+  const nameIndex = buildPersonNameIndex_();
+  const postNames = {};
+  const posts = [];
+  readPosts_().forEach(function (row) {
+    const postId = String(row[COLUMNS.POSTS.POST_ID] || '').trim();
+    if (!postId) return;
+    const nameTC = String(row[COLUMNS.POSTS.POST_NAME_TC] || '').trim() || postId;
+    postNames[postId] = nameTC;
+    posts.push({ postId: postId, postNameTC: nameTC });
+  });
+
+  const current = [];
+  const lifted = [];
+  raw.forEach(function (row) {
+    const personId = String(row[X.PERSON_ID] || '').trim();
+    const postId = String(row[X.POST_ID] || '').trim();
+    if (!personId || !postId) return;
+    const nameTC = nameIndex[personId] || personId;
+    if (!matchesPeopleSearch_(keyword, [nameTC, personId, postNames[postId] || postId])) return;
+
+    const to = toDateString_(row[X.EFFECTIVE_TO], timezone);
+    const item = {
+      exclusionId: String(row[X.EXCLUSION_ID] || '').trim(),
+      personId: personId,
+      nameTC: nameTC,
+      postId: postId,
+      // 崗位表冇呢個 postId ⇒ **標出嚟**，唔可以只顯示個代號當冇事：
+      // 打錯 PostID 嘅話，呢條限制根本唔會生效，而畫面睇落完全正常。
+      postNameTC: postNames[postId] || postId,
+      unknownPost: !postNames[postId],
+      reason: String(row[X.REASON] || '').trim(),
+      effectiveFrom: toDateString_(row[X.EFFECTIVE_FROM], timezone),
+      effectiveTo: to,
+      active: isTrueValue_(row[X.ACTIVE]),
+      notes: String(row[X.NOTES] || '').trim()
+    };
+    // 已解除 ＝ EffectiveTo 早過今日。**唔係**「Active=FALSE」——
+    // 見檔頭：兩者對舊季度嘅意思完全唔同。
+    if (to && to < today) lifted.push(item);
+    else current.push(item);
+  });
+
+  const byName = function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; };
+  current.sort(byName);
+  lifted.sort(byName);
+
+  return {
+    ok: true,
+    sheetExists: sheetExists,
+    today: today,
+    current: current,
+    lifted: lifted,
+    people: readPeopleForPicker_(),
+    posts: posts
+  };
+}
+
+/**
  * 共用：驗一行排除嘅輸入。
  * @param {Object} p {personId, postId, reason, effectiveFrom, effectiveTo}
  * @param {string} timezone
- * @returns {{ok: boolean, message: string, values: Object}}
+ * @returns {{ok: boolean, what: string, message: string, values: Object}}
  */
 function validateExclusionInput_(p, timezone) {
   const bad = function (what, actions) {
-    return { ok: false, message: buildThreePartMessage_(what, '甚麼都沒有改動。', actions), values: {} };
+    return { ok: false, what: what, message: buildThreePartMessage_(what, '甚麼都沒有改動。', actions), values: {} };
   };
 
   const personId = String(p.personId || '').trim();
@@ -181,245 +180,70 @@ function validateExclusionInput_(p, timezone) {
   };
 }
 
-/** `ExclusionID` 用 `EXCL-<時間戳>-<序號>`。 */
-function allocateExclusionId_(existingIds) {
-  const base = 'EXCL-' + compactTimestamp_();
-  let n = 1;
-  while (existingIds[base + '-' + n]) n++;
-  return base + '-' + n;
-}
-
-/** 讀出全部已用嘅 `ExclusionID`。 */
-function readExistingExclusionIds_() {
-  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
-  const ids = {};
-  try {
-    readOptionalSheet_(SHEETS.PERSON_POST_EXCLUSIONS).forEach(function (row) {
-      const id = String(row[X.EXCLUSION_ID] || '').trim();
-      if (id) ids[id] = true;
-    });
-  } catch (err) {
-    log_('INFO', 'PersonPostExclusions 工作表未建立，視為沒有任何 ID：' + err.message);
-  }
-  return ids;
-}
-
 /**
- * 新增一條限制。**會寫入。**
- * @param {Object} payload {personId, postId, reason, effectiveFrom, effectiveTo, notes}
+ * 第一百二十一輪批次 CB 組：多筆輸入的欄位及核對規則（見 `BatchRows.gs`）。
+ * @param {string} timezone 時區
  * @returns {Object}
  */
-function apiAddExclusion(payload) {
-  assertWebAppRequestAllowed_();
-  // 第一百一十九輪批次 AD 組：兩個動作同時加行會寫在同一行，後一個蓋過前一個 ⇒ 加鎖
-  return withMutationLock_('暫時不做某崗位', function () { return addExclusionLocked_(payload); });
-}
-
-/** `apiAddExclusion()` 的內容（在鎖之內執行）。 */
-function addExclusionLocked_(payload) {
-  const p = payload || {};
+function exclusionBatchSpec_(timezone) {
   const X = COLUMNS.PERSON_POST_EXCLUSIONS;
-  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-
-  const check = validateExclusionInput_(p, timezone);
-  if (!check.ok) return { ok: false, message: check.message };
-  const v = check.values;
-
-  const opened = openSheetForEdit_(SHEETS.PERSON_POST_EXCLUSIONS);
-  const exclusionId = allocateExclusionId_(readExistingExclusionIds_());
-
-  const record = {};
-  record[X.EXCLUSION_ID] = exclusionId;
-  record[X.PERSON_ID] = v.personId;
-  record[X.POST_ID] = v.postId;
-  record[X.REASON] = sheetSafeText_(v.reason);   // 第一百零九輪批次 SC 組：不可以變成公式
-  record[X.EFFECTIVE_FROM] = v.effectiveFrom;
-  record[X.EFFECTIVE_TO] = v.effectiveTo;
-  record[X.ACTIVE] = true;
-  record[X.NOTES] = sheetSafeText_(String(p.notes || '').trim());
-
-  appendRowFields_(opened.sheet, opened.headers, record);
   const nameIndex = buildPersonNameIndex_();
-  writeZone3Audit_({
-    action: 'EXCLUSION_ADD',
-    targetSheet: SHEETS.PERSON_POST_EXCLUSIONS,
-    targetKey: exclusionId,
-    oldValue: '（新增）',
-    newValue: describeFields_(record,
-      [X.PERSON_ID, X.POST_ID, X.REASON, X.EFFECTIVE_FROM, X.EFFECTIVE_TO, X.ACTIVE]),
-    notes: (nameIndex[v.personId] || v.personId) + '　' + v.postId
+  const postNames = {};
+  readPosts_().forEach(function (row) {
+    const id = String(row[COLUMNS.POSTS.POST_ID] || '').trim();
+    if (id) postNames[id] = String(row[COLUMNS.POSTS.POST_NAME_TC] || '').trim() || id;
   });
-
-  return { ok: true, exclusionId: exclusionId, nameTC: nameIndex[v.personId] || v.personId };
+  return {
+    sheetName: SHEETS.PERSON_POST_EXCLUSIONS,
+    idColumn: X.EXCLUSION_ID,
+    idPrefix: 'EXCL',
+    personColumn: X.PERSON_ID,
+    fields: {
+      postId: { column: X.POST_ID, label: '崗位', type: 'text' },
+      reason: { column: X.REASON, label: '原因', type: 'text' },
+      effectiveFrom: { column: X.EFFECTIVE_FROM, label: '生效日', type: 'date' },
+      effectiveTo: { column: X.EFFECTIVE_TO, label: '解除日', type: 'date' },
+      active: { column: X.ACTIVE, label: '啟用', type: 'bool' },
+      notes: { column: X.NOTES, label: '備註', type: 'text' }
+    },
+    // 解除 ＝ 只填 EffectiveTo（見檔頭）；只有這一欄由空白改為有值，就在 AuditLog 記為解除
+    actions: { add: 'EXCLUSION_ADD', update: 'EXCLUSION_UPDATE', liftKey: 'effectiveTo', lift: 'EXCLUSION_LIFT' },
+    emptyExpandText: '沒有選崗位',
+    // 一行可以選多個崗位：每個崗位寫一筆
+    expand: function (add) {
+      return (Array.isArray(add.postIds) ? add.postIds : []).map(function (x) { return String(x || '').trim(); })
+        .filter(function (x, i, all) { return x && all.indexOf(x) === i; })
+        .map(function (postId) { return Object.assign({}, add, { postId: postId, active: true }); });
+    },
+    validate: function (values, changed) {
+      const touched = function (k) { return !changed || changed.indexOf(k) !== -1; };
+      // 舊紀錄本身沒有原因、這次又沒有改原因 ⇒ 不擋（否則連解除也做不到）
+      const input = touched('reason') ? values : Object.assign({}, values, { reason: values.reason || '（原本沒有填）' });
+      const check = validateExclusionInput_(input, timezone);
+      if (!check.ok) return check;
+      if (touched('postId') && !postNames[values.postId]) return { ok: false, what: '崗位「' + values.postId + '」不在崗位表內' };
+      return check;
+    },
+    describe: function (values) {
+      return (nameIndex[values.personId] || values.personId) + '　' + (postNames[values.postId] || values.postId);
+    }
+  };
 }
 
 /**
- * 改一條限制。**會寫入。**
- * @param {Object} payload {exclusionId, personId, postId, reason, effectiveFrom, effectiveTo, active, notes}
- * @returns {Object}
+ * 〔暫時不做某崗位〕▸〔儲存〕：一次寫入全部新增及修改。**會寫入。**
+ *
+ * 有任何一行不合格就全部不寫。生效期間重疊只在畫面的摘要提示，不擋。
+ * @param {{quarterId: string, adds: Object[], updates: Object[]}} payload 格式見 `planBatchRows_()`
+ * @returns {Object} {ok, message, bad, added, updated, unchanged, list, staffingNote, refreshError}
  */
-function apiSaveExclusion(payload) {
+function apiSaveExclusionsBatch(payload) {
   assertWebAppRequestAllowed_();
   const p = payload || {};
-  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
   const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-
-  const exclusionId = String(p.exclusionId || '').trim();
-  if (!exclusionId) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_('沒有指定要改哪一條。', '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次'])
-    };
-  }
-
-  const check = validateExclusionInput_(p, timezone);
-  if (!check.ok) return { ok: false, message: check.message };
-  const v = check.values;
-
-  const found = findRowById_(SHEETS.PERSON_POST_EXCLUSIONS, X.EXCLUSION_ID, exclusionId);
-  if (found.sheetRow === -1) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '找不到要改的那一條（' + exclusionId + '）。',
-        '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次', '可能有人剛剛在試算表改動過這張工作表'])
-    };
-  }
-
-  const opened = openSheetForEdit_(SHEETS.PERSON_POST_EXCLUSIONS);
-  const FIELDS = [X.PERSON_ID, X.POST_ID, X.REASON, X.EFFECTIVE_FROM, X.EFFECTIVE_TO, X.ACTIVE, X.NOTES];
-
-  const newValues = {};
-  newValues[X.PERSON_ID] = v.personId;
-  newValues[X.POST_ID] = v.postId;
-  newValues[X.REASON] = sheetSafeText_(v.reason);   // 第一百零九輪批次 SC 組：不可以變成公式
-  newValues[X.EFFECTIVE_FROM] = v.effectiveFrom;
-  newValues[X.EFFECTIVE_TO] = v.effectiveTo;
-  newValues[X.ACTIVE] = p.active !== false;
-  newValues[X.NOTES] = sheetSafeText_(String(p.notes || '').trim());
-
-  writeRowFields_(opened.sheet, opened.headers, found.sheetRow, newValues);
-  writeZone3Audit_({
-    action: 'EXCLUSION_UPDATE',
-    targetSheet: SHEETS.PERSON_POST_EXCLUSIONS,
-    targetKey: exclusionId,
-    oldValue: describeFields_(found.record, FIELDS),
-    newValue: describeFields_(newValues, FIELDS)
+  const saved = withMutationLock_('暫時不做某崗位', function () {
+    return writeBatchRows_(exclusionBatchSpec_(timezone), p, timezone);
   });
-
-  return { ok: true, exclusionId: exclusionId };
-}
-
-/**
- * 解除一條限制。**只填 `EffectiveTo`，唔掂任何其他欄。**
- *
- * ⚠️ 特登做成一個獨立 API 而唔係叫呼叫端用 `apiSaveExclusion()`：
- * 「解除」係一個有明確語意嘅動作，做成獨立入口就可以
- *   ・喺 `AuditLog` 記成 `EXCLUSION_LIFT`（日後一句 filter 就查得晒）
- *   ・**結構上**保證佢唔會順手改到 `Active` 或者原因
- * 而唔係靠呼叫端記得「解除嗰陣唔好改其他嘢」。
- *
- * @param {string} exclusionId
- * @param {string} liftDateRaw 解除日（預設今日）
- * @returns {Object}
- */
-function apiLiftExclusion(exclusionId, liftDateRaw) {
-  assertWebAppRequestAllowed_();
-  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
-  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-
-  const id = String(exclusionId || '').trim();
-  if (!id) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_('沒有指定要解除哪一條。', '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次'])
-    };
-  }
-
-  const parsed = parseOfficerDateInput_(liftDateRaw, timezone);
-  if (!parsed.ok) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '解除日期「' + (parsed.rawText || String(liftDateRaw || '（空白）')) + '」看不懂。',
-        '甚麼都沒有改動。',
-        ['請用 2026-11-08 這種寫法（年-月-日）',
-          '這一日之後，這個人就可以再被排到那個崗位'])
-    };
-  }
-
-  const found = findRowById_(SHEETS.PERSON_POST_EXCLUSIONS, X.EXCLUSION_ID, id);
-  if (found.sheetRow === -1) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '找不到要解除的那一條（' + id + '）。', '甚麼都沒有改動。',
-        ['重新整理這一頁再試一次'])
-    };
-  }
-
-  const from = toDateString_(found.record[X.EFFECTIVE_FROM], timezone);
-  if (from && parsed.dateStr < from) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '解除日（' + parsed.dateStr + '）比生效日（' + from + '）還要早。',
-        '甚麼都沒有改動。',
-        ['檢查解除日期有沒有打錯',
-          '如果這一條根本不應該存在，請改用「修改」把「啟用」取消'
-            + '——那個意思是「這一行從頭到尾都不算數」'])
-    };
-  }
-
-  const opened = openSheetForEdit_(SHEETS.PERSON_POST_EXCLUSIONS);
-  const updates = {};
-  updates[X.EFFECTIVE_TO] = parsed.dateStr;
-  writeRowFields_(opened.sheet, opened.headers, found.sheetRow, updates);
-
-  const nameIndex = buildPersonNameIndex_();
-  const personId = String(found.record[X.PERSON_ID] || '').trim();
-  writeZone3Audit_({
-    action: 'EXCLUSION_LIFT',
-    targetSheet: SHEETS.PERSON_POST_EXCLUSIONS,
-    targetKey: id,
-    oldValue: X.EFFECTIVE_TO + '=' + displayCellValue_(found.record[X.EFFECTIVE_TO], '（空白，仍然生效）'),
-    newValue: X.EFFECTIVE_TO + '=' + parsed.dateStr,
-    notes: (nameIndex[personId] || personId) + '　'
-      + String(found.record[X.POST_ID] || '') + '　解除限制'
-  });
-
-  return { ok: true, exclusionId: id, effectiveTo: parsed.dateStr };
-}
-
-/**
- * 第一百零一輪批次 ZD 組：〔暫時不做某崗位〕新增——崗位可多選（每個崗位一行，同一個人、原因、生效日、解除日）。
- * 先逐個崗位驗證，全部合格才寫（不會只寫了一半）。解除日可留空＝直至另行通知。
- * @param {{personId: string, postIds: string[], reason: string, effectiveFrom: string, effectiveTo: string}} payload
- * @returns {{ok: boolean, message: string, exclusionIds: string[]}}
- */
-function apiAddExclusions(payload) {
-  assertWebAppRequestAllowed_();
-  const p = payload || {};
-  const postIds = (Array.isArray(p.postIds) ? p.postIds : []).map(function (x) { return String(x || '').trim(); })
-    .filter(function (x, i, a) { return x && a.indexOf(x) === i; });
-  if (postIds.length === 0) return { ok: false, message: '請最少選一個崗位。', exclusionIds: [] };
-  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-  for (let i = 0; i < postIds.length; i++) {
-    const check = validateExclusionInput_(Object.assign({}, p, { postId: postIds[i] }), timezone);
-    if (!check.ok) return { ok: false, message: check.message, exclusionIds: [] };
-  }
-  return withMutationLock_('暫時不做某崗位', function () {
-    const ids = [];
-    let name = '';
-    postIds.forEach(function (postId) {
-      const r = apiAddExclusion(Object.assign({}, p, { postId: postId }));
-      if (!r.ok) throw new Error(r.message);
-      ids.push(r.exclusionId);
-      name = r.nameTC;
-    });
-    return { ok: true, exclusionIds: ids, message: '已加入 ' + ids.length + ' 行（' + name + '）。' };
-  });
+  if (!saved.ok) return saved;
+  return Object.assign(saved, readAfterBatchSave_(String(p.quarterId || '').trim(), function () { return buildExclusionList_(''); }));
 }
