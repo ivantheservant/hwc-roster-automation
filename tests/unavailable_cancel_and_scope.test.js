@@ -43,7 +43,7 @@ const gas = loadGasSource([
   'Constants.gs', 'Utils.gs', 'SheetReader.gs', 'Config.gs',
   'QuarterStage.gs', 'Roles.gs', 'PersonPostWeight.gs',
   'Generator.gs', 'FineTune.gs', 'StateSource.gs',
-  'RosterWriter.gs', 'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs'
+  'RosterWriter.gs', 'WebAppGuards.gs', 'WebAppRoster3Common.gs', 'WebAppUnavailable.gs', 'UnavailableGrid.gs'
 ]);
 
 const Q = '2027T3';
@@ -236,8 +236,9 @@ console.log('\n=== 乙2：介面可以取消一筆（走 active:false 路徑）=
     /function confirmCancelUnavailable/.test(UI));
   check('★★★★ 確認畫面講明「唔會刪走、之後仍然查得到」',
     /不會被刪除[\s\S]{0,40}已取消/.test(UI));
-  check('★★★★★ 撳完之後重新讀列表（唔係喺前端自己刪走一行）',
-    /apiListUnavailable[\s\S]{0,120}openUnavailable\('''''\)|unavailableData = await callServer\('apiListUnavailable'[\s\S]{0,80}openUnavailable/.test(UI));
+  // 第一百一十九輪批次 AC 組：列表由儲存的回覆帶回（不再另外呼叫），仍然不是前端自己刪走一行
+  check('★★★★★ 撳完之後用伺服器帶回的新列表（唔係喺前端自己刪走一行）',
+    /if \(res\.list\) unavailableData = res\.list;/.test(UI) && /afterUnavailableSaved_\(res, r\.personName/.test(UI));
 }
 
 console.log('\n=== 乙3：取消之後唔可以再列喺「生效中」 ===');

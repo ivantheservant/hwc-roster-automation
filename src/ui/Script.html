@@ -612,13 +612,18 @@
     }
     // 第一百一十六輪批次 XB 組：送出之前就記下（寫了一半才失敗也算送出過）；只記 runAction 之內的
     // （背景的出席系統同步、建立未來季度不在 runAction 內，不算）
-    if (runActionDepth_ > 0) actionSentWrite_ = true;
+    if (runActionDepth_ > 0) { actionSentWrite_ = true; actionSaved_ = false; }
     const result = await callServerRaw_(fnName, ...args);
+    // 第一百一十九輪批次 AC 組：儲存已經成功 ⇒ 之後才出現的讀取問題，不可以寫成「做不到」
+    if (runActionDepth_ > 0 && /^apiSave/.test(fnName) && !(result && result.ok === false)) actionSaved_ = true;
     // 第九十五輪批次 VB／VC 組：背景的出席系統同步、建立未來季度，沒有改到任何東西就不標記過期（不會引起多一次載入）
     const changed = STALE_ONLY_IF_CHANGED_CALLS[fnName];
-    if (!changed || changed(result)) dashboardStale_ = true;
+    if (!changed || changed(result)) { dashboardStale_ = true; staleSeq_++; }
     // 第八十五輪批次 LD 組：改了會影響人手的資料 ⇒ 重新做人手檢查，下一個完成窗寫一句（不足才寫）
-    if (STAFFING_AFFECTING_CALLS.indexOf(fnName) !== -1 && currentQuarterId) {
+    // 第一百一十九輪批次 AC 組：伺服器已在儲存的回覆帶回這一句 ⇒ 不再另外呼叫
+    if (result && typeof result.staffingNote === 'string') {
+      pendingStaffingNote_ = result.staffingNote;
+    } else if (STAFFING_AFFECTING_CALLS.indexOf(fnName) !== -1 && currentQuarterId) {
       try {
         const r = await callServerRaw_('apiGetStaffingChangeNote', currentQuarterId);
         pendingStaffingNote_ = (r && r.note) || '';
@@ -674,7 +679,7 @@
   const UNAVAILABLE_CONFIRMER_CALLS = ['apiDecideUnavailableSubmissions'];
 
   /** 第八十五輪批次 LD 組：會影響人手檢查的儲存動作（名單、不能服侍、偏好、身分、暫時不做、規則、合堂）。 */
-  const STAFFING_AFFECTING_CALLS = ['apiApplyEligibilitySheet', 'apiSaveEligibilityBatch', 'apiSaveUnavailable',
+  const STAFFING_AFFECTING_CALLS = ['apiApplyEligibilitySheet', 'apiSaveEligibilityBatch', 'apiSaveUnavailable', 'apiSaveUnavailableGrid',
     // 第九十輪批次 QC 組：接受事奉人員申報＝加入不能服侍的日期
     'apiDecideUnavailableSubmissions',
     'apiSavePersonPostWeightBatch', 'apiAddRole', 'apiSaveRole', 'apiRolesTermChangeExecute', 'apiAddExclusion', 'apiAddExclusions',
@@ -1015,6 +1020,34 @@
    * `runAction()` 不再開另一個說法的錯誤視窗——同一次失敗只用一種方式講。
    */
   let actionSentWrite_ = false;
+  /** 第一百一十九輪批次 AC 組：這個動作最後一次寫入是儲存（`apiSave…`），而且已經成功。 */
+  let actionSaved_ = false;
+  /** 每次標記狀態過期加一：載入期間又有新的儲存 ⇒ 那一次載入的結果不算最新。 */
+  let staleSeq_ = 0;
+  let backgroundRefreshWanted_ = false;
+  let backgroundRefreshing_ = false;
+  const SAVED_NOT_REFRESHED_TITLE = '已經儲存，只是未能更新畫面';
+
+  /** 這個動作完成後，狀態卡在背景更新，不鎖畫面（可以即時輸入下一筆）。在動作之內呼叫。 */
+  function refreshInBackgroundAfterAction() { backgroundRefreshWanted_ = true; }
+
+  /**
+   * 背景更新狀態卡（不出等候牌、不鎖畫面、不關已打開的視窗）。連續儲存多筆 ⇒ 只在最後補一次。
+   * 失敗 ⇒ 頁頂通知照舊寫明；開住視窗時在視窗內寫「已經儲存，只是未能更新畫面」。
+   * @param {string=} failText 失敗時視窗內的一句
+   */
+  async function refreshDashboardInBackground_(failText) {
+    if (backgroundRefreshing_) return;
+    backgroundRefreshing_ = true;
+    try {
+      let seen;
+      do { seen = staleSeq_; await loadDashboard({ keepModal: true }); } while (dashboardStale_ && seen !== staleSeq_ && runActionDepth_ === 0);
+    } catch (e) {
+      if (modalOpen) setStatus(failText || (SAVED_NOT_REFRESHED_TITLE + '（狀態卡）。不用再儲存一次；關閉這個視窗後按頁頂的「重新整理」。'), true);
+    } finally {
+      backgroundRefreshing_ = false;
+    }
+  }
 
   async function runAction(label, action, steps) {
     runActionDepth_++;
@@ -1032,14 +1065,18 @@
       if (resultShown) busyHide();
     } catch (err) {
       busyHide('fail');
-      if (!(err && err.shownInNotice)) showErrorModal(actionErrorTitle_(label), err);   // 第一百一十六輪 XB：見 shownInNotice
+      if (!(err && err.shownInNotice)) showErrorModal(actionSaved_ ? SAVED_NOT_REFRESHED_TITLE : actionErrorTitle_(label), err);   // 第一百一十六輪 XB：見 shownInNotice
       setStatus('');
     } finally {
       runActionDepth_--;
       // 第八十三輪批次 JG 組：仲有另一個動作做緊（巢狀）⇒ 唔收牌、唔解鎖、唔刷新，留畀最後嗰個
       if (runActionDepth_ > 0) return;
       // 第一百一十六輪批次 XB 組：最外層動作完結 ⇒ 下一個動作重新記錄有沒有送出過改動
+      const wrote = actionSentWrite_;
       actionSentWrite_ = false;
+      actionSaved_ = false;
+      const inBackground = backgroundRefreshWanted_ || (backgroundRefreshing_ && !wrote);
+      backgroundRefreshWanted_ = false;
       // 階段 A：呢個動作期間有冇寫過嘢？有嘅話畫面（狀態卡、區一四粒掣、
       // 區二「還有 N 項未做」）一定要跟住變。
       //
@@ -1048,7 +1085,7 @@
       //
       // 刷新自己失敗唔可以蓋過原本嗰個錯（幹事會見到一個同佢做過嘅事
       // 完全無關嘅訊息）。所以只寫一句灰字，唔開第二個彈窗。
-      if (dashboardStale_) {
+      if (dashboardStale_ && !inBackground) {
         try { await loadDashboard({ keepModal: true }); }
         // 第一百一十六輪批次 XB 組：頁頂通知已寫明 ⇒ 只在有視窗蓋住頁頂時，才在視窗內補一句
         catch (e) { if (!(e && e.shownInNotice) || modalOpen) setStatus('畫面上的數字可能不是最新的，請按「重新整理」。', true); }
@@ -1057,6 +1094,8 @@
       // 喺嗰之前收牌就會出現「講咗已完成、但畫面仲係舊數字」嘅空窗。
       if (ok && !resultShown) busyHide('done');
       setBusy(false);
+      // 第一百一十九輪批次 AC 組：先解鎖，狀態卡在背景更新
+      if (dashboardStale_ && inBackground) refreshDashboardInBackground_();
     }
   }
 
@@ -2104,6 +2143,8 @@
     // 留住嘅話，幹事會喺一個全新嘅彈窗上面見到一句同佢無關嘅紅字。
     clearModalStatus_();
     el('modalBackdrop').hidden = false;
+    // 第一百一十九輪批次 AC 組：闊的畫面（整表輸入）打開之後自己加上；換另一個畫面就還原
+    if (el('modalBackdrop').classList) el('modalBackdrop').classList.remove('modal-wide');
     modalOpen = true;
     body.scrollTop = 0;
   }
@@ -2116,7 +2157,35 @@
     node.hidden = true;
   }
 
+  /**
+   * 第一百一十九輪批次 AC 組：離開之前的提示。畫面有未儲存的輸入時設定：
+   * `{ count: () => 未儲存的項數, back: () => 返回那個畫面 }`。關閉視窗之後自動清走。
+   */
+  let modalGuard_ = null;
+  function setModalGuard_(guard) { modalGuard_ = guard; }
+
+  /** 有未儲存的輸入嗎（關閉、換季度、重新整理、關閉分頁之前都要看）。 */
+  function hasUnsavedInput_() { return !!(modalGuard_ && modalGuard_.count() > 0); }
+
+  /**
+   * 使用者要離開目前的畫面：沒有未儲存的輸入 ⇒ 立即做；有 ⇒ 先問。
+   * @param {Function=} leave 離開時做甚麼（預設關閉視窗）
+   * @param {Function=} stay 選擇留下時另外要做的事（例如把季度下拉還原）
+   */
+  function requestCloseModal(leave, stay) {
+    const go = leave || closeModal;
+    if (!hasUnsavedInput_()) { go(); return; }
+    const guard = modalGuard_;
+    openModal('還有未儲存的改動', [
+      para('有 ' + guard.count() + ' 項未儲存。現在離開，這些改動就不會保留。')
+    ], [
+      button('返回繼續輸入', () => { if (stay) stay(); guard.back(); }, ''),
+      button('不儲存，離開', () => { modalGuard_ = null; go(); }, 'secondary')
+    ]);
+  }
+
   function closeModal() {
+    modalGuard_ = null;
     if (typeof flushDeferredDecisions_ === 'function') flushDeferredDecisions_();   // 測試只載入部分函式時沒有這一支
     el('modalBackdrop').hidden = true;
     clear(el('modalBody'));
@@ -2218,7 +2287,18 @@
     const nodes = [];
     const parsed = parseThreePartMessage(raw);
 
-    if (err && err.loadTimeout) {
+    if (actionSaved_) {
+      // 第一百一十九輪批次 AC 組：儲存已經成功，之後讀取才失敗 ⇒ 寫明已經儲存，不可以叫人再按一次（會重複）
+      nodes.push(errorPart(ERR_LABEL_WHAT, SAVED_NOT_REFRESHED_TITLE + '。'
+        + (err && err.loadTimeout ? timeoutWhatText_(err) : '讀取更新後的資料時出現問題。')));
+      nodes.push(errorPart('現在的情況', '剛才的改動已經儲存好，畫面上看到的可能是儲存之前的資料。'));
+      const doBox = make('div', { className: 'err-part' });
+      doBox.appendChild(make('div', { text: '你可以怎樣做', className: 'err-label' }));
+      const ul = make('ul', { className: 'err-list' });
+      ['不用再儲存一次', '按頁頂的「重新整理」，再打開這個畫面看最新的資料'].forEach((a) => ul.appendChild(make('li', { text: a })));
+      doBox.appendChild(ul);
+      nodes.push(doBox);
+    } else if (err && err.loadTimeout) {
       // 第一百一十六輪批次 XB 組：讀取超時專屬的三段。提到的按鈕只可以是畫面上真的有的（「重新整理」在頁頂）。
       nodes.push(errorPart(ERR_LABEL_WHAT, timeoutWhatText_(err)));
       nodes.push(errorPart('現在的情況', actionSentWrite_ ? TIMEOUT_TEXT_STATE_AFTER_WRITE : TIMEOUT_TEXT_STATE_READ_ONLY));
@@ -2269,7 +2349,7 @@
     }
 
     nodes.push(buildTechDetails(raw + (err && err.fnName ? '（' + err.fnName + '）' : '')));
-    openModal(title, nodes, [button('知道了', () => closeModal(), '')]);
+    openModal(title, nodes, [button('知道了', () => requestCloseModal(), '')]);
   }
 
   /** 第一百一十六輪批次 XB 組：讀取超時的錯誤視窗字眼（「要留意」一段）。 */
@@ -2920,6 +3000,7 @@
     // 第一百一十六輪批次 XA 組：這一次載入的季度及序號——較舊的載入之後才回來，不可以蓋過較新的狀態
     const quarterId = currentQuarterId;
     const seq = ++dashboardLoadSeq_;
+    const staleSeqAtStart = staleSeq_;
     // 第九十五輪批次 VD 組：主流程的資料（apiGetMainFlowState）和狀態卡同時請求——兩者都是唯讀，
     // 主流程的伺服器資料只看季度，不依賴狀態卡的回傳值。畫面仍然按原次序畫（先狀態卡、後主流程）。
     if (typeof prefetchMainFlowState_ === 'function') prefetchMainFlowState_();
@@ -2959,7 +3040,8 @@
     if (dashboardState_ && Number(dashboardState_.loadTimeoutSeconds) > 0) loadTimeoutMs_ = Number(dashboardState_.loadTimeoutSeconds) * 1000;
     const failBox = el('loadFailureNotice');
     if (failBox) failBox.hidden = true;
-    dashboardStale_ = false;
+    // 載入期間又有新的儲存 ⇒ 仍然是過期（第一百一十九輪批次 AC 組：儲存之後畫面不鎖，可以接着再儲存）
+    dashboardStale_ = staleSeqAtStart !== staleSeq_;
     renderTop(dashboardState_);
     markLoadTiming_('statusCard', Date.now() - tLoad);
     // 第九十三輪批次 TF 組：伺服器分段時間（讀工作表、fine-tune context 次數及秒數、寄出警告、人手檢查⋯⋯）

@@ -368,7 +368,7 @@ function runStructureTests() {
   {
     const runBody = bodyOf(scriptJs, 'runAction');
     check('★★★★★ runAction() 完成之後見到過期就刷新',
-      /if \(dashboardStale_\)/.test(runBody) && /loadDashboard\(\{ keepModal: true \}\)/.test(runBody));
+      /if \(dashboardStale_ && !inBackground\)/.test(runBody) && /if \(dashboardStale_ && inBackground\) refreshDashboardInBackground_\(\);/.test(runBody) && /loadDashboard\(\{ keepModal: true \}\)/.test(runBody));
     check('★★★★★ 而且擺喺 finally——寫咗一半先失敗嗰種情況，'
       + '畫面更加需要係最新嘅',
       runBody.indexOf('finally') !== -1

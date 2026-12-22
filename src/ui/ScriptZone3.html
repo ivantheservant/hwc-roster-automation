@@ -181,6 +181,22 @@
    * Ivan：重設之後見到一堆紀錄，以為係測試資料冇清，其實係其他季度嘅。
    */
   let unavailableShowAll_ = false;
+  /** 第一百一十九輪批次 AC 組：儲存之後在列表最上面寫的一句（寫一次就清空）。 */
+  let unavailableNotice_ = '';
+
+  /**
+   * 第一百一十九輪批次 AC 組：儲存一筆之後。列表由儲存的回覆帶回，不再另外呼叫；狀態卡在背景更新，
+   * 所以可以即時輸入下一筆。伺服器寫好了但讀不到新列表 ⇒ 照樣寫明「已經儲存」。
+   * @param {Object} res `apiSaveUnavailable` 的回覆
+   * @param {string} doneText 例如「已加入。」
+   */
+  function afterUnavailableSaved_(res, doneText) {
+    refreshInBackgroundAfterAction();
+    if (res.list) unavailableData = res.list;
+    unavailableNotice_ = '已經儲存：' + doneText
+      + (res.list ? '' : SAVED_NOT_REFRESHED_TITLE + '，下面的列表仍是儲存之前的資料。關閉後再打開就會見到最新的列表。');
+    renderUnavailable('');
+  }
 
   function openUnavailable(keyword, keepShowAll) {
     if (!keepShowAll) unavailableShowAll_ = false;
@@ -220,7 +236,13 @@
     // 第九十四輪批次 UB 組：改用「事奉人員申報，確認」畫面同一個元件（待確認；已處理的另開）
     unavailableConfirmInlineNodes_(keyword).reverse().forEach((n) => nodes.splice(0, 0, n));
 
-    nodes.push(row([button('＋ 新增一筆', () => openUnavailableEditor(null), '')], 'row-right'));
+    // 第一百一十九輪批次 AC 組：剛才那一筆已經儲存（只寫一次）
+    if (unavailableNotice_) nodes.unshift(make('div', { text: unavailableNotice_, className: 'ug-notice' }));
+    unavailableNotice_ = '';
+    nodes.push(row([
+      button('＋ 新增一筆', () => openUnavailableEditor(null), ''),
+      button('整表輸入', () => openUnavailableGrid(), 'secondary')
+    ], 'row-right'));
 
     // ── 第七十五輪批次 CM 組：預設只顯示呢一季 ───────────────────
     const showAll = unavailableShowAll_;
@@ -510,9 +532,7 @@
             active: false
           });
           if (!res.ok) { showErrorModal('不能服侍的日期', new Error(res.message)); return; }
-          // 列表要即時反映——重新讀，唔係喺前端自己刪走一行。
-          unavailableData = await callServer('apiListUnavailable', currentQuarterId, '');
-          openUnavailable('', true);
+          afterUnavailableSaved_(res, r.personName + '　' + r.dateFrom + ' 至 ' + r.dateTo + ' 已取消。');
         });
       }, 'danger'),
       button('不要取消', () => openUnavailable('', true), 'secondary')
@@ -700,9 +720,7 @@
         runAction('儲存中', async () => {
           const res = await callServerMutating('apiSaveUnavailable', payload);
           if (!res.ok) { showErrorModal('不能服侍的日期', new Error(res.message)); return; }
-          setStatus(res.created ? '已加入。' : '已更新。');
-          unavailableData = await callServer('apiListUnavailable', currentQuarterId, '');
-          renderUnavailable('');
+          afterUnavailableSaved_(res, personName + '　' + preview.dateFrom + ' 至 ' + preview.dateTo + (res.created ? ' 已加入。' : ' 已更新。'));
         });
       }
     });

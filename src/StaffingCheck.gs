@@ -895,8 +895,23 @@ function augmentGapFillsWithStaffingFlow_(context, workingState) {
  */
 function apiGetStaffingChangeNote(quarterId) {
   assertWebAppRequestAllowed_('apiGetStaffingChangeNote');
+  beginSheetReadMemo_();
+  try {
+    return { note: readStaffingChangeNote_(quarterId) };
+  } finally {
+    endSheetReadMemo_();
+  }
+}
+
+/**
+ * 上面那一句的內容（第一百一十九輪批次 AC 組抽出：儲存不能服侍的日期之後直接帶回，不用再呼叫一次）。
+ * 讀表快取由呼叫端開關；算不到 ⇒ 空字串（不影響儲存）。
+ * @param {string} quarterId 季度 ID
+ * @returns {string}
+ */
+function readStaffingChangeNote_(quarterId) {
   const id = String(quarterId || '').trim();
-  if (!id) return { note: '' };
+  if (!id) return '';
   let before = null;
   try {
     const hit = CacheService.getScriptCache().get('staffing_v1_' + id);
@@ -904,13 +919,10 @@ function apiGetStaffingChangeNote(quarterId) {
   } catch (err) {
     before = null;
   }
-  beginSheetReadMemo_();
   try {
-    return { note: describeStaffingChange_(before, readStaffingCheck_(id)) };
+    return describeStaffingChange_(before, readStaffingCheck_(id));
   } catch (err) {
-    log_('WARN', 'apiGetStaffingChangeNote 失敗：' + err.message);
-    return { note: '' };
-  } finally {
-    endSheetReadMemo_();
+    log_('WARN', '人手檢查提醒算不到：' + err.message);
+    return '';
   }
 }

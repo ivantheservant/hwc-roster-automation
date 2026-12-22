@@ -34,110 +34,122 @@ function apiListUnavailable(quarterId, keyword) {
 
   beginSheetReadMemo_();
   try {
-    const U = COLUMNS.UNAVAILABLE;
-    const M = COLUMNS.NAME_MAPPING;
-    const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-    const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
-    // 第七十五輪批次 CM 組：每一筆標明「同揀咗嘅季度重唔重疊」，前端預設只顯示重疊而生效中嘅。
-    const range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
-
-    const peopleById = {};
-    const people = [];
-    readSheet_(SHEETS.NAME_MAPPING).forEach(function (row) {
-      const id = String(row[M.PERSON_ID] || '').trim();
-      if (!id) return;
-      const entry = {
-        personId: id,
-        nameTC: String(row[M.NAME_TC] || '').trim(),
-        nameEN: String(row[M.NAME_EN] || '').trim(),
-        active: isTrueValue_(row[M.ACTIVE])
-      };
-      peopleById[id] = entry;
-      people.push(entry);
-    });
-
-    // 第九十五輪批次 VE 組：「指定崗位」寫崗位名稱，不寫編號
-    const postNameById = readPostNameIndexAll_();
-    const current = [];
-    const past = [];
-    // 第三十四輪批次乙3：新增第三組。**唔刪走**——一律停用不刪除。
-    const cancelled = [];
-    readSheet_(SHEETS.UNAVAILABLE).forEach(function (row) {
-      const personId = String(row[U.PERSON_ID] || '').trim();
-      if (!personId) return;
-      const person = peopleById[personId];
-      if (!matchesPeopleSearch_(keyword,
-        [person ? person.nameTC : '', person ? person.nameEN : '', personId])) return;
-
-      const dateTo = toDateString_(row[U.DATE_TO], timezone);
-      const item = {
-        unavailableId: String(row[U.UNAVAILABLE_ID] || '').trim(),
-        personId: personId,
-        // 名單上冇呢個人（例如已經改咗 PersonID）唔可以顯示做空白——
-        // 空白會令幹事以為呢一行壞咗而想刪。
-        personName: person ? person.nameTC : '（名單上找不到 ' + personId + '）',
-        dateFrom: toDateString_(row[U.DATE_FROM], timezone),
-        dateTo: dateTo,
-        appliesTo: String(row[U.APPLIES_TO] || UNAVAILABLE_VALUES.APPLIES_TO_ALL).trim(),
-        postIds: splitList_(row[U.POST_IDS]),
-        postsText: describePostNamesById_(splitList_(row[U.POST_IDS]), postNameById),
-        reason: String(row[U.REASON] || '').trim(),
-        source: String(row[U.SOURCE] || '').trim(),
-        status: String(row[U.STATUS] || '').trim()
-      };
-      item.inQuarter = unavailableOverlapsRange_(item.dateFrom, item.dateTo, range);
-      // ─────────────────────────────────────────────────────────────
-      // ⚠️ 第三十四輪批次乙3：**先睇 `Status`，再睇日期。**
-      // ─────────────────────────────────────────────────────────────
-      //
-      // 修正之前呢度**完全冇睇 `Status`**，只按日期分兩組。
-      // 實測後果：一行改成 CANCELLED 之後，排表引擎已經忽略咗佢
-      //（`isUnavailableRowActive_()`），但畫面照樣列喺「生效中」。
-      // 幹事會以為一條已經取消嘅限制仍然生效，於是唔敢派嗰個人
-      // ——**危險嗰個方向**。
-      //
-      // 而家「算唔算生效」同引擎行同一個判斷（同一個函式）。
-      if (!isUnavailableRowActive_(row)) {
-        cancelled.push(item);
-        return;
-      }
-      // 過去嘅摺埋，**唔刪**——刪咗就冇咗紀錄。
-      if (dateTo && dateTo < today) past.push(item);
-      else current.push(item);
-    });
-
-    const sortByDate = function (a, b) {
-      return a.dateFrom < b.dateFrom ? -1 : (a.dateFrom > b.dateFrom ? 1 : 0);
-    };
-    current.sort(sortByDate);
-    past.sort(function (a, b) { return sortByDate(b, a); });   // 最近嘅過期擺前
-    cancelled.sort(function (a, b) { return sortByDate(b, a); });
-
-    return {
-      quarterId: quarterId,
-      today: today,
-      // 第七十五輪批次 CM 組：前端用嚟過濾同埋做新增時嘅預設日期
-      quarterStart: range ? range.start : '',
-      quarterEnd: range ? range.end : '',
-      people: people.filter(function (p) { return p.active; })
-        .sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; }),
-      posts: readPosts_().map(function (row) {
-        return {
-          postId: row[COLUMNS.POSTS.POST_ID],
-          postNameTC: row[COLUMNS.POSTS.POST_NAME_TC]
-        };
-      }),
-      current: current,
-      past: past,
-      // 第三十四輪批次乙3：已取消嘅獨立一組。前端要分開顯示，
-      // **唔可以合返落 current**——嗰個就係本來個 bug。
-      cancelled: cancelled,
-      // 第九十輪批次 QC 組：事奉人員在個人專屬連結的申報（等候確認）。讀不到 ⇒ 照實講，不當成沒有
-      submissions: readPendingSubmissionsSafe_(timezone)
-    };
+    return buildUnavailableList_(quarterId, keyword);
   } finally {
     endSheetReadMemo_();
   }
+}
+
+/**
+ * 列表的內容（`apiListUnavailable()` 及儲存之後的回覆共用）。**只讀；讀表快取由呼叫端開關。**
+ * @param {string} quarterId 季度 ID
+ * @param {string=} keyword 搜尋字
+ * @returns {Object}
+ */
+function buildUnavailableList_(quarterId, keyword) {
+  const U = COLUMNS.UNAVAILABLE;
+  const M = COLUMNS.NAME_MAPPING;
+  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
+  const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
+  // 第七十五輪批次 CM 組：每一筆標明「同揀咗嘅季度重唔重疊」，前端預設只顯示重疊而生效中嘅。
+  const range = readQuarterDateRangeForUnavailable_(quarterId, timezone);
+
+  const peopleById = {};
+  const people = [];
+  readSheet_(SHEETS.NAME_MAPPING).forEach(function (row) {
+    const id = String(row[M.PERSON_ID] || '').trim();
+    if (!id) return;
+    const entry = {
+      personId: id,
+      nameTC: String(row[M.NAME_TC] || '').trim(),
+      nameEN: String(row[M.NAME_EN] || '').trim(),
+      active: isTrueValue_(row[M.ACTIVE])
+    };
+    peopleById[id] = entry;
+    people.push(entry);
+  });
+
+  // 第九十五輪批次 VE 組：「指定崗位」寫崗位名稱，不寫編號
+  const postNameById = readPostNameIndexAll_();
+  const current = [];
+  const past = [];
+  // 第三十四輪批次乙3：新增第三組。**唔刪走**——一律停用不刪除。
+  const cancelled = [];
+  readSheet_(SHEETS.UNAVAILABLE).forEach(function (row) {
+    const personId = String(row[U.PERSON_ID] || '').trim();
+    if (!personId) return;
+    const person = peopleById[personId];
+    if (!matchesPeopleSearch_(keyword,
+      [person ? person.nameTC : '', person ? person.nameEN : '', personId])) return;
+
+    const dateTo = toDateString_(row[U.DATE_TO], timezone);
+    const item = {
+      unavailableId: String(row[U.UNAVAILABLE_ID] || '').trim(),
+      personId: personId,
+      // 名單上冇呢個人（例如已經改咗 PersonID）唔可以顯示做空白——
+      // 空白會令幹事以為呢一行壞咗而想刪。
+      personName: person ? person.nameTC : '（名單上找不到 ' + personId + '）',
+      dateFrom: toDateString_(row[U.DATE_FROM], timezone),
+      dateTo: dateTo,
+      appliesTo: String(row[U.APPLIES_TO] || UNAVAILABLE_VALUES.APPLIES_TO_ALL).trim(),
+      postIds: splitList_(row[U.POST_IDS]),
+      postsText: describePostNamesById_(splitList_(row[U.POST_IDS]), postNameById),
+      reason: String(row[U.REASON] || '').trim(),
+      source: String(row[U.SOURCE] || '').trim(),
+      status: String(row[U.STATUS] || '').trim()
+    };
+    item.inQuarter = unavailableOverlapsRange_(item.dateFrom, item.dateTo, range);
+    // ─────────────────────────────────────────────────────────────
+    // ⚠️ 第三十四輪批次乙3：**先睇 `Status`，再睇日期。**
+    // ─────────────────────────────────────────────────────────────
+    //
+    // 修正之前呢度**完全冇睇 `Status`**，只按日期分兩組。
+    // 實測後果：一行改成 CANCELLED 之後，排表引擎已經忽略咗佢
+    //（`isUnavailableRowActive_()`），但畫面照樣列喺「生效中」。
+    // 幹事會以為一條已經取消嘅限制仍然生效，於是唔敢派嗰個人
+    // ——**危險嗰個方向**。
+    //
+    // 而家「算唔算生效」同引擎行同一個判斷（同一個函式）。
+    if (!isUnavailableRowActive_(row)) {
+      cancelled.push(item);
+      return;
+    }
+    // 過去嘅摺埋，**唔刪**——刪咗就冇咗紀錄。
+    if (dateTo && dateTo < today) past.push(item);
+    else current.push(item);
+  });
+
+  const sortByDate = function (a, b) {
+    return a.dateFrom < b.dateFrom ? -1 : (a.dateFrom > b.dateFrom ? 1 : 0);
+  };
+  current.sort(sortByDate);
+  past.sort(function (a, b) { return sortByDate(b, a); });   // 最近嘅過期擺前
+  cancelled.sort(function (a, b) { return sortByDate(b, a); });
+
+  return {
+    quarterId: quarterId,
+    today: today,
+    // 第七十五輪批次 CM 組：前端用嚟過濾同埋做新增時嘅預設日期
+    quarterStart: range ? range.start : '',
+    quarterEnd: range ? range.end : '',
+    people: people.filter(function (p) { return p.active; })
+      .sort(function (a, b) { return a.nameTC < b.nameTC ? -1 : 1; }),
+    posts: readPosts_().map(function (row) {
+      return {
+        postId: row[COLUMNS.POSTS.POST_ID],
+        postNameTC: row[COLUMNS.POSTS.POST_NAME_TC]
+      };
+    }),
+    current: current,
+    past: past,
+    // 第三十四輪批次乙3：已取消嘅獨立一組。前端要分開顯示，
+    // **唔可以合返落 current**——嗰個就係本來個 bug。
+    cancelled: cancelled,
+    // 第九十輪批次 QC 組：事奉人員在個人專屬連結的申報（等候確認）。讀不到 ⇒ 照實講，不當成沒有
+    submissions: readPendingSubmissionsSafe_(timezone),
+    // 第一百一十九輪批次 AC 組：〔整表輸入〕的主日、每人每日狀態、別名（不受搜尋字影響）
+    grid: buildUnavailableGrid_(quarterId, timezone)
+  };
 }
 
 /**
@@ -369,7 +381,8 @@ function apiSaveUnavailable(payload) {
       newValue: describeFields_(newValues, FIELDS),
       notes: '幹事介面改動：' + personName
     });
-    return { ok: true, unavailableId: existingId, personName: personName, created: false };
+    return Object.assign({ ok: true, unavailableId: existingId, personName: personName, created: false },
+      readUnavailableAfterSave_(p.quarterId));
   }
 
   const newId = 'UNAV-' + compactTimestamp_();
@@ -386,7 +399,8 @@ function apiSaveUnavailable(payload) {
     newValue: describeFields_(newValues, FIELDS),
     notes: '幹事介面新增：' + personName
   });
-  return { ok: true, unavailableId: newId, personName: personName, created: true };
+  return Object.assign({ ok: true, unavailableId: newId, personName: personName, created: true },
+    readUnavailableAfterSave_(p.quarterId));
 }
 
 /**

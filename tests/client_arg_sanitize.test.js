@@ -281,7 +281,7 @@ console.log('\n=== D【核心】錯誤視窗標題：唔可以係「⋯⋯請稍
 {
   check('★★★★★ `runAction()` 用 `actionErrorTitle_(label)`，'
     + '唔再係 `label + \'失敗\'`',
-    /showErrorModal\(actionErrorTitle_\(label\), err\);/.test(script)
+    /showErrorModal\(actionSaved_ \? SAVED_NOT_REFRESHED_TITLE : actionErrorTitle_\(label\), err\);/.test(script)
     && script.indexOf("showErrorModal(label + '失敗', err)") === -1, '');
 
   check('★★★★★★ **現場嗰句**：「系統調整中，請稍候」⇒「系統調整」做不到',

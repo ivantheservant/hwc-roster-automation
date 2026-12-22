@@ -173,6 +173,40 @@
     box-shadow: 0 10px 40px rgba(0,0,0,.3); display: flex; flex-direction: column;
     max-height: calc(100vh - 60px);
   }
+  /* 第一百一十九輪批次 AC 組：整表輸入（姓名欄及日期列捲動時固定；手機闊度在表內左右捲動） */
+  .modal-wide .modal { max-width: 1120px; }
+  .ug-input { width: 100%; box-sizing: border-box; font-size: var(--fs-body); padding: 8px 10px; }
+  .ug-suggestbox { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+  .ug-suggestbox:empty { display: none; }
+  .ug-notfound { color: var(--danger); font-weight: 600; font-size: var(--fs-body2); }
+  .ug-notice {
+    margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; font-weight: 600; font-size: var(--fs-body2);
+    color: var(--ok); border: 1px solid var(--ok); background: var(--card-off);
+  }
+  .ug-count { display: inline-block; margin: 0 0 6px; font-size: var(--fs-body2); color: var(--muted); }
+  .ug-count-on { color: var(--warn-fg); font-weight: 600; }
+  .ug-wrap { overflow: auto; max-height: 56vh; border: 1px solid var(--border); border-radius: 6px; }
+  .ug-table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-body2); }
+  .ug-table th, .ug-table td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; }
+  .ug-table thead th { position: sticky; top: 0; z-index: 2; background: var(--card-off); }
+  .ug-table .ug-date { min-width: 58px; text-align: center; }
+  .ug-table .ug-name {
+    position: sticky; left: 0; z-index: 1; background: var(--card-off); text-align: left;
+    min-width: 116px; padding: 4px 8px;
+  }
+  .ug-table thead .ug-name { z-index: 3; }
+  .ug-rowbtns { display: flex; gap: 4px; margin-top: 2px; }
+  .ug-rowbtns button { font-size: var(--fs-tiny); padding: 2px 6px; min-height: 0; }
+  .ug-cell {
+    min-width: 52px; height: 40px; text-align: center; cursor: pointer; user-select: none;
+    scroll-margin: 60px 10px 10px 150px;
+  }
+  .ug-cell:focus { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .ug-cell.ug-on { background: var(--accent); color: #fff; font-weight: 700; }
+  .ug-cell.ug-dirty { box-shadow: inset 0 0 0 3px var(--warn-border); }
+  .ug-cell.ug-dirty:not(.ug-on) { background: var(--warn-bg); color: var(--warn-fg); }
+  .ug-cell.ug-on:focus { outline-color: var(--fg); }
+  .ug-cell.ug-locked { cursor: not-allowed; background: var(--disabled-bg); color: var(--muted); font-size: var(--fs-tiny); }
   .modal-title {
     font-size: var(--fs-title); font-weight: 600; padding: 16px 20px 10px;
     border-bottom: 1px solid var(--border);

@@ -1012,8 +1012,8 @@ const MUTATIONS = [
       + '駁埋就會出現現場嗰句「系統調整中，請稍候失敗」',
     file: 'src/ui/Script.html',
     // 第一百一十六輪批次 XA／XB 組：改動之後 find 過期，對準新位置
-    find: "      if (!(err && err.shownInNotice)) showErrorModal(actionErrorTitle_(label), err);",
-    replace: "      if (!(err && err.shownInNotice)) showErrorModal(label + '失敗', err);",
+    find: "actionSaved_ ? SAVED_NOT_REFRESHED_TITLE : actionErrorTitle_(label), err);",
+    replace: "label + '失敗', err);",
     tests: ['tests/client_arg_sanitize.test.js']
   },
   {
@@ -11087,8 +11087,8 @@ const MUTATIONS = [
     id: "vb-stale-always",
     why: "背景同步沒有更新也標記狀態過期",
     file: "src/ui/Script.html",
-    find: "    if (!changed || changed(result)) dashboardStale_ = true;",
-    replace: "    dashboardStale_ = true;",
+    find: "    if (!changed || changed(result)) { dashboardStale_ = true; staleSeq_++; }",
+    replace: "    dashboardStale_ = true; staleSeq_++;",
     tests: ["tests/round95_vb_hwcas_sync.test.js"]
   },
   {
@@ -11186,8 +11186,8 @@ const MUTATIONS = [
     id: "ve-list-post-ids",
     why: "不能服侍清單寫崗位編號",
     file: "src/WebAppUnavailable.gs",
-    find: "        postsText: describePostNamesById_(splitList_(row[U.POST_IDS]), postNameById),",
-    replace: "        postsText: splitList_(row[U.POST_IDS]).join('、'),",
+    find: "      postsText: describePostNamesById_(splitList_(row[U.POST_IDS]), postNameById),",
+    replace: "      postsText: splitList_(row[U.POST_IDS]).join('、'),",
     tests: ["tests/round95_ve_unavailable_observations.test.js"]
   },
   {
@@ -13176,8 +13176,8 @@ const MUTATIONS = [
     id: "pa-boot-esc-raw",
     why: "Esc 處理沒有經 escClosesModal()",
     file: "src/ui/ScriptBoot.html",
-    find: "if (e.key === 'Escape' && modalOpen && escClosesModal(e)) closeModal();",
-    replace: "if (e.key === 'Escape' && modalOpen) closeModal();",
+    find: "if (e.key === 'Escape' && modalOpen && escClosesModal(e)) requestCloseModal();",
+    replace: "if (e.key === 'Escape' && modalOpen) requestCloseModal();",
     tests: ["tests/round104_pa_decisions_save.test.js"]
   },
   {
@@ -15507,8 +15507,8 @@ const MUTATIONS = [
     id: "x116_runaction_skip",
     why: "第一百一十六輪 XB：頁頂已寫明仍開錯誤視窗",
     file: "src/ui/Script.html",
-    find: "if (!(err && err.shownInNotice)) showErrorModal(actionErrorTitle_(label), err);",
-    replace: "showErrorModal(actionErrorTitle_(label), err);",
+    find: "if (!(err && err.shownInNotice)) showErrorModal(actionSaved_ ?",
+    replace: "showErrorModal(actionSaved_ ?",
     tests: ["tests/round116_xa_xb_load_failure.test.js"]
   },
   {
@@ -15539,8 +15539,8 @@ const MUTATIONS = [
     id: "xb116_timeout_branch",
     why: "第一百一十六輪 XB：超時沒有專屬三段",
     file: "src/ui/Script.html",
-    find: "    if (err && err.loadTimeout) {\n      // 第一百一十六輪批次 XB 組：讀取超時專屬的三段",
-    replace: "    if (false) {\n      // 第一百一十六輪批次 XB 組：讀取超時專屬的三段",
+    find: "    } else if (err && err.loadTimeout) {\n      // 第一百一十六輪批次 XB 組：讀取超時專屬的三段",
+    replace: "    } else if (false) {\n      // 第一百一十六輪批次 XB 組：讀取超時專屬的三段",
     tests: ["tests/round116_xa_xb_load_failure.test.js"]
   },
   {
@@ -15555,16 +15555,16 @@ const MUTATIONS = [
     id: "xb116_sent_flag",
     why: "第一百一十六輪 XB：不記錄送出過改動",
     file: "src/ui/Script.html",
-    find: "    if (runActionDepth_ > 0) actionSentWrite_ = true;",
-    replace: "",
+    find: "{ actionSentWrite_ = true; actionSaved_ = false; }",
+    replace: "{ actionSaved_ = false; }",
     tests: ["tests/round116_xa_xb_load_failure.test.js"]
   },
   {
     id: "xb116_flag_reset",
     why: "第一百一十六輪 XB：動作完結不重設",
     file: "src/ui/Script.html",
-    find: "      actionSentWrite_ = false;\n      // 階段 A：",
-    replace: "      // 階段 A：",
+    find: "      actionSentWrite_ = false;\n      actionSaved_ = false;",
+    replace: "      actionSaved_ = false;",
     tests: ["tests/round116_xa_xb_load_failure.test.js"]
   },
   {
@@ -16019,8 +16019,8 @@ const MUTATIONS = [
     id: "z118_zc_cap",
     why: "扣分沒有上限 ⇒ 可以勝過準硬規則",
     file: "src/PostSpread.gs",
-    find: "    c.spread = Math.min(POST_SPREAD_PENALTY_CAP, ((counts[c.personId] || 0) - least) * strength);",
-    replace: "    c.spread = ((counts[c.personId] || 0) - least) * strength;",
+    find: "    c.spread += Math.min(POST_SPREAD_PENALTY_CAP, ((counts[c.personId] || 0) - least) * strength);",
+    replace: "    c.spread += ((counts[c.personId] || 0) - least) * strength;",
     tests: ["tests/round118_zc_post_spread.test.js"]
   },
   {
@@ -16302,6 +16302,254 @@ const MUTATIONS = [
     find: "    if (dr !== 0) return dr;\n",
     replace: "",
     tests: ["tests/round119_ab_scarcity.test.js"]
+  },
+  {
+    id: "z119_ac_merge",
+    why: "隔了一個主日也合併成一段（多了不能服侍的日子）",
+    file: "src/UnavailableGrid.gs",
+    find: "    if (!want[d]) { open = null; return; }",
+    replace: "    if (!want[d]) { return; }",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_cut_edge",
+    why: "取消一日之後，切口沒有收到最近的主日",
+    file: "src/UnavailableGrid.gs",
+    find: "to: cutB ? inside[inside.length - 1] : b });",
+    replace: "to: b });",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_cross",
+    why: "跨入上一季的日子在取消一日之後遺失",
+    file: "src/UnavailableGrid.gs",
+    find: "    } else if (dateRangeHasSunday_(a, b)) {",
+    replace: "    } else if (false) {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_diff_add",
+    why: "已經是不能服侍的格重複寫入",
+    file: "src/UnavailableGrid.gs",
+    find: "known(d) && mine[d] !== 'ALL'; });",
+    replace: "known(d); });",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_diff_del",
+    why: "本來可以服侍的格都當作取消",
+    file: "src/UnavailableGrid.gs",
+    find: "known(d) && mine[d] === 'ALL'; });",
+    replace: "known(d); });",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_blocked",
+    why: "部分崗位的格可以在整表改成全部崗位",
+    file: "src/UnavailableGrid.gs",
+    find: "  if (plan.blocked.length > 0) {",
+    replace: "  if (false) {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_unknown",
+    why: "名單以外的人都寫入",
+    file: "src/UnavailableGrid.gs",
+    find: "  if (unknown.length > 0) {",
+    replace: "  if (false) {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_row",
+    why: "表中間有空白行 ⇒ 取消了別人的紀錄",
+    file: "src/UnavailableGrid.gs",
+    find: "{ row: i + 3 }",
+    replace: "{ row: i + 2 }",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_cancel",
+    why: "取消了的格沒有寫入 CANCELLED",
+    file: "src/UnavailableGrid.gs",
+    find: "setValue(UNAVAILABLE_VALUES.STATUS_CANCELLED);",
+    replace: "getValue();",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_reason",
+    why: "取消其中一日之後，餘下日子的原因遺失",
+    file: "src/UnavailableGrid.gs",
+    find: "reason: r.reason || '' });",
+    replace: "reason: '' });",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_audit",
+    why: "AuditLog 沒有逐人一行",
+    file: "src/UnavailableGrid.gs",
+    find: "  writeAuditLogs_(audits);",
+    replace: "  writeAuditLogs_(audits.slice(0, 1));",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_perm",
+    why: "只可查看的人可以整表儲存",
+    file: "src/UnavailableGrid.gs",
+    find: "function apiSaveUnavailableGrid(payload) {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiSaveUnavailableGrid(payload) {\n  assertWebAppRequestAllowed_('apiListUnavailable');",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_after",
+    why: "寫好之後讀不到列表就變成儲存失敗",
+    file: "src/UnavailableGrid.gs",
+    find: "    if (!out.list) out.refreshError = err.message;",
+    replace: "    if (!out.list) throw err;",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_partial_all",
+    why: "部分崗位蓋過全部崗位",
+    file: "src/UnavailableGrid.gs",
+    find: "      else if (mine[d] !== 'ALL') mine[d] = 'POSTS';",
+    replace: "      else mine[d] = 'POSTS';",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_single_list",
+    why: "逐筆儲存的回覆沒有帶回列表",
+    file: "src/WebAppUnavailable.gs",
+    find: "personName: personName, created: true },\n    readUnavailableAfterSave_(p.quarterId));",
+    replace: "personName: personName, created: true });",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_notfound",
+    why: "找不到名字時靜靜略過",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "      box.appendChild(make('div', { text: ugNotFoundText_(keyword), className: 'ug-notfound' }));\n",
+    replace: "",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_enter_first",
+    why: "加了人之後焦點沒有跳到第一個主日",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    ugRenderTable_();\n    ugFocus_(pid, first);",
+    replace: "    ugRenderTable_();",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_drag_skip",
+    why: "拖得快時中間的格沒有勾選",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "j <= Math.max(g.c, c); j++) touched",
+    replace: "j <= Math.max(g.c, c); j += 3) touched",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_drag_back",
+    why: "拖回頭時離開範圍的格沒有還原",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "      if (touched[k]) return;\n",
+    replace: "      if (k) return;\n",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_locked",
+    why: "部分崗位的格可以在畫面上改",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (ugLocked_(pid, d)) return;\n    const mine",
+    replace: "    const mine",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_space",
+    why: "空白鍵沒有作用",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (key === ' ' || key === 'Spacebar') {",
+    replace: "    if (key === 'Spacebar') {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_dirty",
+    why: "未儲存的格沒有標示",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "(dirty ? ' ug-dirty' : '')",
+    replace: "''",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_guard",
+    why: "有未儲存的改動仍然直接離開",
+    file: "src/ui/Script.html",
+    find: "    if (!hasUnsavedInput_()) { go(); return; }",
+    replace: "    if (true) { go(); return; }",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_summary",
+    why: "未看摘要就直接寫入",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    openConfirm({\n      title: '確定要儲存嗎'",
+    replace: "    ugSave_(changes);\n    openConfirm({\n      title: '確定要儲存嗎'",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_version",
+    why: "已有版本時沒有提示要按〔請系統幫我調整〕",
+    file: "src/ui/ScriptUnavailableGrid.html",
+    find: "    if (ug_.versionNo >= 0) {",
+    replace: "    if (false) {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_note_twice",
+    why: "儲存之後仍然另外呼叫人手檢查",
+    file: "src/ui/Script.html",
+    find: "    if (result && typeof result.staffingNote === 'string') {",
+    replace: "    if (false) {",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_bg",
+    why: "儲存之後畫面鎖住，等狀態卡讀完",
+    file: "src/ui/ScriptZone3.html",
+    find: "  function afterUnavailableSaved_(res, doneText) {\n    refreshInBackgroundAfterAction();\n",
+    replace: "  function afterUnavailableSaved_(res, doneText) {\n",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_saved",
+    why: "已經儲存而讀取超時仍寫「做不到」",
+    file: "src/ui/Script.html",
+    find: "actionSaved_ ? SAVED_NOT_REFRESHED_TITLE : actionErrorTitle_(label), err)",
+    replace: "actionErrorTitle_(label), err)",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_saved_false",
+    why: "伺服器說沒有儲存，仍寫「已經儲存」",
+    file: "src/ui/Script.html",
+    find: "/^apiSave/.test(fnName) && !(result && result.ok === false)",
+    replace: "/^apiSave/.test(fnName)",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_bg_text",
+    why: "背景更新失敗時視窗內沒有寫已經儲存",
+    file: "src/ui/Script.html",
+    find: "      if (modalOpen) setStatus(failText ||",
+    replace: "      if (false) setStatus(failText ||",
+    tests: ["tests/round119_ac_grid.test.js"]
+  },
+  {
+    id: "z119_ac_bg_again",
+    why: "背景更新期間再儲存，之後沒有補讀",
+    file: "src/ui/Script.html",
+    find: "while (dashboardStale_ && seen !== staleSeq_ && runActionDepth_ === 0);",
+    replace: "while (false);",
+    tests: ["tests/round119_ac_grid.test.js"]
   }
 ];
 

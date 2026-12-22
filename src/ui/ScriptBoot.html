@@ -14,7 +14,8 @@
   // 點解要即刻關：彈窗入面嘅數字係上一個季度嘅。唔關嘅話，幹事會
   // 對住「2026T4 嘅確認畫面」但頂部已經揀咗 2027T1，撳落去就會
   // 對錯季度做嘢——而畫面睇落完全正常。
-  el('quarter').addEventListener('change', () => {
+  // 第一百一十九輪批次 AC 組：有未儲存的輸入 ⇒ 先問；選擇留下就把下拉還原做原本那一季
+  el('quarter').addEventListener('change', () => requestCloseModal(() => {
     closeModal();
     runAction('載入季度', async () => {
       currentQuarterId = el('quarter').value;
@@ -34,10 +35,10 @@
       resetMainFlowState();
       await loadDashboard();
     });
-  });
+  }, () => { el('quarter').value = currentQuarterId; }));
 
   // 第八十三輪批次 JE 組：〔整季清走重來〕完成後都行呢一條（`refreshLikeButton()`）
-  el('btnRefresh').addEventListener('click', () => refreshLikeButton());
+  el('btnRefresh').addEventListener('click', () => requestCloseModal(() => refreshLikeButton()));
 
   // 收摺區
   // ⚠️ 階段 A：區二身係由狀態快取畫出嚟嘅，所以要經 `getDashboard()` 攞
@@ -49,11 +50,17 @@
 
   // 撳背景關彈窗（但唔可以撳彈窗本身就關——會誤觸）
   el('modalBackdrop').addEventListener('click', (e) => {
-    if (e.target === el('modalBackdrop')) closeModal();
+    if (e.target === el('modalBackdrop')) requestCloseModal();
   });
   // 第一百零四輪批次 PA 組：在下拉選單或輸入框按 Esc ⇒ 只關閉那個下拉（瀏覽器自己處理），不關閉整個窗
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modalOpen && escClosesModal(e)) closeModal();
+    if (e.key === 'Escape' && modalOpen && escClosesModal(e)) requestCloseModal();
+  });
+  // 第一百一十九輪批次 AC 組：關閉分頁或離開網頁之前，瀏覽器會提示（字眼由瀏覽器決定）
+  window.addEventListener('beforeunload', (e) => {
+    if (!hasUnsavedInput_()) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   initFontSizePicker();

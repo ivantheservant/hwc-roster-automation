@@ -310,7 +310,7 @@ function savePlan(rules, names) {
       && ui.escClosesModal({ key: 'Escape', target: null }) === true);
     const boot = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'ScriptBoot.html'), 'utf8');
     check('★★★★★★ 全部彈窗共用的 Esc 處理有經 escClosesModal()',
-      /e\.key === 'Escape' && modalOpen && escClosesModal\(e\)\) closeModal\(\);/.test(boot));
+      /e\.key === 'Escape' && modalOpen && escClosesModal\(e\)\) requestCloseModal\(\);/.test(boot));
   }
 
   console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);

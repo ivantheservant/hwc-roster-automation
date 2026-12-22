@@ -714,33 +714,49 @@ function ensureSheetDimensions_(sheet, minRows, minCols) {
  * @returns {void}
  */
 function writeAuditLog_(entry) {
+  writeAuditLogs_([entry]);
+}
+
+/**
+ * 第一百一十九輪批次 AC 組：一次寫入多筆 AuditLog（每筆一行，只寫試算表一次）。
+ * @param {Object[]} entries 每一項的格式見 `writeAuditLog_()`
+ * @returns {void}
+ */
+function writeAuditLogs_(entries) {
+  if (!entries || entries.length === 0) return;
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.AUDIT_LOG);
   if (!sheet) {
-    log_('WARN', '找不到 ' + SHEETS.AUDIT_LOG + ' 工作表，稽核紀錄只寫入 Logger：' + JSON.stringify(entry));
+    entries.forEach(function (entry) {
+      log_('WARN', '找不到 ' + SHEETS.AUDIT_LOG + ' 工作表，稽核紀錄只寫入 Logger：' + JSON.stringify(entry));
+    });
     return;
   }
 
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
   const C = COLUMNS.AUDIT_LOG;
   const timestamp = nowTimestamp_();
+  const actor = Session.getActiveUser().getEmail();
+  const logId = 'LOG-' + compactTimestamp_() + '-' + Math.floor(Math.random() * 1000);
 
-  const record = {};
-  record[C.LOG_ID] = 'LOG-' + compactTimestamp_() + '-' + Math.floor(Math.random() * 1000);
-  record[C.TIMESTAMP] = timestamp;
-  record[C.ACTOR] = Session.getActiveUser().getEmail();
-  record[C.ACTION] = entry.action || '';
-  record[C.TARGET_SHEET] = entry.targetSheet || '';
-  record[C.TARGET_KEY] = entry.targetKey || '';
-  // 第一百零九輪批次 SC 組：舊值、新值、備註可能含外來或幹事輸入的文字，不可以變成公式
-  record[C.OLD_VALUE] = sheetSafeText_(entry.oldValue || '');
-  record[C.NEW_VALUE] = sheetSafeText_(entry.newValue || '');
-  record[C.SOURCE] = entry.source || '';
-  record[C.NOTES] = sheetSafeText_(entry.notes || '');
-
-  const row = headers.map(function (h) { return record[h] === undefined ? '' : record[h]; });
+  const rows = entries.map(function (entry, i) {
+    const record = {};
+    record[C.LOG_ID] = entries.length === 1 ? logId : logId + '-' + (i + 1);
+    record[C.TIMESTAMP] = timestamp;
+    record[C.ACTOR] = actor;
+    record[C.ACTION] = entry.action || '';
+    record[C.TARGET_SHEET] = entry.targetSheet || '';
+    record[C.TARGET_KEY] = entry.targetKey || '';
+    // 第一百零九輪批次 SC 組：舊值、新值、備註可能含外來或幹事輸入的文字，不可以變成公式
+    record[C.OLD_VALUE] = sheetSafeText_(entry.oldValue || '');
+    record[C.NEW_VALUE] = sheetSafeText_(entry.newValue || '');
+    record[C.SOURCE] = entry.source || '';
+    record[C.NOTES] = sheetSafeText_(entry.notes || '');
+    return headers.map(function (h) { return record[h] === undefined ? '' : record[h]; });
+  });
   const targetRow = sheet.getLastRow() + 1;
-  sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
-  applyTimestampFormat_(sheet, headers, [C.TIMESTAMP], targetRow, 1);
+  if (rows.length > 1) ensureSheetDimensions_(sheet, targetRow + rows.length - 1, headers.length);
+  sheet.getRange(targetRow, 1, rows.length, headers.length).setValues(rows);
+  applyTimestampFormat_(sheet, headers, [C.TIMESTAMP], targetRow, rows.length);
 }
 
 /**

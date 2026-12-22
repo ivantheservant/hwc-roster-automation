@@ -70,7 +70,7 @@ console.log('\n=== 核心不變量一：runAction() 係唯一嘅錯誤出口 ===
     // 一段，所以由 `finally {` 去到 `setBusy(false)` 之間長咗。
     // 關鍵斷言冇變：**解除忙碌一定要喺 finally 入面**。
     // 第八十三輪批次 JG 組：前面多咗巢狀計數（runActionDepth_），範圍放寬
-    /async function runAction[\s\S]{0,800}?finally \{[\s\S]{0,900}?setBusy\(false\);/.test(common));
+    /async function runAction[\s\S]{0,800}?finally \{[\s\S]{0,1300}?setBusy\(false\);/.test(common));
   check('★★★★ callServer() 有 withFailureHandler，唔會靜靜 hang 住',
     /withFailureHandler\(/.test(common));
 }
@@ -202,7 +202,7 @@ console.log('\n=== 換季度要即刻關掉已開嘅確認畫面（規格 1.1）
   check('★★★★★ 換季度時會 closeModal()'
     + '——唔關嘅話，彈窗入面嘅數字係上一個季度嘅，'
     + '撳落去就會對錯季度做嘢，而畫面睇落完全正常',
-    /'change', \(\) => \{\s*\n\s*closeModal\(\);/.test(stripComments(boot)));
+    /'change', \(\) => requestCloseModal\(\(\) => \{\s*\n\s*closeModal\(\);/.test(stripComments(boot)));
 }
 
 console.log(`\n${fail === 0 ? 'ALL PASS' : fail + ' FAILURE(S)'}`);

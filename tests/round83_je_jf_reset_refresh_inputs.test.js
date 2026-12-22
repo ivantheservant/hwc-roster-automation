@@ -38,7 +38,7 @@ const read = (f) => fs.readFileSync(path.join(UI, f), 'utf8');
     const reset = z3.slice(z3.indexOf('function openQuarterResetFromDashboard'), z3.indexOf('function renderZone3Always'));
     check('★★★★★★ JE 清走完成窗〔完成〕用 refreshLikeButton（唔係 closeModalAndRefresh）',
       reset.indexOf("button('完成', () => refreshLikeButton(), '')") !== -1 && reset.indexOf('closeModalAndRefresh') === -1, reset.slice(-600));
-    check('★★★★★ JE 頁頂〔重新整理〕都係同一支', read('ScriptBoot.html').indexOf("el('btnRefresh').addEventListener('click', () => refreshLikeButton());") !== -1);
+    check('★★★★★ JE 頁頂〔重新整理〕都係同一支', read('ScriptBoot.html').indexOf("el('btnRefresh').addEventListener('click', () => requestCloseModal(() => refreshLikeButton()));") !== -1);
   }
 
   console.log('\n=== JF：全部 radio／checkbox 跟字體放大 ===');

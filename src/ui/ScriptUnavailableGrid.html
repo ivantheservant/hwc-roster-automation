@@ -1,0 +1,379 @@
+<script>
+  /* ============================================================
+   * 第一百一十九輪批次 AC 組：〔不能服侍的日期〕▸〔整表輸入〕
+   * ============================================================
+   *
+   * 一張表：左欄名字、上方這一季的主日，每格勾選。只改畫面，按〔儲存〕、看過摘要、確認之後才一次寫入。
+   *   ・加人：最上面打一兩個字（中文名、英文名、別名），Enter 加一行，焦點跳到第一個主日
+   *   ・勾選：按格、按住拖過幾格、方向鍵加空白鍵、每行〔整季〕〔清除〕；在格內按 Enter 返回輸入名字
+   *   ・只限指定崗位的紀錄顯示「部分崗位」，不可以在這裏改
+   *   ・未儲存的格用顏色標示；離開之前提示（見 Script.html 的 requestCloseModal）
+   */
+
+  /** 整表的狀態：{dates, order, names, people, base, now, partial, versionNo, focus, notice}。null ＝ 未打開過。 */
+  let ug_ = null;
+  /** 畫面節點（重畫時換新）。 */
+  let ugNodes_ = { cells: {}, count: null, table: null, input: null, suggest: null };
+  /** 拖選中：{r, c, value, before}。 */
+  let ugDrag_ = null;
+  let ugMouseUpWired_ = false;
+  const UG_MAX_SUGGESTIONS = 8;
+
+  /** 〔整表輸入〕：重讀一次最新資料（不帶搜尋字），然後打開。 */
+  function openUnavailableGrid() {
+    runAction('讀取整表輸入的資料', async () => {
+      unavailableData = await callServer('apiListUnavailable', currentQuarterId, '');
+      const g = unavailableData.grid || {};
+      if (g.error || !(g.dates || []).length) {
+        showErrorModal('整表輸入', new Error(buildClientThreePart_(
+          g.error ? '讀不到這一季的主日或現有紀錄（' + g.error + '）。' : '這一季沒有主日日期。',
+          '甚麼都沒有改動。', ['按頁頂的「重新整理」再試一次', '仍然可以用〔＋ 新增一筆〕逐筆輸入'])));
+        return;
+      }
+      ug_ = buildUnavailableGridState_(unavailableData, null);
+      renderUnavailableGrid();
+    });
+  }
+
+  /**
+   * 伺服器資料 → 整表狀態。**純函式。**
+   * @param {Object} data `apiListUnavailable` 的結果
+   * @param {?string[]} keepOrder 儲存之後重建時保留原本的行及次序
+   */
+  function buildUnavailableGridState_(data, keepOrder) {
+    const g = data.grid;
+    const names = {};
+    [data.current, data.past].forEach((list) => (list || []).forEach((r) => { names[r.personId] = r.personName; }));
+    data.people.forEach((p) => { names[p.personId] = p.nameTC; });
+    const base = {};
+    Object.keys(g.cells).forEach((pid) => {
+      Object.keys(g.cells[pid]).forEach((d) => {
+        if (g.cells[pid][d] === 'ALL') (base[pid] = base[pid] || {})[d] = true;
+      });
+    });
+    const order = (keepOrder || []).slice();
+    Object.keys(g.cells).filter((pid) => order.indexOf(pid) === -1)
+      .sort((a, b) => ((names[a] || a) < (names[b] || b) ? -1 : 1)).forEach((pid) => order.push(pid));
+    const now = {};
+    Object.keys(base).forEach((pid) => { now[pid] = Object.assign({}, base[pid]); });
+    return {
+      dates: g.dates, order: order, names: names, base: base, now: now, versionNo: g.versionNo,
+      partial: g.partial || {},
+      people: data.people.map((p) => ({ personId: p.personId, nameTC: p.nameTC, nameEN: p.nameEN, aliases: (g.aliases || {})[p.personId] || [] })),
+      focus: null, notice: ''
+    };
+  }
+
+  /** 這一格現在有沒有勾／只限指定崗位（而沒有全部崗位的紀錄）。 */
+  function ugOn_(pid, d) { return !!((ug_.now[pid] || {})[d]); }
+  function ugWas_(pid, d) { return !!((ug_.base[pid] || {})[d]); }
+  function ugLocked_(pid, d) { return !!((ug_.partial[pid] || {})[d]) && !ugWas_(pid, d); }
+
+  /** 改一格（部分崗位的格不改）。 */
+  function ugSet_(pid, d, on) {
+    if (ugLocked_(pid, d)) return;
+    const mine = ug_.now[pid] || (ug_.now[pid] = {});
+    if (on) mine[d] = true; else delete mine[d];
+  }
+
+  /** 改了甚麼：逐人的新增及取消日期。 */
+  function ugChanges_() {
+    if (!ug_) return [];
+    return ug_.order.map((pid) => ({
+      personId: pid, name: ug_.names[pid] || pid,
+      add: ug_.dates.filter((d) => ugOn_(pid, d) && !ugWas_(pid, d)),
+      remove: ug_.dates.filter((d) => !ugOn_(pid, d) && ugWas_(pid, d))
+    })).filter((c) => c.add.length + c.remove.length > 0);
+  }
+  function ugUnsavedCount_() { return ugChanges_().reduce((n, c) => n + c.add.length + c.remove.length, 0); }
+
+  /**
+   * 打一兩個字篩選：中文名、英文名、別名。完全相同最先，其次開頭相同，再其次包含。
+   * @param {string} keyword
+   * @returns {Object[]} 人員（可以是已經在表內的人——選他就跳到他那一行）
+   */
+  function ugMatches_(keyword) {
+    const k = String(keyword || '').trim().toLowerCase();
+    if (!k) return [];
+    const rank = (p) => {
+      const texts = [p.nameTC, p.nameEN].concat(p.aliases).map((t) => String(t || '').toLowerCase());
+      if (texts.indexOf(k) !== -1) return 0;
+      if (texts.some((t) => t.indexOf(k) === 0)) return 1;
+      return texts.some((t) => t.indexOf(k) !== -1) ? 2 : 9;
+    };
+    return ug_.people.map((p) => ({ p: p, r: rank(p) })).filter((x) => x.r < 9)
+      .sort((a, b) => a.r - b.r).map((x) => x.p);
+  }
+  function ugNotFoundText_(keyword) {
+    return '人員名單內找不到「' + String(keyword).trim() + '」，沒有加入。請核對寫法，或者先在人員名單加入這個人。';
+  }
+
+  /** 輸入框下面的建議；找不到即時寫明。 */
+  function ugRenderSuggestions_(keyword) {
+    const box = clear(ugNodes_.suggest);
+    if (!String(keyword || '').trim()) return;
+    const found = ugMatches_(keyword);
+    if (found.length === 0) {
+      box.appendChild(make('div', { text: ugNotFoundText_(keyword), className: 'ug-notfound' }));
+      return;
+    }
+    found.slice(0, UG_MAX_SUGGESTIONS).forEach((p, i) => {
+      const extra = p.nameEN ? '　' + p.nameEN : '';
+      box.appendChild(button(p.nameTC + extra, () => ugAddPerson_(p.personId), i === 0 ? 'ug-suggest ug-first' : 'ug-suggest secondary'));
+    });
+    if (found.length > UG_MAX_SUGGESTIONS) {
+      box.appendChild(make('span', { text: '另有 ' + (found.length - UG_MAX_SUGGESTIONS) + ' 人，請多打一個字', className: 'muted' }));
+    }
+  }
+
+  /** 在輸入框按 Enter：加入第一個符合的人；找不到就寫明。 */
+  function ugEnterName_(keyword) {
+    if (!String(keyword || '').trim()) return false;
+    const found = ugMatches_(keyword);
+    if (found.length === 0) { ugRenderSuggestions_(keyword); return false; }
+    ugAddPerson_(found[0].personId);
+    return true;
+  }
+
+  /** 加一行（放在最上面）；已經有這一行就直接跳過去。焦點放在第一個可以改的主日。 */
+  function ugAddPerson_(pid) {
+    if (ug_.order.indexOf(pid) === -1) ug_.order.unshift(pid);
+    const first = ug_.dates.filter((d) => !ugLocked_(pid, d))[0] || ug_.dates[0];
+    ug_.focus = [pid, first];
+    ugNodes_.input.value = '';
+    clear(ugNodes_.suggest);
+    ugRenderTable_();
+    ugFocus_(pid, first);
+  }
+
+  function ugFocus_(pid, d) {
+    const old = ug_.focus && ugNodes_.cells[ug_.focus[0]] && ugNodes_.cells[ug_.focus[0]][ug_.focus[1]];
+    if (old) old.tabIndex = -1;
+    ug_.focus = [pid, d];
+    const node = ugNodes_.cells[pid] && ugNodes_.cells[pid][d];
+    if (node) { node.tabIndex = 0; node.focus(); }
+  }
+
+  /**
+   * 格內的鍵盤：方向鍵移動、空白鍵勾選、Enter 返回輸入名字。
+   * @returns {boolean} true ＝ 已處理（呼叫端取消瀏覽器的預設動作）
+   */
+  function ugKey_(key) {
+    if (!ug_ || !ug_.focus) return false;
+    let r = ug_.order.indexOf(ug_.focus[0]);
+    let c = ug_.dates.indexOf(ug_.focus[1]);
+    if (key === ' ' || key === 'Spacebar') {
+      ugSet_(ug_.focus[0], ug_.focus[1], !ugOn_(ug_.focus[0], ug_.focus[1]));
+      ugPaintCell_(ug_.focus[0], ug_.focus[1]);
+      ugPaintCount_();
+      return true;
+    }
+    if (key === 'Enter') { ugNodes_.input.focus(); return true; }
+    if (key === 'ArrowLeft') c--;
+    else if (key === 'ArrowRight') c++;
+    else if (key === 'ArrowUp') r--;
+    else if (key === 'ArrowDown') r++;
+    else return false;
+    r = Math.max(0, Math.min(ug_.order.length - 1, r));
+    c = Math.max(0, Math.min(ug_.dates.length - 1, c));
+    ugFocus_(ug_.order[r], ug_.dates[c]);
+    return true;
+  }
+
+  /** 按下一格：反轉這一格，之後拖過的格跟它一樣。 */
+  function ugDragStart_(pid, d) {
+    ugFocus_(pid, d);
+    if (ugLocked_(pid, d)) return;
+    ugDrag_ = { r: ug_.order.indexOf(pid), c: ug_.dates.indexOf(d), value: !ugOn_(pid, d), before: {} };
+    ugDragOver_(pid, d);
+  }
+  /** 拖到一格：由起點到這一格的範圍全部跟起點一樣；拖回頭時，離開範圍的格還原。 */
+  function ugDragOver_(pid, d) {
+    if (!ugDrag_) return;
+    const g = ugDrag_;
+    const r = ug_.order.indexOf(pid);
+    const c = ug_.dates.indexOf(d);
+    const touched = {};
+    for (let i = Math.min(g.r, r); i <= Math.max(g.r, r); i++) {
+      for (let j = Math.min(g.c, c); j <= Math.max(g.c, c); j++) touched[ug_.order[i] + '|' + ug_.dates[j]] = [ug_.order[i], ug_.dates[j]];
+    }
+    Object.keys(g.before).forEach((k) => {
+      if (touched[k]) return;
+      ugSet_(g.before[k].pid, g.before[k].d, g.before[k].on);
+      ugPaintCell_(g.before[k].pid, g.before[k].d);
+      delete g.before[k];
+    });
+    Object.keys(touched).forEach((k) => {
+      const x = touched[k];
+      if (!g.before[k]) g.before[k] = { pid: x[0], d: x[1], on: ugOn_(x[0], x[1]) };
+      ugSet_(x[0], x[1], g.value);
+      ugPaintCell_(x[0], x[1]);
+    });
+    ugPaintCount_();
+  }
+  function ugDragEnd_() { ugDrag_ = null; }
+
+  /** 每行〔整季〕〔清除〕。 */
+  function ugWholeRow_(pid, on) {
+    ug_.dates.forEach((d) => { ugSet_(pid, d, on); ugPaintCell_(pid, d); });
+    ugPaintCount_();
+  }
+
+  function ugPaintCell_(pid, d) {
+    const node = ugNodes_.cells[pid] && ugNodes_.cells[pid][d];
+    if (!node) return;
+    const locked = ugLocked_(pid, d);
+    const on = ugOn_(pid, d);
+    const dirty = on !== ugWas_(pid, d);
+    node.textContent = locked ? '部分崗位' : (on ? '✓' : (dirty ? '－' : ''));
+    node.className = 'ug-cell' + (locked ? ' ug-locked' : '') + (on ? ' ug-on' : '') + (dirty ? ' ug-dirty' : '');
+    if (node.setAttribute) {
+      node.setAttribute('aria-checked', on ? 'true' : 'false');
+      if (locked) node.setAttribute('aria-disabled', 'true');
+    }
+    node.title = locked ? '只限指定崗位：' + ug_.partial[pid][d] + '（在列表修改，不可以在這裏改）' : '';
+  }
+  function ugPaintCount_() {
+    const n = ugUnsavedCount_();
+    ugNodes_.count.textContent = n > 0 ? '有 ' + n + ' 項未儲存' : '沒有未儲存的改動';
+    ugNodes_.count.className = n > 0 ? 'ug-count ug-count-on' : 'ug-count';
+  }
+
+  function ugRenderTable_() {
+    const wrap = clear(ugNodes_.table);
+    ugNodes_.cells = {};
+    if (ug_.order.length === 0) {
+      wrap.appendChild(para('這一季未有人不能服侍。在上面輸入名字，按 Enter 加一行。', 'muted'));
+      return;
+    }
+    const head = make('tr', {}, [make('th', { text: '姓名', className: 'ug-name' })].concat(ug_.dates.map((d) => {
+      const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(d);
+      return make('th', { className: 'ug-date', title: d }, [
+        make('div', { text: m ? Number(m[1]) + ' 月' : d }), make('div', { text: m ? Number(m[2]) + ' 日' : '' })]);
+    })));
+    const body = make('tbody', {});
+    ug_.order.forEach((pid) => {
+      const name = make('th', { className: 'ug-name' }, [
+        make('div', { text: ug_.names[pid] || pid }),
+        make('div', { className: 'ug-rowbtns' }, [
+          button('整季', () => ugWholeRow_(pid, true), 'secondary'), button('清除', () => ugWholeRow_(pid, false), 'secondary')])
+      ]);
+      const line = make('tr', {}, [name]);
+      ugNodes_.cells[pid] = {};
+      ug_.dates.forEach((d) => {
+        const td = make('td', {});
+        td.tabIndex = ug_.focus && ug_.focus[0] === pid && ug_.focus[1] === d ? 0 : -1;
+        if (td.setAttribute) {
+          td.setAttribute('role', 'checkbox');
+          td.setAttribute('aria-label', (ug_.names[pid] || pid) + ' ' + humanDate(d));
+        }
+        td.addEventListener('mousedown', (e) => {
+          if (e.button) return;               // 只理會左鍵
+          if (e.preventDefault) e.preventDefault();   // 不要選取文字
+          ugDragStart_(pid, d);
+        });
+        td.addEventListener('mouseover', (e) => {
+          if (ugDrag_ && e.buttons === 0) { ugDragEnd_(); return; }   // 在窗外放開了滑鼠
+          ugDragOver_(pid, d);
+        });
+        td.addEventListener('focus', () => { ug_.focus = [pid, d]; });
+        ugNodes_.cells[pid][d] = td;
+        line.appendChild(td);
+        ugPaintCell_(pid, d);
+      });
+      body.appendChild(line);
+    });
+    const table = make('table', { className: 'ug-table' }, [make('thead', {}, [head]), body]);
+    table.addEventListener('keydown', (e) => {
+      // 〔整季〕〔清除〕自己處理空白鍵和 Enter
+      if (e.target && String(e.target.tagName).toUpperCase() !== 'TD') return;
+      if (ugKey_(e.key)) e.preventDefault();
+    });
+    wrap.appendChild(table);
+  }
+
+  function renderUnavailableGrid() {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.placeholder = '輸入名字（中文名、英文名或別名），按 Enter 加一行';
+    input.className = 'ug-input';
+    input.addEventListener('input', () => ugRenderSuggestions_(input.value));
+    input.addEventListener('keydown', (e) => {
+      // 中文輸入法選字時的 Enter 不算
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      ugEnterName_(input.value);
+    });
+    ugNodes_ = {
+      cells: {}, input: input, suggest: make('div', { className: 'ug-suggestbox' }),
+      count: make('span', {}), table: make('div', { className: 'ug-wrap' })
+    };
+    if (!ugMouseUpWired_) { document.addEventListener('mouseup', ugDragEnd_); ugMouseUpWired_ = true; }
+    const notice = ug_.notice ? make('div', { text: ug_.notice, className: 'ug-notice' }) : null;
+    ug_.notice = '';
+    openModal('不能服侍的日期：整表輸入', [
+      notice, input, ugNodes_.suggest,
+      para('勾選＝那一日整日不能服侍（全部崗位）。可以按住滑鼠拖過幾格，或者用方向鍵移動、空白鍵勾選、Enter 返回輸入名字。'
+        + '有顏色邊框的格是未儲存的改動。', 'muted'),
+      ugNodes_.count, ugNodes_.table
+    ], [
+      button('儲存', () => ugConfirmSave_(), ''),
+      button('返回列表', () => requestCloseModal(() => renderUnavailable('')), 'secondary'),
+      button('關閉', () => requestCloseModal(), 'secondary')
+    ]);
+    el('modalBackdrop').classList.add('modal-wide');
+    setModalGuard_({ count: ugUnsavedCount_, back: renderUnavailableGrid });
+    ugRenderTable_();
+    ugPaintCount_();
+    if (ug_.focus) ugFocus_(ug_.focus[0], ug_.focus[1]); else input.focus();
+  }
+
+  /** 摘要：逐人新增及取消哪些日期；確認之後一次寫入。 */
+  function ugConfirmSave_() {
+    const changes = ugChanges_();
+    if (changes.length === 0) { setStatus('沒有改動，不用儲存。', true); return; }
+    const box = make('div', { className: 'sec' });
+    changes.forEach((c) => box.appendChild(make('div', {
+      text: c.name + '：' + [
+        c.add.length ? '新增 ' + c.add.map(humanDate).join('、') : '',
+        c.remove.length ? '取消 ' + c.remove.map(humanDate).join('、') : ''
+      ].filter((t) => t).join('；'),
+      className: 'vio-row'
+    })));
+    const nodes = [para('共 ' + changes.length + ' 人、' + ugUnsavedCount_() + ' 項改動：'), box];
+    if (changes.some((c) => c.remove.length > 0)) nodes.push(para('取消的紀錄不會刪除，只會標示為「已取消」。', 'muted'));
+    if (ug_.versionNo >= 0) {
+      nodes.push(make('div', {
+        text: '這一季已經有職事表（第 ' + ug_.versionNo + ' 版），不會自己改。儲存之後要按〔請系統幫我調整〕，系統才會避開這些日期。',
+        className: 'vio vio-warn'
+      }));
+    }
+    openConfirm({
+      title: '確定要儲存嗎', bodyNodes: nodes, confirmLabel: '確定儲存', cancelLabel: '返回繼續輸入',
+      onCancel: () => renderUnavailableGrid(),
+      onConfirm: () => runAction('儲存中', () => ugSave_(changes))
+    });
+  }
+
+  async function ugSave_(changes) {
+    const res = await callServerMutating('apiSaveUnavailableGrid', {
+      quarterId: currentQuarterId,
+      changes: changes.map((c) => ({ personId: c.personId, add: c.add, remove: c.remove }))
+    });
+    if (!res.ok) { showErrorModal('整表輸入', new Error(res.message)); return; }
+    refreshInBackgroundAfterAction();
+    if (res.list && res.list.grid && !res.list.grid.error) {
+      unavailableData = res.list;
+      ug_ = buildUnavailableGridState_(res.list, ug_.order);
+    } else {
+      // 已經寫好，只是讀不到更新後的列表 ⇒ 畫面上的勾選就是最新狀態
+      ug_.base = {};
+      Object.keys(ug_.now).forEach((pid) => { ug_.base[pid] = Object.assign({}, ug_.now[pid]); });
+    }
+    ug_.notice = '已經儲存：' + res.people + ' 人，新增 ' + res.addedDates + ' 日，取消 ' + res.removedDates + ' 日。'
+      + (res.people === 0 ? '（這些格之前已經是這個狀態，沒有寫入。）' : '')
+      + (res.refreshError ? SAVED_NOT_REFRESHED_TITLE + '；關閉後再打開就會見到最新的列表。' : '');
+    renderUnavailableGrid();
+  }
+</script>

@@ -108,15 +108,16 @@ class StubNode {
   /**
    * 喺測試度「撳」一個節點。
    * @param {string} type 事件名
+   * @param {Object=} extra 事件的其他屬性（例如 `{key: 'Enter'}`）；第一百一十九輪批次 AC 組加
    * @returns {void}
    */
-  fire(type) {
-    (this._listeners[type] || []).forEach((fn) => fn({ target: this }));
+  fire(type, extra) {
+    (this._listeners[type] || []).forEach((fn) => fn(Object.assign({ target: this, preventDefault: () => {} }, extra || {})));
   }
 
   querySelector() { return null; }
 
-  focus() {}
+  focus() { StubNode.focused = this; }
 
   /** 把整棵樹嘅文字串埋，方便斷言。 */
   allText() {
