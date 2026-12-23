@@ -12,7 +12,7 @@ const SELF = 'k@example.invalid';
 function buildChatSendScene(opts) {
   opts = opts || {};
   const sc = buildChatRosterScene(Object.assign({}, opts, {
-    extraFiles: ['SendOptions.gs', 'WebAppSendPlan.gs', 'WebAppPeople.gs', 'PersonalLinkInMail.gs', 'SendBatch.gs', 'SendWarnings.gs', 'PdfBatch.gs'].concat(opts.extraFiles || [])
+    extraFiles: ['SendOptions.gs', 'WebAppSendPlan.gs', 'WebAppPeople.gs', 'PersonalLinkInMail.gs', 'SendBatch.gs', 'SendWarnings.gs', 'PdfBatch.gs', 'PdfExport.gs', 'PaperPack.gs', 'WebAppZone4.gs', 'WebAppMainFlow.gs', 'WebApp.gs'].concat(opts.extraFiles || [])
   }));
   const g = sc.gas; const C = sc.C; const S = sc.S;
   g.resolveMailAttachmentFolder_ = () => null;
@@ -41,6 +41,24 @@ function buildChatSendScene(opts) {
   const readConfig = g.getConfig_;
   g.getConfig_ = (k, d) => (Object.prototype.hasOwnProperty.call(conf, k) ? conf[k] : readConfig(k, d));
   sc.config = (k, v) => { conf[k] = v; };
+
+  // 雲端硬碟及寄信：記在記憶體。sc.perRun＝一段可以產生多少份；sc.failIds＝產生失敗的人
+  sc.files = {}; sc.mails = []; sc.failIds = []; sc.perRun = 99;
+  const fileOf = (name) => ({ getName: () => name, getUrl: () => 'https://drive.example.invalid/d/' + encodeURIComponent(name).replace(/%/g, ''), getSize: () => 1000, getBlob: () => ({ name: name }) });
+  g.getOrCreateRosterSubfolder_ = () => ({ getUrl: () => 'https://drive.example.invalid/folder', getFilesByName: (name) => ({ hasNext: () => !!sc.files[name], next: () => fileOf(name) }) });
+  const nameOf = (id) => sc.PEOPLE[id] || g.tempHelperNameFromPaperKey_(id);
+  const make = (v, ids) => {
+    const need = ids.filter((id) => !sc.files[g.buildAttachmentName_(sc.Q, v, nameOf(id))] && sc.failIds.indexOf(id) === -1);
+    need.slice(0, sc.perRun).forEach((id) => { sc.files[g.buildAttachmentName_(sc.Q, v, nameOf(id))] = true; });
+    const left = Math.max(0, need.length - sc.perRun);
+    return { done: left === 0, doneCount: ids.length - left, totalPeople: ids.length, generatedCount: Math.min(need.length, sc.perRun), skippedExistingCount: 0,
+      errors: ids.filter((id) => sc.failIds.indexOf(id) !== -1).map((id) => ({ personId: id, nameTC: nameOf(id), message: '範本讀不到' })) };
+  };
+  g.generatePersonalPdfBatchForPeople_ = (q, v, ids) => make(v, ids);
+  g.generatePersonalPdfBatch_ = (q, v) => { const p = g.splitVersionPeopleForNotice_(q, v); return make(v, p.noEmail.concat(p.withEmail).map((x) => x.personId)); };
+  g.exportRosterPdf_ = (q, v) => { const f = '全表v' + v + '.pdf'; sc.files[f] = true; return { fileId: f, fileName: f, folderName: 'v' + v }; };
+  g.DriveApp = { getFileById: (id) => fileOf(id) };
+  g.MailApp = { sendEmail: (to, subject, body, options) => sc.mails.push({ to: to, subject: subject, body: body, files: ((options || {}).attachments || []).map((b) => b.name), options: options }) };
 
   let n = 0;
   sc.say = (row) => sc.run(sc.batch([row], 'S' + (++n)));

@@ -24,6 +24,7 @@ const CHAT_ACTION = {
   CHECK: '檢查我的改動', ADJUST: '請系統幫我調整', ACCEPT: '接受調整', DISCARD: '放棄調整', SAVE: '儲存',
   START_POINT: '用舊版本作起點', RESET: '整季重設', RESTORE: '還原批次',
   SEND_COMMITTEE: '寄給堂委執事', SEND_ALL: '給所有人', SEND_CHANGED: '給變動的人', SEND_PICK: '寄給指定的人', PUBLISH: '發佈公開連結',
+  MAKE_PDF: '產生個人PDF', MAKE_PAPER: '產生紙本', DOWNLOAD: '下載職事表', MAIL_PDF: '寄PDF給自己',
   WHO: '查詢這一格可以由誰做', ASK_EDIT: '查詢這個改動可不可以', LIST: '列出資料'
 };
 

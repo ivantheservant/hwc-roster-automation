@@ -241,8 +241,15 @@
   /** 一行指令；t 是陣列 ⇒ 第一項是指令，其餘是逐項明細。 */
   function chatRowNode_(t) {
     const all = [].concat(t);
-    return make('div', { className: 'vio-row' }, [make('div', { text: all[0] })]
-      .concat(all.slice(1).map((x) => make('div', { text: '・' + x, className: 'muted' }))));
+    return make('div', { className: 'vio-row' }, [make('div', { text: all[0] })].concat(all.slice(1).map((x) => {
+      const m = /^(.*｜)(https:\/\/\S+)$/.exec(x);   // 檔案連結 ⇒ 可以直接按
+      if (!m) return make('div', { text: '・' + x, className: 'muted' });
+      const a = make('a', { text: '開啟', className: 'sheetlink' });
+      a.href = m[2];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      return make('div', { className: 'muted' }, [make('span', { text: '・' + m[1] }), a]);
+    })));
   }
 
   function chatRowText_(r, withStatus) {

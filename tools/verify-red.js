@@ -19750,8 +19750,8 @@ const MUTATIONS = [
     id: "z124_fb_uilines",
     why: "畫面沒有列出逐項明細",
     file: "src/ui/ScriptChatCommand.html",
-    find: "      .concat(all.slice(1).map((x) =>",
-    replace: "      .concat([].map((x) =>",
+    find: "].concat(all.slice(1).map((x) => {",
+    replace: "].concat([].map((x) => {",
     tests: ["tests/round124_fb_flow.test.js"]
   },
   {
@@ -20449,6 +20449,142 @@ const MUTATIONS = [
     find: ".concat(chatJobNodes_(res.job), chatResultNodes_(res))",
     replace: ".concat(chatResultNodes_(res))",
     tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_gb_role",
+    why: "不在可以修改的名單仍然可以寄",
+    file: "src/ChatDeliver.gs",
+    find: "  if (resolveWebAppRole_(email.toLowerCase()).role !== WEBAPP_ROLE.EDITOR)",
+    replace: "  if (false)",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_rolelate",
+    why: "寄出一刻沒有再核對",
+    file: "src/ChatDeliver.gs",
+    find: "  if (self.error) return { done: true, ok: false, reply: self.error };\n  const r = apiEmail",
+    replace: "  const r = apiEmail",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_default",
+    why: "沒有寫姓名時不是沒有電郵的人",
+    file: "src/ChatDeliver.gs",
+    find: "job.personIds = people.noEmail.concat(people.tempHelpers)",
+    replace: "job.personIds = people.withEmail",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_names",
+    why: "寫了姓名仍然做全部",
+    file: "src/ChatDeliver.gs",
+    find: "personIds: r.paperNames.length ? people.map(",
+    replace: "personIds: false ? people.map(",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_wrong",
+    why: "找不到的人被略過",
+    file: "src/ChatDeliver.gs",
+    find: "    if (wrong.length > 0) { bad(wrong.join('；')); return; }\n",
+    replace: "",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_unsaved",
+    why: "沒有寫明不包括未儲存的改動",
+    file: "src/ChatDeliver.gs",
+    find: "(edits ? '（已儲存",
+    replace: "(false ? '（已儲存",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_saved",
+    why: "儲存不會執行仍然下載",
+    file: "src/ChatDeliver.gs",
+    find: "  if (broken.length > 0) {",
+    replace: "  if (false) {",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_version",
+    why: "中途改了版本仍然繼續",
+    file: "src/ChatDeliver.gs",
+    find: "  if (job.versionNo !== versionNo) return",
+    replace: "  if (false) return",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_pdffail",
+    why: "個人 PDF 有失敗而說成完成",
+    file: "src/ChatDeliver.gs",
+    find: "ok: r.failedCount === 0, reply:",
+    replace: "ok: true, reply:",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_paperfail",
+    why: "紙本有失敗而說成完成",
+    file: "src/ChatDeliver.gs",
+    find: "ok: r.missing.length === 0, reply: '第 '",
+    replace: "ok: true, reply: '第 '",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_mailfail",
+    why: "附件不齊而說成完成",
+    file: "src/ChatDeliver.gs",
+    find: "ok: r.missing.length === 0, reply: '已寄出 '",
+    replace: "ok: true, reply: '已寄出 '",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_more",
+    why: "未做完而說成完成",
+    file: "src/ChatDeliver.gs",
+    find: "  if (!r.done) return { done: false, reply: '已完成 ' + r.doneCount + '／' + r.totalPeople",
+    replace: "  if (false) return { done: false, reply: '已完成 ' + r.doneCount + '／' + r.totalPeople",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_order",
+    why: "下載在儲存之前執行",
+    file: "src/ChatFlow.gs",
+    find: "todo.filter(function (r) { return !isDelivery(r); }).concat(todo.filter(isDelivery)).forEach(",
+    replace: "todo.forEach(",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_second",
+    why: "下載在儲存之前核對",
+    file: "src/ChatFlow.gs",
+    find: "  [false, true].forEach(function (delivery) {",
+    replace: "  [true, false].forEach(function (delivery) {",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_nobody",
+    why: "沒有人要紙本仍然登記",
+    file: "src/ChatDeliver.gs",
+    find: "people.length === 0 && !willSave)",
+    replace: "false)",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_link",
+    why: "回覆沒有連結",
+    file: "src/ChatDeliver.gs",
+    find: "lines: r.fileUrl ? ['全表 PDF｜' + r.fileUrl] : [] };",
+    replace: "lines: [] };",
+    tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gb_uilink",
+    why: "畫面上的連結不可以按",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "      if (!m) return make('div', { text: '・' + x, className: 'muted' });",
+    replace: "      if (m || !m) return make('div', { text: '・' + x, className: 'muted' });",
+    tests: ["tests/round125_gb_paper.test.js"]
   }
 ];
 

@@ -7,7 +7,7 @@
  * 同一季同一時間只可以有一批工作，次序記在 Script Properties；每項做完或失敗就除去，結果寫回 `ChatCommandLog` 那一行。
  */
 
-const CHAT_JOB_TYPE = { SEND: 'SEND' };
+const CHAT_JOB_TYPE = { SEND: 'SEND', PDF: 'PDF', PAPER: 'PAPER', DOWNLOAD: 'DOWNLOAD', MAIL_PDF: 'MAIL_PDF' };
 const CHAT_JOB_PROP_PREFIX = 'CHAT_JOB_';
 
 /** 這一季未完成的工作（次序＝執行次序）。**只讀。** */
@@ -84,7 +84,7 @@ function continueChatJob_(quarterId) {
 }
 
 function runChatJobSegment_(quarterId, job) {
-  return runChatSendSegment_(quarterId, job);
+  return job.type === CHAT_JOB_TYPE.SEND ? runChatSendSegment_(quarterId, job) : runChatDeliverySegment_(quarterId, job);
 }
 
 /** 把結果寫回 `ChatCommandLog` 的一行。 */

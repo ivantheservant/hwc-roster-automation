@@ -6,6 +6,7 @@
  *
  * ── 次序 ──────────────────────────────────────────────────────────
  *   資料和「改職事表」先執行，之後才逐行執行這些動作，所以它們要寫在最後。
+ *   紙本及下載（`ChatDeliver.gs`）排在全部動作之後，寫在哪裏都可以。
  *   會建立新一版的動作（儲存、接受調整），前面有任何一行不合格或有矛盾就不執行。
  *
  * ── 兩步確認 ──────────────────────────────────────────────────────
@@ -19,7 +20,7 @@ const CHAT_CONFIRM_CACHE_PREFIX = 'chat_confirm_';
 /** 第 2 步的動作（資料及「改職事表」之後執行）。 */
 function chatFlowActions_() {
   const A = CHAT_ACTION;
-  return [A.CHECK, A.ADJUST, A.ACCEPT, A.SAVE].concat(chatTwoStepActions_());
+  return [A.CHECK, A.ADJUST, A.ACCEPT, A.SAVE].concat(chatTwoStepActions_(), chatDeliveryActions_());
 }
 
 /** 要兩步確認的動作。 */
@@ -51,6 +52,7 @@ function resolveChatFlowRow_(state, out, bad) {
   const content = String(out.fields[CHAT_FIELDS.CONTENT] || '').trim();
   if (state.versionNo < 0 && out.action !== A.RESET && out.action !== A.RESTORE) return bad('這一季未有職事表，要先生成初稿');
   if (chatTwoStepActions_().indexOf(out.action) !== -1) return resolveChatTwoStep_(state, out, content, bad);
+  if (chatDeliveryActions_().indexOf(out.action) !== -1) return resolveChatDelivery_(out, content, bad);
   if (out.action === A.ACCEPT) return resolveChatAccept_(state, out, content, bad);
   if (content) return bad('「' + out.action + '」不用寫內容；違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則不可以經指令放行，' + CHAT_USE_UI_FOR_RULE_TEXT);
   return out;
@@ -123,10 +125,13 @@ function resolveChatAccept_(state, out, content, bad) {
  */
 function planChatFlow_(state, rows, done, batches, total) {
   const A = CHAT_ACTION;
-  rows.forEach(function (r, i) {
-    if (r.status || chatFlowActions_().indexOf(r.action) === -1) return;
+  const isDelivery = function (r) { return chatDeliveryActions_().indexOf(r.action) !== -1; };
+  // 紙本及下載最後才核對：要知道同一批的儲存會不會執行
+  [false, true].forEach(function (delivery) { rows.forEach(function (r, i) {
+    if (r.status || chatFlowActions_().indexOf(r.action) === -1 || isDelivery(r) !== delivery) return;
     const say = function (status, reason, lines) { r.status = status; r.reason = reason; r.lines = lines || []; };
     const bad = function (reason, lines) { say(CHAT_STATUS.BAD, reason, lines); };
+    if (delivery) { planChatDelivery_(state, r, rows, say, bad); return; }
     const before = rows.slice(0, i);
     const ready = function (action) { return before.some(function (x) { return x.action === action && x.status === CHAT_STATUS.READY; }); };
     if (chatTwoStepActions_().indexOf(r.action) !== -1) {
@@ -157,7 +162,7 @@ function planChatFlow_(state, rows, done, batches, total) {
     if (check.problems.length > 0) { bad('不可以儲存：' + check.text, check.problems); return; }
     say(CHAT_STATUS.READY, '把職事表現時的改動儲存成新一版（現時是第 ' + state.versionNo + ' 版）' + (check.blanks > 0 ? '。提示：仍有 ' + check.blanks + ' 格未有人' : '')
       + (findChatSuggestionSheet_(state.quarterId, state.versionNo) ? '。提示：現時有一張建議表未處理，儲存的是正式職事表，不包括建議' : ''));
-  });
+  }); });
 }
 
 /**
@@ -381,7 +386,9 @@ function issueChatConfirm_(quarterId, row) {
  */
 function runChatFlow_(quarterId, plan, log, failed) {
   let stop = failed;
-  plan.rows.filter(function (r) { return r.done === CHAT_LOG_STATUS.RUNNING && !isChatDataRow_(r); }).forEach(function (r) {
+  const todo = plan.rows.filter(function (r) { return r.done === CHAT_LOG_STATUS.RUNNING && !isChatDataRow_(r); });
+  const isDelivery = function (r) { return chatDeliveryActions_().indexOf(r.action) !== -1; };
+  todo.filter(function (r) { return !isDelivery(r); }).concat(todo.filter(isDelivery)).forEach(function (r) {
     if (stop) {
       r.done = CHAT_LOG_STATUS.STOPPED;
       r.reply = '前面「' + stop.label + '」失敗，所以沒有執行';
@@ -419,6 +426,7 @@ function runChatFlowRow_(quarterId, r) {
     const res = quarterResetExecute_locked_(quarterId, QUARTER_RESET_CONFIRM_TEXT);
     return res.ok ? { ok: true, reply: '整季重設已經完成，這一季回到未生成初稿' } : { ok: false, reply: '整季重設失敗：' + res.error };
   }
+  if (chatDeliveryActions_().indexOf(r.action) !== -1) return startChatJob_(quarterId, r, r.jobData, '已開始');
   if (r.action === A.CHECK) return runChatCheck_(quarterId);
   if (r.action === A.ADJUST) return runChatAdjust_(quarterId);
   if (r.action === A.ACCEPT) return runChatAccept_(quarterId, r.acceptCells);
