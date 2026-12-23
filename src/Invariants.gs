@@ -538,6 +538,7 @@ function invariantDryRunNoRealSend_(quarterId) {
   readSheet_(SHEETS.SEND_LOG).forEach(function (row) {
     if (String(row[S.QUARTER_ID] || '').trim() !== quarterId) return;
     if (String(row[S.STATUS] || '').trim() !== MAIL_STATUS.SENT) return;
+    if (String(row[S.STAGE] || '').trim() === MAIL_STAGES.RESULT) return;   // 只寄給操作者自己，模擬模式亦會寄
     real.push(String(row[S.SEND_ID] || '') + '／' + String(row[S.SENT_AT] || ''));
   });
   return invariantResult_('I10', '模擬模式下沒有真實寄出紀錄',

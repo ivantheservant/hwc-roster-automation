@@ -311,6 +311,18 @@ function renderAllSamples() {
     audience: '那個主日有崗位而有電郵的事奉人員（按開放範圍）',
     attachment: '無'
   });
+  // 第一百二十五輪批次 GC 組：〔貼上指令〕寄給提交的人自己
+  ['TPL_CHAT_RESULT_TC', 'TPL_CHAT_DATA_TC'].forEach((id) => add({
+    key: id,
+    template: byId[id],
+    recipient: RECIPIENTS.personNoEmail,
+    summary: '',
+    extraPlaceholders: { QuarterID: '2099T1', ResultStatus: '部分完成', BatchID: 'B1', MailSummary: '批次 B1 共 2 項指令：完成 1 項，需要處理 1 項。', MailSections: '【需要處理的項目】\n第 2 行｜名單－加入｜不合格' },
+    purpose: id === 'TPL_CHAT_RESULT_TC' ? '〔貼上指令〕一批指令完成之後的結果' : '〔貼上指令〕「電郵給我」：把資料寄給自己',
+    trigger: id === 'TPL_CHAT_RESULT_TC' ? '〔貼上指令〕勾選「完成後電郵通知我」，同一批只寄一次' : '指令「電郵給我」',
+    audience: '提交指令的人自己（要在可以修改的名單內）',
+    attachment: id === 'TPL_CHAT_RESULT_TC' ? '無' : '職事表 PDF、Excel（按指令）'
+  }));
 
   return samples;
 }

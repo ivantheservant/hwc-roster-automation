@@ -57,7 +57,7 @@ function readChatLog_(quarterId) {
     return { sheetRow: item.sheetRow, batch: text(r[L.BATCH_ID]), no: Number(r[L.LINE_NO]), action: text(r[L.ACTION]), nameTC: text(r[L.NAME]),
       post: text(r[L.POST]), date: text(r[L.DATE]), content: text(r[L.CONTENT]), sourceText: text(r[L.SOURCE_TEXT]),
       status: text(r[L.STATUS]), reply: text(r[L.REPLY]), before: text(r[L.BEFORE]), added: text(r[L.ADDED]),
-      executedAt: chatCellText_(r[L.EXECUTED_AT], timezone, L.EXECUTED_AT), hash: text(r[L.CONTENT_HASH]) };
+      executedBy: text(r[L.EXECUTED_BY]), executedAt: chatCellText_(r[L.EXECUTED_AT], timezone, L.EXECUTED_AT), hash: text(r[L.CONTENT_HASH]) };
   });
 }
 

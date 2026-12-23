@@ -280,6 +280,11 @@ function buildTemplateSamples_(quarterId, toEmail) {
       placeholders = buildWeeklyReminderPlaceholders_(entry, quarterId, sampleDate, url, false);
       placeholdersHtml = buildWeeklyReminderPlaceholders_(entry, quarterId, sampleDate, url, true);
       sampleSummary = '';
+    } else if (/^TPL_CHAT_/.test(t.id)) {
+      // 第一百二十五輪批次 GC 組：〔貼上指令〕寄給自己的兩個範本，用正式寄出同一支砌佔位符的函式
+      placeholders = chatMailPlaceholders_(quarterId, chatMailSample_(t.id), false);
+      placeholdersHtml = chatMailPlaceholders_(quarterId, chatMailSample_(t.id), true);
+      sampleSummary = '';
     } else if (t.id === PRESEASON_TEMPLATE_ID) {
       const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
       const generateDate = readPreseasonGenerateDate_(quarter, config);

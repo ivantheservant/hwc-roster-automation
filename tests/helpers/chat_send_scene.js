@@ -12,7 +12,7 @@ const SELF = 'k@example.invalid';
 function buildChatSendScene(opts) {
   opts = opts || {};
   const sc = buildChatRosterScene(Object.assign({}, opts, {
-    extraFiles: ['SendOptions.gs', 'WebAppSendPlan.gs', 'WebAppPeople.gs', 'PersonalLinkInMail.gs', 'SendBatch.gs', 'SendWarnings.gs', 'PdfBatch.gs', 'PdfExport.gs', 'PaperPack.gs', 'WebAppZone4.gs', 'WebAppMainFlow.gs', 'WebApp.gs'].concat(opts.extraFiles || [])
+    extraFiles: ['SendOptions.gs', 'WebAppSendPlan.gs', 'WebAppPeople.gs', 'PersonalLinkInMail.gs', 'SendBatch.gs', 'SendWarnings.gs', 'PdfBatch.gs', 'PdfExport.gs', 'PaperPack.gs', 'WebAppZone4.gs', 'WebAppMainFlow.gs', 'WebApp.gs', 'RosterOutput.gs', 'EmailTemplateSeed.gs', 'TemplateSamples.gs', 'PreseasonPack.gs', 'InvitePaper.gs', 'RuleReview.gs', 'WebAppRuleReview.gs'].concat(opts.extraFiles || [])
   }));
   const g = sc.gas; const C = sc.C; const S = sc.S;
   g.resolveMailAttachmentFolder_ = () => null;
@@ -59,6 +59,11 @@ function buildChatSendScene(opts) {
   g.exportRosterPdf_ = (q, v) => { const f = '全表v' + v + '.pdf'; sc.files[f] = true; return { fileId: f, fileName: f, folderName: 'v' + v }; };
   g.DriveApp = { getFileById: (id) => fileOf(id) };
   g.MailApp = { sendEmail: (to, subject, body, options) => sc.mails.push({ to: to, subject: subject, body: body, files: ((options || {}).attachments || []).map((b) => b.name), options: options }) };
+
+  // 檔案內容：zip 只記下各部分，測試可以逐個 XML 看
+  g.Utilities.newBlob = (data, type, name) => ({ data: data, type: type, name: name, getName: () => name, getBytes: () => data });
+  g.Utilities.zip = (blobs) => ({ getBytes: () => blobs.map((b) => ({ name: b.name, text: b.data })) });
+  g.buildFullRosterPdfBlob_ = (q, v) => ({ blob: g.Utilities.newBlob('PDF', 'application/pdf', g.buildAttachmentName_(q, v, '完整版')) });
 
   let n = 0;
   sc.say = (row) => sc.run(sc.batch([row], 'S' + (++n)));

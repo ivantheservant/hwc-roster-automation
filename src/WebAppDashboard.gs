@@ -274,6 +274,7 @@ function readSendLogSummaryForDashboard_(quarterId, timezone) {
     signatureRows.push([row[C.SEND_ID], row[C.VERSION_NO], row[C.STAGE], row[C.RECIPIENT_TYPE], row[C.PERSON_ID],
       row[C.ASSIGNMENT_HASH], row[C.STATUS], row[C.SENT_AT]]);
     const stage = String(row[C.STAGE] || '').trim();
+    if (stage === MAIL_STAGES.RESULT) return;   // 結果通知只寄給提交指令的人自己，不是寄出職事表
     if (stage === MAIL_STAGES.OFFICIAL) hasOfficialRecord = true;
     if (stage === MAIL_STAGES.OFFICIAL || stage === MAIL_STAGES.RESEND
         || String(row[C.STATUS] || '').trim().toUpperCase() === MAIL_STATUS.EXTERNAL) {

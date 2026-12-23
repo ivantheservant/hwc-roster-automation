@@ -11,7 +11,7 @@
    */
 
   /** 視窗狀態：{quarterId, text, plan}。plan＝最近一次核對結果；文字一改就變回 null。 */
-  let chat_ = { quarterId: '', text: '', plan: null };
+  let chat_ = { quarterId: '', text: '', plan: null, mailMe: true };
   /** 視窗內的節點（重畫時換新）。 */
   let chatNodes_ = {};
 
@@ -31,7 +31,7 @@
   function openChatCommand() {
     if (!currentQuarterId) { setStatus('請先選擇季度。', true); return; }
     // 同一季重新打開時保留文字（例如中途出現錯誤）；核對結果一定要重新取得
-    chat_ = { quarterId: currentQuarterId, text: chat_.quarterId === currentQuarterId ? chat_.text : '', plan: null };
+    chat_ = { quarterId: currentQuarterId, text: chat_.quarterId === currentQuarterId ? chat_.text : '', plan: null, mailMe: chat_.mailMe };
     const n = chatNodes_ = {};
     n.input = document.createElement('textarea');
     n.input.rows = 10;
@@ -43,11 +43,17 @@
     n.run = button('執行', () => executeChat_(), '');
     n.why = make('span', { className: 'muted' });
     n.recent = make('div');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = chat_.mailMe;
+    cb.addEventListener('change', () => { chat_.mailMe = cb.checked; });
+    n.mailMe = cb;
     openModal('貼上指令（AI 助手）', [
       para('在 Gemini 和 AI 助手對話，把它寫好的指令貼到這裏。系統核對之後才會執行。'),
       make('div', { className: 'sec' }, [button('複製現況', () => copyChatSituation_(), 'secondary'), n.copyNote]),
       n.input,
       make('div', { className: 'sec' }, [button('核對', () => checkChat_(), '')]),
+      make('label', { className: 'check-row' }, [cb, make('span', { text: '完成後電郵通知我' }), make('span', { text: '（只寄給你自己）', className: 'muted' })]),
       n.result,
       make('div', { className: 'sec' }, [button('最近的批次', () => loadChatBatches_(), 'secondary'), n.recent])
     ], [n.run, n.why, button('關閉', () => requestCloseModal(), 'secondary')]);
@@ -289,7 +295,22 @@
     chat_.plan = null;
     if (res.executed) chat_.text = '';
     res.situation = '';
+    const mail = mailChatResult_(res);   // 同時進行，不用等完一項再做另一項
     try { res.situation = (await callServer('apiGetChatSituation', res.quarterId)).text; } catch (err) { res.situationError = true; }
+    await mail;
+  }
+
+  /** 勾選了「完成後電郵通知我」⇒ 每批寄一次結果。寄不到只寫一句，不影響已經完成的指令。 */
+  async function mailChatResult_(res) {
+    res.mailNote = '';
+    if (!chat_.mailMe || !res.executed || res.job) return;
+    const ids = res.batches.filter((b) => !b.error && !b.repeated).map((b) => b.id);
+    res.rows.forEach((r) => { if (res.batches.length === 0 && ids.indexOf(r.batch) === -1) ids.push(r.batch); });   // 〔繼續未完成的指令〕
+    for (const id of ids) {
+      try { res.mailNote = (await callServerMutating('apiChatSendResultMail', res.quarterId, id)).message; } catch (err) {
+        res.mailNote = '結果通知沒有寄出：' + String((err && err.message) || err).split('\n')[0];
+      }
+    }
   }
 
   function renderChatExecuted_(res) {
@@ -297,6 +318,7 @@
     openModal(res.ok ? '指令已經執行' : (res.executed ? '有指令未能完成' : '沒有執行'), [
       make('div', { text: res.message, className: res.ok ? 'ok-head' : 'warnbox' })
     ].concat(chatJobNodes_(res.job), chatResultNodes_(res)).concat([
+      res.mailNote ? make('div', { text: res.mailNote, className: 'muted' }) : null,
       res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
       note
     ]), [buildChatCopyResultButton_(res, note), button('知道了', () => refreshLikeButton(), 'secondary')]);

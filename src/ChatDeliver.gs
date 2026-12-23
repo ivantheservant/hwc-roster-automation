@@ -7,7 +7,7 @@
  */
 
 /** 紙本、下載及寄給自己的動作。 */
-function chatDeliveryActions_() { return [CHAT_ACTION.MAKE_PDF, CHAT_ACTION.MAKE_PAPER, CHAT_ACTION.DOWNLOAD, CHAT_ACTION.MAIL_PDF]; }
+function chatDeliveryActions_() { return [CHAT_ACTION.MAKE_PDF, CHAT_ACTION.MAKE_PAPER, CHAT_ACTION.DOWNLOAD, CHAT_ACTION.MAIL_PDF, CHAT_ACTION.MAIL_ME]; }
 
 /**
  * 執行者自己的電郵：一定要在可以修改的名單內，否則不可以寄。**只讀。**
@@ -15,14 +15,14 @@ function chatDeliveryActions_() { return [CHAT_ACTION.MAKE_PDF, CHAT_ACTION.MAKE
  */
 function readChatSelfEmail_() {
   const email = String(Session.getActiveUser().getEmail() || '').trim();
-  if (!email) return { email: '', error: '查不到你自己的電郵地址，所以不可以寄給你' };
-  if (resolveWebAppRole_(email.toLowerCase()).role !== WEBAPP_ROLE.EDITOR) return { email: '', error: '你的電郵不在可以修改的名單內，所以不可以寄給你' };
-  return { email: email, error: '' };
+  const error = chatMailToError_(email);
+  return { email: error ? '' : email, error: error };
 }
 
 /** 一行紙本或下載的動作 → 寫了哪些人、甚麼內容。**純函式。** */
-function resolveChatDelivery_(out, content, bad) {
+function resolveChatDelivery_(state, out, content, bad) {
   const A = CHAT_ACTION;
+  if (out.action === A.MAIL_ME) return resolveChatMailMe_(state, out, content, bad);
   const names = normalizeIdInput_(out.fields[CHAT_FIELDS.NAME] || '').split(/[、,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
   if (content) return bad('「' + out.action + '」不用寫內容');
   if (names.length > 0 && out.action === A.MAKE_PDF) return bad('「' + out.action + '」是全部人一起產生，不用寫姓名；只要某幾個人的，請用「' + A.MAKE_PAPER + '」');
@@ -36,16 +36,22 @@ function planChatDelivery_(state, r, rows, say, bad) {
   const A = CHAT_ACTION;
   const saves = rows.filter(function (x) { return x.action === A.SAVE || x.action === A.ACCEPT; });
   const broken = saves.filter(function (x) { return x.status === CHAT_STATUS.BAD; });
-  if (broken.length > 0) { bad(broken.map(function (x) { return chatRowRef_(r, x) + '「' + x.action + '」'; }).join('、') + '不會執行，所以這一行亦不會執行；請先改正'); return; }
+  const needsRoster = !r.mailItems || r.mailItems.some(function (x) { return x.kind === 'ROSTER'; });
+  if (needsRoster && broken.length > 0) { bad(broken.map(function (x) { return chatRowRef_(r, x) + '「' + x.action + '」'; }).join('、') + '不會執行，所以這一行亦不會執行；請先改正'); return; }
   const willSave = saves.some(function (x) { return x.status === CHAT_STATUS.READY; });
   const edits = readChatRosterCells_(state).some(function (c) { return c.unsaved; }) || rows.some(function (x) { return x.action === A.EDIT && x.status === CHAT_STATUS.READY; });
   const which = willSave ? '用儲存之後的一版' : '用第 ' + state.versionNo + ' 版' + (edits ? '（已儲存的內容，不包括未儲存的改動）' : '');
   if (r.action === A.MAKE_PDF) { r.jobData = { type: CHAT_JOB_TYPE.PDF }; say(CHAT_STATUS.READY, which + '產生全部人的個人 PDF；已經有而沒有改變的不會重做'); return; }
   if (r.action === A.DOWNLOAD) { r.jobData = { type: CHAT_JOB_TYPE.DOWNLOAD }; say(CHAT_STATUS.READY, which + '產生全表 PDF，回覆檔案連結'); return; }
 
-  if (r.action === A.MAIL_PDF) {
+  if (r.action === A.MAIL_PDF || r.action === A.MAIL_ME) {
     const self = readChatSelfEmail_();
     if (self.error) { bad(self.error); return; }
+  }
+  if (r.action === A.MAIL_ME) {
+    r.jobData = { type: CHAT_JOB_TYPE.MAIL_ME, items: r.mailItems };
+    say(CHAT_STATUS.READY, (needsRoster ? which + '，' : '') + '寄到你自己的信箱：' + r.mailItems.map(chatMailItemText_).join('、'));
+    return;
   }
   const split = splitAssignedPeopleByEmail_(state.quarterId, state.versionNo);
   const paper = split.noEmail.concat(split.tempHelpers);
@@ -79,6 +85,7 @@ function runChatDeliverySegment_(quarterId, job) {
   if (job.versionNo !== versionNo) return { done: true, ok: false, reply: '中途職事表的版本已經改變，所以停止；請再做一次' };
   if (job.type === CHAT_JOB_TYPE.PDF) return runChatMakePdf_(quarterId, versionNo);
   if (job.type === CHAT_JOB_TYPE.DOWNLOAD) return runChatDownload_(quarterId, versionNo);
+  if (job.type === CHAT_JOB_TYPE.MAIL_ME) return runChatMailMe_(quarterId, versionNo, job);
   const people = splitAssignedPeopleByEmail_(quarterId, versionNo);
   const names = {};
   people.noEmail.concat(people.tempHelpers, people.withEmail).forEach(function (p) { names[p.personId] = p.nameTC; });

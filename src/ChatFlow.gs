@@ -50,9 +50,9 @@ function chatOneLine_(text) { return String(text || '').replace(/\s*\n\s*/g, ' '
 function resolveChatFlowRow_(state, out, bad) {
   const A = CHAT_ACTION;
   const content = String(out.fields[CHAT_FIELDS.CONTENT] || '').trim();
-  if (state.versionNo < 0 && out.action !== A.RESET && out.action !== A.RESTORE) return bad('這一季未有職事表，要先生成初稿');
+  if (state.versionNo < 0 && [A.RESET, A.RESTORE, A.MAIL_ME].indexOf(out.action) === -1) return bad('這一季未有職事表，要先生成初稿');
   if (chatTwoStepActions_().indexOf(out.action) !== -1) return resolveChatTwoStep_(state, out, content, bad);
-  if (chatDeliveryActions_().indexOf(out.action) !== -1) return resolveChatDelivery_(out, content, bad);
+  if (chatDeliveryActions_().indexOf(out.action) !== -1) return resolveChatDelivery_(state, out, content, bad);
   if (out.action === A.ACCEPT) return resolveChatAccept_(state, out, content, bad);
   if (content) return bad('「' + out.action + '」不用寫內容；違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則不可以經指令放行，' + CHAT_USE_UI_FOR_RULE_TEXT);
   return out;

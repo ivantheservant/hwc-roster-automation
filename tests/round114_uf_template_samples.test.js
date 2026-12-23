@@ -25,7 +25,7 @@ const ADMIN = 'admin@example.invalid';
 
 function scene() {
   const sc = buildSendScene('self@example.invalid', ['TemplateSamples.gs', 'PersonalLinkMessage.gs', 'UnavailableSchedule.gs', 'IcsExport.gs', 'PreseasonPack.gs',
-    'UnavailableInvite.gs', 'PersonalUnavailable.gs', 'EmailTemplateSeed.gs', 'ChoirRule.gs', 'WeeklyReminder.gs', 'SpreadsheetBackup.gs', 'RolloutAudience.gs', 'PersonalLinkInMail.gs']);
+    'UnavailableInvite.gs', 'PersonalUnavailable.gs', 'EmailTemplateSeed.gs', 'ChoirRule.gs', 'WeeklyReminder.gs', 'SpreadsheetBackup.gs', 'RolloutAudience.gs', 'PersonalLinkInMail.gs', 'ChatCommandState.gs', 'ChatMail.gs']);
   const g = sc.gas; const C = sc.C;
   const T = C.EMAIL_TEMPLATES;
   sc.ss.deleteSheet(sc.ss.getSheetByName(sc.S.EMAIL_TEMPLATES));
@@ -50,8 +50,8 @@ built.samples.forEach((x) => { byName[x.name] = x; });
 
 console.log('\n=== UF1：樣本總數及新加的樣本 ===');
 {
-  check('★★★★★★ 樣本總數 22 → 28（15 個範本＋13 種幹事通知）', built.samples.length === 28
-    && built.samples.filter((x) => x.kind === 'TEMPLATE').length === 15 && built.samples.filter((x) => x.kind === 'ADMIN').length === 13,
+  check('★★★★★★ 樣本總數 30（17 個範本＋13 種幹事通知；第一百二十五輪批次 GC 組刻意加〔貼上指令〕寄給自己的兩個範本）', built.samples.length === 30
+    && built.samples.filter((x) => x.kind === 'TEMPLATE').length === 17 && built.samples.filter((x) => x.kind === 'ADMIN').length === 13,
     built.samples.length + '：' + built.samples.map((x) => x.name).join('｜'));
   ['TPL_WEEKLY_REMINDER_TC', '幹事通知：階段提醒（這一季已經開始，系統內沒有職事表）', '幹事通知：每週備份失敗', '幹事通知：申報連結寄不出',
     '幹事通知：每週事奉提醒（沒有電郵的人）', '幹事通知：每週事奉提醒寄不出'].forEach((n) => {

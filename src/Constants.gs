@@ -1167,7 +1167,9 @@ const MAIL_STAGES = {
   REMIND: 'REMIND',
   OFFICIAL: 'OFFICIAL',
   RESEND: 'RESEND',
-  REVIEW: 'REVIEW'
+  REVIEW: 'REVIEW',
+  // 第一百二十五輪批次 GC 組：〔貼上指令〕寄給提交的人自己的信，不是寄給事奉人員或堂委的紀錄
+  RESULT: 'RESULT'
 };
 
 /**
@@ -1182,7 +1184,8 @@ const SEND_STAGE_LABELS_TC = {
   REMIND: '提醒',
   OFFICIAL: '正式發出給全體',
   RESEND: '改動後重發',
-  REVIEW: '寄給堂委審閱'
+  REVIEW: '寄給堂委審閱',
+  RESULT: '結果通知（只寄給提交的人自己）'
 };
 
 /**

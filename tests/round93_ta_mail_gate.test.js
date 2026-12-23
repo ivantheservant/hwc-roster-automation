@@ -181,7 +181,7 @@ console.log('\n=== TA5：閘門的 bypassRedirectReason ===');
   gas.sendMailThroughGate_({ to: 'me@example.invalid', subject: 's', bodyPlain: 'b', bodyHtml: null, bypassRedirectReason: '   ' });
   check('★★★★★ 理由是空白 ⇒ 照樣轉寄（不是一個順手關掉的開關）', log.sent[0][0] === 'owner@example.invalid');
   const src = fs.readFileSync(path.join(SRC, 'TemplateSamples.gs'), 'utf8');
-  check('★★★★ 現時只有範本樣本用 bypassRedirectReason', allSources().filter((s) => /bypassRedirectReason:\s*[A-Z_a-z'“]/.test(stripComments(s.text)) && s['name'] !== 'MailRedirect.gs').map((s) => s['name']).join() === 'TemplateSamples.gs'
+  check('★★★★ 只有範本樣本及〔貼上指令〕寄給自己的信用 bypassRedirectReason（第一百二十五輪批次 GC 組刻意加：轉寄了就會寄給別人）', allSources().filter((s) => /bypassRedirectReason:\s*[A-Z_a-z'“]/.test(stripComments(s.text)) && s['name'] !== 'MailRedirect.gs').map((s) => s['name']).sort().join() === 'ChatMail.gs,TemplateSamples.gs'
     && /TEMPLATE_SAMPLE_BYPASS_REASON/.test(src));
 }
 

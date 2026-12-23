@@ -9,7 +9,7 @@ const { buildUnavailableScene } = require('./unavailable_scene.js');
 const { seedSheet } = require('./mock_sheets_realistic.js');
 
 const CHAT_FILES = ['WebAppExclusions.gs', 'WebAppRoles.gs', 'WebAppEligibility.gs', 'EligibilitySheetEditor.gs', 'WebAppWeightEdit.gs',
-  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs', 'ChatSend.gs', 'ChatJob.gs', 'ChatDeliver.gs'];
+  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs', 'ChatSend.gs', 'ChatJob.gs', 'ChatDeliver.gs', 'ChatMail.gs'];
 
 function buildChatScene(opts) {
   opts = opts || {};

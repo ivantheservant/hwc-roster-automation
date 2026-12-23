@@ -305,6 +305,29 @@ const EMAIL_TEMPLATE_SEEDS = [
       + '{PersonalLinkLine}',
     placeholders: '{QuarterLabel},{ServiceDateText},{AssignmentLines},{PersonalLinkLine},{ContactName}',
     attachType: ATTACH_TYPE.NONE
+  },
+  // 第一百二十五輪批次 GC 組：〔貼上指令〕寄給提交的人自己（ChatMail.gs）
+  {
+    templateId: 'TPL_CHAT_RESULT_TC',
+    stage: 'CHAT_RESULT',
+    lang: 'TC',
+    subject: '職事表：{ResultStatus}｜{QuarterID}｜批次 {BatchID}',
+    bodyHtml: '<p><strong>{ResultStatus}</strong>：{MailSummary}</p>{MailSections}'
+      + '<p style="color:#555555;">這封信由系統寄給你自己，沒有寄給其他人。</p>',
+    bodyPlain: '{ResultStatus}：{MailSummary}\n\n{MailSections}\n\n這封信由系統寄給你自己，沒有寄給其他人。',
+    placeholders: '{ResultStatus},{QuarterID},{QuarterLabel},{BatchID},{MailSummary},{MailSections}',
+    attachType: ATTACH_TYPE.NONE
+  },
+  {
+    templateId: 'TPL_CHAT_DATA_TC',
+    stage: 'CHAT_DATA',
+    lang: 'TC',
+    subject: '職事表：你要的資料｜{QuarterID}｜批次 {BatchID}',
+    bodyHtml: '<p>{MailSummary}</p>{MailSections}'
+      + '<p style="color:#555555;">這封信由系統寄給你自己，沒有寄給其他人。</p>',
+    bodyPlain: '{MailSummary}\n\n{MailSections}\n\n這封信由系統寄給你自己，沒有寄給其他人。',
+    placeholders: '{QuarterID},{QuarterLabel},{BatchID},{MailSummary},{MailSections}',
+    attachType: ATTACH_TYPE.NONE
   }
 ];
 

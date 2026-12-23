@@ -512,6 +512,7 @@ function listSendHistory_(quarterId) {
   readSheet_(SHEETS.SEND_LOG).forEach(function (row) {
     if (String(row[C.QUARTER_ID] || '').trim() !== quarterId) return;
     const stage = String(row[C.STAGE] || '').trim();
+    if (stage === MAIL_STAGES.RESULT) return;   // 結果通知只寄給提交指令的人自己，不算寄出過職事表
     const versionNo = Number(row[C.VERSION_NO]);
     const sentAtRaw = row[C.SENT_AT];
     const stamp = sentAtRaw

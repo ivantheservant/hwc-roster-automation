@@ -19462,7 +19462,7 @@ const MUTATIONS = [
     id: "z124_fb_noversion",
     why: "未有版本仍然核對",
     file: "src/ChatFlow.gs",
-    find: "if (state.versionNo < 0 && out.action !== A.RESET && out.action !== A.RESTORE) return bad(",
+    find: "if (state.versionNo < 0 && [A.RESET, A.RESTORE, A.MAIL_ME].indexOf(out.action) === -1) return bad(",
     replace: "if (false) return bad(",
     tests: ["tests/round124_fb_flow.test.js"]
   },
@@ -20454,8 +20454,8 @@ const MUTATIONS = [
     id: "z125_gb_role",
     why: "不在可以修改的名單仍然可以寄",
     file: "src/ChatDeliver.gs",
-    find: "  if (resolveWebAppRole_(email.toLowerCase()).role !== WEBAPP_ROLE.EDITOR)",
-    replace: "  if (false)",
+    find: "  return { email: error ? '' : email, error: error };",
+    replace: "  return { email: email, error: '' };",
     tests: ["tests/round125_gb_paper.test.js"]
   },
   {
@@ -20502,7 +20502,7 @@ const MUTATIONS = [
     id: "z125_gb_saved",
     why: "儲存不會執行仍然下載",
     file: "src/ChatDeliver.gs",
-    find: "  if (broken.length > 0) {",
+    find: "  if (needsRoster && broken.length > 0) {",
     replace: "  if (false) {",
     tests: ["tests/round125_gb_paper.test.js"]
   },
@@ -20585,6 +20585,278 @@ const MUTATIONS = [
     find: "      if (!m) return make('div', { text: '・' + x, className: 'muted' });",
     replace: "      if (m || !m) return make('div', { text: '・' + x, className: 'muted' });",
     tests: ["tests/round125_gb_paper.test.js"]
+  },
+  {
+    id: "z125_gc_role",
+    why: "不在可以修改的名單仍然寄",
+    file: "src/ChatMail.gs",
+    find: "=== WEBAPP_ROLE.EDITOR ? ''",
+    replace: "!== 'x' ? ''",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_submitter",
+    why: "寄給不是提交的人",
+    file: "src/ChatMail.gs",
+    find: "  if (log[0].executedBy.toLowerCase() !== email.toLowerCase())",
+    replace: "  if (false)",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_roleresult",
+    why: "結果通知沒有核對名單",
+    file: "src/ChatMail.gs",
+    find: "  if (error) return no(error);",
+    replace: "  if (false) return no(error);",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_redirect",
+    why: "會轉寄給別人",
+    file: "src/ChatMail.gs",
+    find: ", bypassRedirectReason: CHAT_SELF_MAIL_BYPASS_REASON });",
+    replace: " });",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_once",
+    why: "同一批寄兩次",
+    file: "src/ChatMail.gs",
+    find: "  if (mailed.indexOf(batchId) !== -1)",
+    replace: "  if (false)",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_early",
+    why: "未做完就寄",
+    file: "src/ChatMail.gs",
+    find: "  if (readChatJobs_(quarterId).some(",
+    replace: "  if ([].some(",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_retry",
+    why: "寄不到之後不可以再寄",
+    file: "src/ChatMail.gs",
+    find: "    store.setProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId, JSON.stringify(mailed));\n",
+    replace: "",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_audit",
+    why: "沒有寄出而沒有紀錄",
+    file: "src/ChatMail.gs",
+    find: "    writeAuditLog_({ action: 'CHAT_RESULT_MAIL_SKIPPED'",
+    replace: "    if (false) writeAuditLog_({ action: 'CHAT_RESULT_MAIL_SKIPPED'",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_scrub",
+    why: "信內有別人的電郵電話",
+    file: "src/ChatMail.gs",
+    find: "return i % 2 ? part : scrubChatText_(part);",
+    replace: "return part;",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_scrubsum",
+    why: "總結沒有去掉連結",
+    file: "src/ChatMail.gs",
+    find: "  const summary = scrubChatMailText_(mail.summary);",
+    replace: "  const summary = mail.summary;",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_scrubxlsx",
+    why: "Excel 有別人的電郵電話",
+    file: "src/ChatMail.gs",
+    find: "escapeDocxText_(scrubChatText_(v).replace(",
+    replace: "escapeDocxText_(String(v).replace(",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_link",
+    why: "PDF 連結被去掉",
+    file: "src/ChatMail.gs",
+    find: "return i % 2 ? part : scrubChatText_(part);",
+    replace: "return scrubChatText_(part);",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_escape",
+    why: "HTML 沒有轉義",
+    file: "src/ChatMail.gs",
+    find: "    return escapePreseasonHtml_(line).replace(",
+    replace: "    return line.replace(",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_source",
+    why: "原文提到 Excel 沒有附上",
+    file: "src/ChatMail.gs",
+    find: "  if (wantsExcel(chatKey_(out.fields[CHAT_FIELDS.SOURCE_TEXT] || ''))",
+    replace: "  if (false",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_name",
+    why: "可以寫姓名",
+    file: "src/ChatMail.gs",
+    find: "  if (String(out.fields[CHAT_FIELDS.NAME] || '').trim()) return bad('「'",
+    replace: "  if (false) return bad('「'",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_noversion",
+    why: "未有職事表仍然可以寄",
+    file: "src/ChatMail.gs",
+    find: "  if (state.versionNo < 0 && items.some(",
+    replace: "  if (false && items.some(",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_sheet",
+    why: "Excel 不是職事表那一頁",
+    file: "src/ChatMail.gs",
+    find: "buildRosterOutputForVersion_(quarterId, versionNo).sheets[0] });",
+    replace: "buildRosterOutputForVersion_(quarterId, versionNo).sheets[1] });",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_noxlsx",
+    why: "沒有附上資料的 Excel",
+    file: "src/ChatMail.gs",
+    find: "      if (item.excel) sheets.push({ label: label, model:",
+    replace: "      if (false) sheets.push({ label: label, model:",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_col",
+    why: "第 27 欄起欄名錯",
+    file: "src/ChatMail.gs",
+    find: "Math.floor((x - 1) / 26)",
+    replace: "Math.floor(x / 26)",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_status",
+    why: "有未完成仍然寫已完成",
+    file: "src/ChatMail.gs",
+    find: "  const status = open.length === 0 ?",
+    replace: "  const status = open.length >= 0 ?",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_waiting",
+    why: "等候確認寫成部分完成",
+    file: "src/ChatMail.gs",
+    find: "(waiting.length === 0 && finished.length > 0 ? '部分完成' : '需要你處理')",
+    replace: "'部分完成'",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_code",
+    why: "沒有寫確認碼",
+    file: "src/ChatMail.gs",
+    find: "和確認碼 ' + code + '（執行",
+    replace: "和確認碼（執行",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_missing",
+    why: "沒有寫仍然欠",
+    file: "src/ChatMail.gs",
+    find: "lines: flat(open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) }",
+    replace: "lines: flat(open) }",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_unsaved",
+    why: "下一步沒有提到未儲存",
+    file: "src/ChatMail.gs",
+    find: "  } else if (step(2).indexOf('有未儲存的改動') > 0 && step(2).indexOf('沒有未儲存') === -1) {",
+    replace: "  } else if (false) {",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_logfail",
+    why: "寫不到紀錄就說成寄不到",
+    file: "src/ChatMail.gs",
+    find: "    log_('WARN', '寄給自己的電郵已經寄出，但寫不到 SendLog：' + err.message);\n",
+    replace: "    throw err;\n",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_dash",
+    why: "狀態卡把結果通知當作寄出過",
+    file: "src/SendRecipients.gs",
+    find: "    if (stage === MAIL_STAGES.RESULT) return;   // 結果通知",
+    replace: "    if (false) return;   // 結果通知",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_tpl",
+    why: "不用 EmailTemplates 的文字",
+    file: "src/ChatMail.gs",
+    find: "  const tpl = findEmailTemplateById_(mail.templateId)\n    || normalize",
+    replace: "  const tpl = normalize",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_needs",
+    why: "規則亦被儲存失敗擋住",
+    file: "src/ChatDeliver.gs",
+    find: "  if (needsRoster && broken.length > 0) {",
+    replace: "  if (broken.length > 0) {",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_late",
+    why: "電郵給我寄出一刻沒有核對",
+    file: "src/ChatMail.gs",
+    find: "  if (self.error) return { done: true, ok: false, reply: self.error };\n  const sections",
+    replace: "  const sections",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_uidefault",
+    why: "預設沒有勾選",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "plan: null, mailMe: true };",
+    replace: "plan: null, mailMe: false };",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_uioff",
+    why: "取消勾選仍然寄",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    if (!chat_.mailMe || !res.executed || res.job) return;",
+    replace: "    if (!res.executed || res.job) return;",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_uijob",
+    why: "中途停止亦寄",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    if (!chat_.mailMe || !res.executed || res.job) return;",
+    replace: "    if (!chat_.mailMe || !res.executed) return;",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_uiresume",
+    why: "繼續做完之後沒有寄",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "if (res.batches.length === 0 && ids",
+    replace: "if (false && ids",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z125_gc_uifail",
+    why: "寄不到而沒有寫明",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "        res.mailNote = '結果通知沒有寄出：'",
+    replace: "        res.x = '結果通知沒有寄出：'",
+    tests: ["tests/round125_gc_mail.test.js"]
   }
 ];
 

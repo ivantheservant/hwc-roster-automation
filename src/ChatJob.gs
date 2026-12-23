@@ -7,7 +7,7 @@
  * 同一季同一時間只可以有一批工作，次序記在 Script Properties；每項做完或失敗就除去，結果寫回 `ChatCommandLog` 那一行。
  */
 
-const CHAT_JOB_TYPE = { SEND: 'SEND', PDF: 'PDF', PAPER: 'PAPER', DOWNLOAD: 'DOWNLOAD', MAIL_PDF: 'MAIL_PDF' };
+const CHAT_JOB_TYPE = { SEND: 'SEND', PDF: 'PDF', PAPER: 'PAPER', DOWNLOAD: 'DOWNLOAD', MAIL_PDF: 'MAIL_PDF', MAIL_ME: 'MAIL_ME' };
 const CHAT_JOB_PROP_PREFIX = 'CHAT_JOB_';
 
 /** 這一季未完成的工作（次序＝執行次序）。**只讀。** */
