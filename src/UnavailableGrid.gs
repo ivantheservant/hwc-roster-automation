@@ -355,7 +355,7 @@ function writeUnavailableGrid_(quarterId, changes) {
   const stamp = compactTimestamp_();
   const suffix = randomIdSuffix_();
   const createdAt = nowTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const newRows = [];
   const audits = [];
   plan.people.forEach(function (one) {

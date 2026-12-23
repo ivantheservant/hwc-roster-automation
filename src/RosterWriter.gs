@@ -864,7 +864,7 @@ function writeAssignments_(quarterId, versionNo, assignments) {
 
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
   const now = nowTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const C = COLUMNS.ROSTER_ASSIGNMENTS;
 
   const rows = assignments.map(function (a) {
@@ -930,7 +930,7 @@ function registerVersion_(quarterId, versionNo, sheetName, basis, parentVersionN
   record[C.PROTECTED] = isProtected ? BOOLEAN_TEXT.TRUE : BOOLEAN_TEXT.FALSE;
   record[C.WARNING_COUNT] = warningCount;
   record[C.CREATED_AT] = nowTimestamp_();
-  record[C.CREATED_BY] = Session.getActiveUser().getEmail();
+  record[C.CREATED_BY] = currentActorEmail_();
   record[C.NOTES] = notes || '';
   // 第七十七輪批次 EC 組：人手／系統改動格數、起點版本（冇就空白，來源文字照舊）
   record[C.CHANGE_COUNTS] = formatVersionChangeCounts_(changeCounts || null);

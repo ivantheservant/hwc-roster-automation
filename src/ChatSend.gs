@@ -235,7 +235,7 @@ function runChatSendSegment_(quarterId, job) {
 /** 寄出的結果：已寄、未寄、失敗各多少，及是哪些人（由 SendLog 讀回）。 */
 function describeChatSendResult_(quarterId, job, res) {
   const C = COLUMNS.SEND_LOG;
-  const self = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  const self = String(currentActorEmail_() || '').trim().toLowerCase();
   const by = {};
   readSheet_(SHEETS.SEND_LOG).slice(job.logFrom).filter(function (r) { return String(r[C.QUARTER_ID]) === quarterId; }).forEach(function (r) {
     const name = String(r[C.DISPLAY_NAME] || '');

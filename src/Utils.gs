@@ -721,14 +721,25 @@ function writeAuditLog_(entry) {
 let auditSourcePrefix_ = '';
 
 /**
- * 執行 `fn` 期間，稽核紀錄的來源一律加上前綴；之後一定還原。
+ * 第一百二十六輪批次 HB 組：自動收件執行一批指令期間，代表哪一位提交人。只在這一次執行之內有效；
+ * 只有 `withChatInboxActor_()`（ChatInbox.gs）可以設定，平時一定是空字串。
+ */
+let chatInboxActorEmail_ = '';
+
+/** 正在操作的人的電郵：平時是登入者；自動收件期間是已核對的提交人（觸發器沒有登入者）。 */
+function currentActorEmail_() {
+  return chatInboxActorEmail_ || Session.getActiveUser().getEmail();
+}
+
+/**
+ * 執行 `fn` 期間，稽核紀錄的來源一律加上前綴（已有前綴就接在後面）；之後一定還原。
  * @param {string} prefix 前綴，例如「指令 B1：」
  * @param {Function} fn 要執行的動作
  * @returns {*}
  */
 function withAuditSourcePrefix_(prefix, fn) {
   const was = auditSourcePrefix_;
-  auditSourcePrefix_ = prefix;
+  auditSourcePrefix_ = was + prefix;
   try { return fn(); } finally { auditSourcePrefix_ = was; }
 }
 
@@ -750,7 +761,7 @@ function writeAuditLogs_(entries) {
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
   const C = COLUMNS.AUDIT_LOG;
   const timestamp = nowTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const logId = 'LOG-' + compactTimestamp_() + '-' + Math.floor(Math.random() * 1000);
 
   const rows = entries.map(function (entry, i) {

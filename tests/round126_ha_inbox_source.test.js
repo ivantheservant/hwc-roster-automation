@@ -162,7 +162,7 @@ console.log('\n=== HA7 紀錄、摘要、設定 ===');
   const mode = (v) => { sc.config('CHAT_INBOX_MODE', v); return cfg().split(',')[0]; };
   same('★★★★★★ 只有 FILES 才是開啟', ['files', 'ON', 'SHEET', ''].map(mode), ['FILES', 'OFF', 'OFF', 'OFF']);
   const min = (v) => { sc.config('CHAT_INBOX_INTERVAL_MINUTES', v); return G.readChatInboxConfig_().minutes; };
-  same('★★★★ 分鐘數用觸發器接受的值', [1, 3, 5, 7, 20, 90, 'x', 0].map(min), [1, 5, 5, 10, 30, 30, 5, 5]);
+  same('★★★★ 分鐘數用觸發器接受的值', [1, 3, 5, 7, 20, 90, 'x', 0].map(min), [1, 5, 5, 10, 15, 15, 5, 5]);
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8'));
   same('★★★★★ 只加 Drive 進階服務；沒有寫明授權範圍', [m.dependencies.enabledAdvancedServices, m.oauthScopes], [[{ userSymbol: 'Drive', version: 'v3', serviceId: 'drive' }], undefined]);
 }

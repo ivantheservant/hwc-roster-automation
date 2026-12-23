@@ -18,8 +18,8 @@ const CHAT_INBOX_FOLDER_NAME = '職事表交收';
 /** 「職事表現況」文件的名稱；這個開頭的檔案永遠不當作指令。 */
 const CHAT_STATUS_DOC_NAME = '職事表現況';
 const CHAT_INBOX_MIME = { FOLDER: 'application/vnd.google-apps.folder', DOC: 'application/vnd.google-apps.document', TEXT: 'text/plain' };
-/** Apps Script 的定時觸發器只接受這幾個分鐘數。 */
-const CHAT_INBOX_MINUTES = [1, 5, 10, 15, 30];
+/** Apps Script 的定時觸發器只接受這幾個分鐘數（亦接受 30，但分段的工作過了 30 分鐘就會取消，所以不用）。 */
+const CHAT_INBOX_MINUTES = [1, 5, 10, 15];
 
 const CHAT_INBOX_FILE_FIELDS = 'id,name,mimeType,createdTime,modifiedTime,owners(emailAddress),lastModifyingUser(emailAddress)';
 const CHAT_INBOX_FOLDER_FIELDS = 'id,name,mimeType,trashed,driveId,ownedByMe,parents,webViewLink,permissions(id,type,role,emailAddress)';
@@ -40,7 +40,7 @@ function readChatInboxConfig_() {
     folderId: text(CONFIG_KEYS.CHAT_INBOX_FOLDER_ID),
     prefix: text(CONFIG_KEYS.CHAT_INBOX_FILE_PREFIX) || DEFAULTS.CHAT_INBOX_FILE_PREFIX,
     hours: number(CONFIG_KEYS.CHAT_INBOX_LOOKBACK_HOURS),
-    minutes: CHAT_INBOX_MINUTES.filter(function (m) { return m >= wanted; })[0] || 30
+    minutes: CHAT_INBOX_MINUTES.filter(function (m) { return m >= wanted; })[0] || 15
   };
 }
 
@@ -115,6 +115,25 @@ function syncChatInboxShare_(folder) {
   return out;
 }
 
+/**
+ * 名單改動之後、每日自動排程：更新交收資料夾的共用名單。不拋錯。
+ * @returns {string} 要提示的內容；沒有交收資料夾或已經更新 ⇒ 空字串
+ */
+function refreshChatInboxShare_() {
+  const id = readChatInboxConfig_().folderId;
+  if (!id) return '';
+  try {
+    const folder = getChatInboxFolder_(id);
+    const problem = chatInboxFolderProblem_(folder);
+    if (problem) return problem;
+    const share = syncChatInboxShare_(folder);
+    return share.failed.length ? '「' + CHAT_INBOX_FOLDER_NAME + '」資料夾有 ' + share.failed.length + ' 位未能自動共用，請人手共用。' : '';
+  } catch (err) {
+    log_('WARN', '更新不到交收資料夾的共用名單：' + err.message);
+    return '「' + CHAT_INBOX_FOLDER_NAME + '」資料夾的共用名單未能更新，請在雲端硬碟核對。';
+  }
+}
+
 /** 讀不到、不可以用或名單對不上時，統一的錯誤文字。 */
 function chatInboxError_(what, actions) { return new Error(buildThreePartMessage_(what, '沒有執行任何指令。', actions)); }
 
@@ -138,6 +157,7 @@ function apiCreateChatInboxFolder() {
       // 沒有寫明上層 ⇒ 建立在系統帳戶「我的雲端硬碟」最上層
       const made = Drive.Files.create({ name: CHAT_INBOX_FOLDER_NAME, mimeType: CHAT_INBOX_MIME.FOLDER, writersCanShare: false }, null, { fields: 'id' });
       setConfigValue_(CONFIG_KEYS.CHAT_INBOX_FOLDER_ID, made.id, 'apiCreateChatInboxFolder', '自動收件：建立交收資料夾');
+      resetChatInboxMirror_();
       folder = getChatInboxFolder_(made.id);
     }
     const share = syncChatInboxShare_(folder);
@@ -241,4 +261,22 @@ function readChatInboxLog_() {
       batch: at(L.BATCH_ID), quarterId: at(L.QUARTER_ID), logBatch: at(L.LOG_BATCH_ID), status: at(L.STATUS), note: at(L.NOTE),
       hash: at(L.CONTENT_HASH), fileHash: at(L.FILE_HASH), updatedAt: at(L.UPDATED_AT) };
   });
+}
+
+/** 寫入一行：同一檔案、批次編號、內容摘要相同 ⇒ 更新原來的一行，否則加一行。 */
+function writeChatInboxLog_(rec) {
+  const L = COLUMNS.CHAT_INBOX_LOG;
+  const keys = chatInboxLogKeys_();
+  ensureSimpleSheet_(SHEETS.CHAT_INBOX_LOG, CHAT_INBOX_LOG_TITLES_TC, keys);
+  const old = readChatInboxLog_().filter(function (r) { return r.fileId === rec.fileId && r.batch === rec.batch && r.hash === rec.hash; })[0];
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.CHAT_INBOX_LOG);
+  const at = old ? old.sheetRow : sheet.getLastRow() + 1;
+  ensureSheetDimensions_(sheet, at, keys.length);
+  const v = {};
+  v[L.FILE_ID] = rec.fileId; v[L.FILE_NAME] = rec.fileName; v[L.SUBMITTER] = rec.submitter; v[L.CREATED_AT] = rec.createdAt; v[L.SEQ] = rec.seq;
+  v[L.BATCH_ID] = rec.batch; v[L.QUARTER_ID] = rec.quarterId; v[L.LOG_BATCH_ID] = rec.logBatch; v[L.STATUS] = rec.status; v[L.NOTE] = rec.note;
+  v[L.CONTENT_HASH] = rec.hash; v[L.FILE_HASH] = rec.fileHash; v[L.UPDATED_AT] = nowTimestamp_();
+  const range = sheet.getRange(at, 1, 1, keys.length);
+  range.setNumberFormat('@');
+  range.setValues([keys.map(function (k) { return v[k] === undefined || v[k] === null ? '' : sheetSafeText_(String(v[k])); })]);
 }

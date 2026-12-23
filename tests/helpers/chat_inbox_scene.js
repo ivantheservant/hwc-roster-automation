@@ -20,6 +20,7 @@ function buildChatInboxScene(opts) {
   sc.config('WEBAPP_VIEWER_EMAILS', [VIEWER]);
   sc.drive = makeDrive(g, SELF);
   sc.ss.getId = () => 'main-sheet';
+  g.SpreadsheetApp.flush = () => {};
   g.ScriptApp = Object.assign({}, { getOAuthToken: () => 'x' });
   g.ensureConfigKeyRow_ = () => {};
   sc.configWrites = [];

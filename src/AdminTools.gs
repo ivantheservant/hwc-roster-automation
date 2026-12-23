@@ -507,7 +507,9 @@ function apiSavePermissions(payload) {
       writeAuditLog_({ action: 'PERMISSIONS_SAVED', targetSheet: SHEETS.CONFIG, targetKey: '', newValue: changes.length + ' 項',
         source: 'apiSavePermissions', notes: changes.join('；') });
     }
-    return { ok: true, changes: changes, message: changes.length ? '已儲存 ' + changes.length + ' 項改動。' : '沒有改動。' };
+    // 第一百二十六輪批次 HB 組：可以修改的人改了 ⇒ 交收資料夾的共用名單跟着更新
+    const shareNote = typeof refreshChatInboxShare_ === 'function' && now.editors.join(',') !== next.editors.join(',') ? refreshChatInboxShare_() : '';
+    return { ok: true, changes: changes, message: (changes.length ? '已儲存 ' + changes.length + ' 項改動。' : '沒有改動。') + shareNote };
   });
 }
 

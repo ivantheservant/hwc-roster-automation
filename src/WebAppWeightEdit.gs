@@ -683,7 +683,7 @@ function savePersonPostWeightBatchLocked_(changes, options) {
   const existingRows = readPersonPostWeightRows_(timezone);
   const plan = planPersonPostWeightWrites_(list, existingRows, scope, applyToFuture);
 
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const labelOf = function (personId, postId) {
     return (nameIndex[personId] || personId) + '　' + (postNames[postId] || postId);
   };

@@ -262,7 +262,7 @@ function savePreAssignments_locked_(quarterId, cells) {
   }
   const now = nowTimestamp_();
   let actor = '';
-  try { actor = String(Session.getActiveUser().getEmail() || ''); } catch (err) { actor = ''; }
+  try { actor = String(currentActorEmail_() || ''); } catch (err) { actor = ''; }
   let changed = 0;
   wanted.forEach(function (c) {
     const key = cellKey_(c.serviceDate, c.postId, c.slotIndex);

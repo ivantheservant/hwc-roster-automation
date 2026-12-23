@@ -14,7 +14,7 @@ function chatDeliveryActions_() { return [CHAT_ACTION.MAKE_PDF, CHAT_ACTION.MAKE
  * @returns {{email: string, error: string}}
  */
 function readChatSelfEmail_() {
-  const email = String(Session.getActiveUser().getEmail() || '').trim();
+  const email = String(currentActorEmail_() || '').trim();
   const error = chatMailToError_(email);
   return { email: error ? '' : email, error: error };
 }

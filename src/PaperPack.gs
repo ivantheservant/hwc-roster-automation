@@ -253,7 +253,7 @@ function apiEmailPaperPackToSelf_locked_(quarterId, personIds, extraEmails) {
       '一位都沒有選。', '一封都沒有寄出。', ['在上面的名單勾選要印的人，再按一次']));
   }
 
-  const self = Session.getActiveUser().getEmail();
+  const self = currentActorEmail_();
   // ⚠️ 格式唔啱要拋錯，唔可以靜靜略過——靜靜略過嘅話，
   // 佢以為嗰個幫手印嘅人收到咗，而實際上冇。
   const extra = [];

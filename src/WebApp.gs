@@ -166,7 +166,8 @@ function resolveWebAppRole_(email) {
  * @returns {string} WEBAPP_ROLE.EDITOR／WEBAPP_ROLE.VIEWER
  */
 function assertApiCallerAuthorized_() {
-  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  // 第一百二十六輪批次 HB 組：自動收件期間是已核對的提交人，一樣要在名單內
+  const email = String(currentActorEmail_() || '').trim().toLowerCase();
   if (!email) {
     throw new Error('無法識別呼叫者身分（Session.getActiveUser() 讀不到電郵），拒絕執行。');
   }

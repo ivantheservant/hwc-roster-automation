@@ -95,7 +95,7 @@ function upsertCellDecisions_(quarterId, items, timezone) {
   const body = lastRow >= 3 ? sheet.getRange(3, 1, lastRow - 2, keys.length).getValues() : [];
   const now = nowTimestamp_();
   let actor = '';
-  try { actor = Session.getActiveUser().getEmail(); } catch (err) { actor = ''; }
+  try { actor = currentActorEmail_(); } catch (err) { actor = ''; }
 
   let written = 0;
   items.forEach(function (it) {

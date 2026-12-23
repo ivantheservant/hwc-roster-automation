@@ -139,7 +139,10 @@ check('★★★★★★ 選單每一個 addItem 的目標函式都存在（改
 const trig = read('src/Trigger.gs').match(/const AUTOMATION_TRIGGER_FUNCTION = '([A-Za-z0-9_$]+)';/);
 check('★★★★★★ 每日觸發器指向的函式存在', trig && !!topFns[trig[1]], trig && trig[1]);
 const newTriggers = (files.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n').match(/ScriptApp\.newTrigger\(([^)]+)\)/g) || []);  // 註解內的「newTrigger()」不算
-check('★★★★★ 只有一處 newTrigger，用 AUTOMATION_TRIGGER_FUNCTION', newTriggers.length === 1 && /AUTOMATION_TRIGGER_FUNCTION/.test(newTriggers[0]), newTriggers.join(' | '));
+// 第一百二十六輪批次 HB 組：自動收件是第二個觸發器
+const inboxTrig = read('src/ChatInbox.gs').match(/const CHAT_INBOX_TRIGGER_FUNCTION = '([A-Za-z0-9_$]+)';/);
+check('★★★★★★ 自動收件觸發器指向的函式存在', inboxTrig && !!topFns[inboxTrig[1]], inboxTrig && inboxTrig[1]);
+check('★★★★★ 只有兩處 newTrigger，用每日排程及自動收件的函式', newTriggers.length === 2 && newTriggers.some((t) => /\(AUTOMATION_TRIGGER_FUNCTION\)/.test(t)) && newTriggers.some((t) => /\(CHAT_INBOX_TRIGGER_FUNCTION\)/.test(t)), newTriggers.join(' | '));
 
 console.log('\n=== PD4：第八十八輪改了名的函式 ===');
 const RENAMED = ['readSheet', 'getConfig', 'readConfig', 'sendStage', 'writeAssignments', 'registerVersion', 'createRosterSheet',

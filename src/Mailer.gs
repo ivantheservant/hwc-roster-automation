@@ -1508,7 +1508,7 @@ function writeSendLogRows_(outcomes, context) {
   assertSendLogRedirectColumnsReady_(headers);
   const now = nowTimestamp_();
   const idStamp = compactTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const C = COLUMNS.SEND_LOG;
 
   const rows = outcomes.map(function (o, i) {

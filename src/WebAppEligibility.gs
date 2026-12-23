@@ -248,7 +248,7 @@ function saveEligibilityBatchLocked_(changes, quarterId) {
     existing[personId + '|' + postId] = { record: row, sheetRow: item.sheetRow };
   });
 
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   // ⚠️ AddedAt 一定要**格式化**先寫入。第二十二輪已經喺 QuarterReset.gs
   // 撞過同一件事：未格式化嘅 Date 物件顯示出嚟係
   // `Mon Aug 17 2026 ... GMT+1200`，而且排序會用字串比大細。

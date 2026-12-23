@@ -378,7 +378,7 @@ function saveUnavailableLocked_(payload) {
   newValues[U.UNAVAILABLE_ID] = newId;
   newValues[U.SOURCE] = WEBUI_AUDIT_SOURCE;
   newValues[U.CREATED_AT] = nowTimestamp_();
-  newValues[U.CREATED_BY] = Session.getActiveUser().getEmail();
+  newValues[U.CREATED_BY] = currentActorEmail_();
   appendRowFields_(opened.sheet, opened.headers, newValues);
   writeZone3Audit_({
     action: 'UNAVAILABLE_ADD',

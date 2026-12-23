@@ -47,9 +47,9 @@ function blankOut(src) {
   return out;
 }
 
-/** 拿走 `withMutationLock_(…)` 括號內的全部內容——那裏已經在鎖之內。 */
+/** 拿走 `withMutationLock_(…)`（及 OrContinue、IfFree）括號內的全部內容——那裏已經在鎖之內。 */
 function removeLocked(body) {
-  const re = /withMutationLock(?:OrContinue)?_\(/g;
+  const re = /withMutationLock(?:OrContinue|IfFree)?_\(/g;
   let out = ''; let last = 0; let m;
   while ((m = re.exec(body))) {
     let depth = 1; let e = m.index + m[0].length;

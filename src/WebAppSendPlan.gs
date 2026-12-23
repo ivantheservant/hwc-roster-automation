@@ -491,7 +491,7 @@ function apiGetSendCommitteeRecipients(quarterId) {
     const pickedKeys = picked.map(function (item) { return item.key; });
     let selfEmail = '';
     try {
-      selfEmail = String(Session.getActiveUser().getEmail() || '').trim();
+      selfEmail = String(currentActorEmail_() || '').trim();
     } catch (err) {
       log_('WARN', 'apiGetSendCommitteeRecipients 讀不到登入帳戶：' + err.message);
     }

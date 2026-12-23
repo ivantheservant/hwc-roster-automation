@@ -1570,7 +1570,7 @@ function markProposalsApplied_(batchId, resultVersionNo) {
   if (batchCol === 0) return;
 
   const batchValues = sheet.getRange(3, batchCol, lastRow - 2, 1).getValues();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const now = nowTimestamp_();
 
   batchValues.forEach(function (row, i) {

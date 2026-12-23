@@ -102,7 +102,8 @@ function renderChatMailSections_(sections) {
 /** 兩個範本的佔位符（正式及範本樣本共用）。 */
 function chatMailPlaceholders_(quarterId, mail, html) {
   const summary = scrubChatMailText_(mail.summary);
-  return { QuarterID: quarterId, QuarterLabel: buildQuarterLabel_(quarterId), ResultStatus: mail.status || '', BatchID: mail.batchId || '',
+  const quarter = quarterId || '未能辨認季度';   // 自動收件讀不到內容的檔案
+  return { QuarterID: quarter, QuarterLabel: buildQuarterLabel_(quarter), ResultStatus: mail.status || '', BatchID: mail.batchId || '',
     MailSummary: html ? escapePreseasonHtml_(summary) : summary, MailSections: renderChatMailSections_(mail.sections)[html ? 'html' : 'plain'] };
 }
 
@@ -265,12 +266,12 @@ function apiChatSendResultMail(quarterId, batchId) {
   assertWebAppRequestAllowed_();
   const q = String(quarterId || '').trim();
   return withMutationLock_('寄出結果通知', function () {
-    return sendChatResultMail_(q, String(batchId || '').trim(), String(Session.getActiveUser().getEmail() || '').trim());
+    return sendChatResultMail_(q, String(batchId || '').trim(), String(currentActorEmail_() || '').trim());
   });
 }
 
-/** `apiChatSendResultMail()` 的內容（在鎖之內執行）。email＝提交這一批的人。 */
-function sendChatResultMail_(quarterId, batchId, email) {
+/** `apiChatSendResultMail()` 的內容（在鎖之內執行）。email＝提交這一批的人；source＝自動收件時寫明來自哪個檔案。 */
+function sendChatResultMail_(quarterId, batchId, email, source) {
   const log = readChatLog_(quarterId).filter(function (r) { return r.batch === batchId; });
   const no = function (why) {
     writeAuditLog_({ action: 'CHAT_RESULT_MAIL_SKIPPED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + batchId, oldValue: '', newValue: '沒有寄出結果通知',
@@ -286,6 +287,7 @@ function sendChatResultMail_(quarterId, batchId, email) {
   const mailed = JSON.parse(store.getProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId) || '[]');
   if (mailed.indexOf(batchId) !== -1) return { sent: false, message: '這一批的結果通知已經寄過，不會再寄' };
   const mail = buildChatResultMail_(quarterId, batchId, log);
+  if (source) mail.summary += source + '。';
   // 先記下才寄：寄出之後才出錯，亦不會寄第二次
   store.setProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId, JSON.stringify(mailed.concat([batchId]).slice(-500)));
   let note = '';

@@ -1283,7 +1283,7 @@ function writeNewEligibilityRows_(rows) {
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
   const C = COLUMNS.ELIGIBILITY;
   const now = nowTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const stamp = compactTimestamp_();
 
   const out = rows.map(function (r, i) {
@@ -1329,7 +1329,7 @@ function writeNewUnavailableRows_(rows) {
   const headers = sheet.getRange(2, 1, 1, sheet.getLastColumn()).getValues()[0];
   const C = COLUMNS.UNAVAILABLE;
   const now = nowTimestamp_();
-  const actor = Session.getActiveUser().getEmail();
+  const actor = currentActorEmail_();
   const stamp = compactTimestamp_();
 
   const out = rows.map(function (r, i) {

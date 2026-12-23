@@ -111,7 +111,7 @@ function openChatLog_(state, plan) {
   const batches = {};
   plan.batches.forEach(function (b) { batches[b.id] = b; });
   const now = nowTimestamp_();
-  const actor = String(Session.getActiveUser().getEmail() || '');
+  const actor = String(currentActorEmail_() || '');
   const first = sheet.getLastRow() + 1;
   ensureSheetDimensions_(sheet, first + plan.rows.length - 1, keys.length);
   const range = sheet.getRange(first, 1, plan.rows.length, keys.length);
@@ -311,9 +311,9 @@ function apiChatCommandExecute(quarterId, text, fingerprint, options) {
   });
 }
 
-/** `apiChatCommandExecute()` 的內容（在鎖之內執行）。 */
+/** `apiChatCommandExecute()` 的內容（在鎖之內執行）。options.built＝自動收件在同一個鎖之內剛剛核對的結果，不用再核對一次。 */
 function executeChatCommands_(quarterId, text, fingerprint, options) {
-  const built = buildChatPlan_(quarterId, text);
+  const built = options.built || buildChatPlan_(quarterId, text);
   const plan = built.plan;
   const answer = function (ok, executed, message, extra) {
     return Object.assign(describeChatPlan_(quarterId, plan), { ok: ok, executed: executed, message: message, job: describeChatJob_(quarterId) }, extra || {});

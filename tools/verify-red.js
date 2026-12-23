@@ -21110,7 +21110,7 @@ const MUTATIONS = [
     id: "z126_ha_minutes",
     why: "用了觸發器不接受的分鐘數",
     file: "src/ChatInboxSource.gs",
-    find: "    minutes: CHAT_INBOX_MINUTES.filter(function (m) { return m >= wanted; })[0] || 30",
+    find: "    minutes: CHAT_INBOX_MINUTES.filter(function (m) { return m >= wanted; })[0] || 15",
     replace: "    minutes: wanted",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   },
@@ -21121,6 +21121,366 @@ const MUTATIONS = [
     find: "id, b.quarterId, b.error, chatBatchHash_(b)];",
     replace: "none, b.quarterId, b.error, chatBatchHash_(b)];",
     tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_hb_mirror",
+    why: "每次都重新讀設定",
+    file: "src/ChatInbox.gs",
+    find: "  if (manual || !state.cfg || started - state.cfgAt > CHAT_INBOX_MIRROR_MS) {",
+    replace: "  if (true) {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_mirrorold",
+    why: "設定的副本永遠不更新",
+    file: "src/ChatInbox.gs",
+    find: " || started - state.cfgAt > CHAT_INBOX_MIRROR_MS) {",
+    replace: ") {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_off",
+    why: "關閉之後仍然看資料夾",
+    file: "src/ChatInbox.gs",
+    find: "  if (state.cfg.mode === CHAT_INBOX_MODE.OFF && !manual) return finish(",
+    replace: "  if (false) return finish(",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_offagain",
+    why: "執行之前沒有再核對是否關閉",
+    file: "src/ChatInbox.gs",
+    find: "  if (cfg.mode === CHAT_INBOX_MODE.OFF && !manual) return '自動收件已關閉';\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_blank",
+    why: "仍在寫入就打開主試算表",
+    file: "src/ChatInbox.gs",
+    find: "    if (f.unfinished && !old) { waiting.push(f); return false; }",
+    replace: "    if (false) { waiting.push(f); return false; }",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_early",
+    why: "沒有等 30 分鐘就通知",
+    file: "src/ChatInbox.gs",
+    find: "    const old = started - new Date(f.modifiedTime).getTime() > CHAT_INBOX_WAIT_MS;",
+    replace: "    const old = true;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_seen",
+    why: "處理完沒有記下",
+    file: "src/ChatInbox.gs",
+    find: "if (processChatInboxFile_(f, work)) work.seen",
+    replace: "if (processChatInboxFile_(f, work)) ({})",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_trust",
+    why: "不核對擁有人就執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (trust.error) {\n",
+    replace: "  if (false) {\n",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_tell",
+    why: "不在名單的人亦會收到通知",
+    file: "src/ChatInbox.gs",
+    find: "  if (!tell) return;\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_role",
+    why: "身分沒有再核對",
+    file: "src/ChatInbox.gs",
+    find: "  if (!email || resolveWebAppRole_(email).role !== WEBAPP_ROLE.EDITOR) throw",
+    replace: "  if (false) throw",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_restore",
+    why: "做完沒有還原身分",
+    file: "src/ChatInbox.gs",
+    find: "finally { chatInboxActorEmail_ = was; }",
+    replace: "finally { }",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_actor",
+    why: "紀錄寫登入者而不是提交人",
+    file: "src/Utils.gs",
+    find: "  return chatInboxActorEmail_ || Session.getActiveUser().getEmail();",
+    replace: "  return Session.getActiveUser().getEmail() || chatInboxActorEmail_;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_prefix",
+    why: "稽核來源沒有「自動收件」",
+    file: "src/Utils.gs",
+    find: "  auditSourcePrefix_ = was + prefix;",
+    replace: "  auditSourcePrefix_ = prefix;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_folder",
+    why: "資料夾開放了仍然執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (problem) return '沒有收件：' + problem;\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_unique",
+    why: "相同編號當作重複",
+    file: "src/ChatInbox.gs",
+    find: "  if (used.indexOf(id) === -1) return id;",
+    replace: "  return id;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_twin",
+    why: "內容相同的檔案再做一次",
+    file: "src/ChatInbox.gs",
+    find: "  if (twin) return stop(",
+    replace: "  if (false) return stop(",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_again",
+    why: "同一檔案的同一批再做一次",
+    file: "src/ChatInbox.gs",
+    find: "    if (old) { prev = old; continue; }",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_source",
+    why: "電郵沒有寫檔案名稱",
+    file: "src/ChatMail.gs",
+    find: "  if (source) mail.summary += source + '。';\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_noticeonce",
+    why: "同一原因重複通知",
+    file: "src/ChatInbox.gs",
+    find: " && r.seq === 0 && r.hash === hash; })) return;",
+    replace: " && false; })) return;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_blocked",
+    why: "前一批有問題，後一批仍然執行",
+    file: "src/ChatInbox.gs",
+    find: "        const why = chatInboxBlockedBy_(prev, batch);",
+    replace: "        const why = '';",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_blockwait",
+    why: "前一批等候確認，後一批仍然執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (prev.status === CHAT_INBOX_STATUS.WAITING) return",
+    replace: "  if (prev.status === CHAT_INBOX_STATUS.WAITING) return '' &&",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_blockfail",
+    why: "前一批沒有完成，寫明仍然生成就執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (prev.status !== CHAT_INBOX_STATUS.OPEN) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_anyway",
+    why: "寫明仍然生成亦不生成",
+    file: "src/ChatInbox.gs",
+    find: "  if (isChatGenerateAnyway_(batch)) return '';\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_anywaytext",
+    why: "寫甚麼都當作仍然生成",
+    file: "src/ChatInbox.gs",
+    find: " && chatKey_(r.fields[CHAT_FIELDS.CONTENT] || '') === chatKey_(CHAT_GENERATE_ANYWAY_TEXT); });",
+    replace: "; });",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_record",
+    why: "沒有執行就沒有紀錄",
+    file: "src/ChatInbox.gs",
+    find: "        openChatLog_(built.state, built.plan).save();\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_batcherr",
+    why: "欠一行的批次沒有擋住",
+    file: "src/ChatInbox.gs",
+    find: "  const bad = batch.error || (",
+    replace: "  const bad = (",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_quarter",
+    why: "沒有這一季仍然執行",
+    file: "src/ChatInbox.gs",
+    find: "(findQuarter_(q) ? '' : '系統沒有「' + q + '」這一季')",
+    replace: "''",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_lock",
+    why: "拿不到鎖仍然執行",
+    file: "src/MutationLock.gs",
+    find: "    if (l.tryLock(MUTATION_LOCK_WAIT_MS)) lock = l;",
+    replace: "    l.tryLock(MUTATION_LOCK_WAIT_MS); lock = l;",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_told",
+    why: "等候太久重複通知",
+    file: "src/ChatInbox.gs",
+    find: "    late.forEach(function (h) {\n      told[",
+    replace: "    late.forEach(function (h) {\n      ({})[",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_broken",
+    why: "中途停了就重做",
+    file: "src/ChatInbox.gs",
+    find: "    if (row.status === CHAT_INBOX_STATUS.RUNNING) { closeBrokenChatInbox_(row); work.handled++; }\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_activeflag",
+    why: "中途停了，下次不知道要處理",
+    file: "src/ChatInbox.gs",
+    find: "  writeChatInboxState_(Object.assign(work.state, { active: true }));",
+    replace: "  writeChatInboxState_(Object.assign(work.state, { active: false }));",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_time",
+    why: "時間不夠仍然開始下一批",
+    file: "src/ChatInbox.gs",
+    find: "    if (late()) { work.held.push({ file: f, why: '前面的檔案需要較長時間' }); return; }\n",
+    replace: "    work.late = function () { return false; };\n",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_segment",
+    why: "分段的工作沒有繼續",
+    file: "src/ChatInbox.gs",
+    find: "    if (row.status === CHAT_INBOX_STATUS.PARTIAL && !late()) {",
+    replace: "    if (false) {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_busyjob",
+    why: "介面有未做完的指令仍然執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (other) {\n",
+    replace: "  if (false) {\n",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_waiting",
+    why: "等候確認當作完成",
+    file: "src/ChatInbox.gs",
+    find: "  else if (has([L.WAITING])) rec.status = S.WAITING;\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_openauth",
+    why: "任何人都可以開啟",
+    file: "src/ChatInbox.gs",
+    find: "function apiOpenChatInbox() {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiOpenChatInbox() {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_closeauth",
+    why: "任何人都可以關閉",
+    file: "src/ChatInbox.gs",
+    find: "function apiCloseChatInbox() {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiCloseChatInbox() {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_nowauth",
+    why: "任何人都可以叫系統檢查",
+    file: "src/ChatInbox.gs",
+    find: "function apiCheckChatInboxNow() {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiCheckChatInboxNow() {",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_trigger2",
+    why: "開啟兩次就有兩個觸發器",
+    file: "src/ChatInbox.gs",
+    find: "    removeChatInboxTriggers_();\n    setChatInboxMode_(CHAT_INBOX_MODE.FILES",
+    replace: "    setChatInboxMode_(CHAT_INBOX_MODE.FILES",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_others",
+    why: "關閉時移除了其他觸發器",
+    file: "src/ChatInbox.gs",
+    find: "return t.getHandlerFunction() === CHAT_INBOX_TRIGGER_FUNCTION; });",
+    replace: "return true; });",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_openfail",
+    why: "安裝不到觸發器，設定仍然是開啟",
+    file: "src/ChatInbox.gs",
+    find: "      setChatInboxMode_(CHAT_INBOX_MODE.OFF, 'apiOpenChatInbox');\n",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_openbad",
+    why: "資料夾不可以用仍然開啟",
+    file: "src/ChatInbox.gs",
+    find: "    if (problem) throw chatInboxError_(problem + '，所以未開啟。'",
+    replace: "    if (false) throw chatInboxError_(problem + '，所以未開啟。'",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_logkey",
+    why: "同一批寫成兩行",
+    file: "src/ChatInboxSource.gs",
+    find: "return r.fileId === rec.fileId && r.batch === rec.batch && r.hash === rec.hash; })[0];",
+    replace: "return false; })[0];",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_sharefail",
+    why: "更新共用失敗令儲存名單失敗",
+    file: "src/ChatInboxSource.gs",
+    find: "    log_('WARN', '更新不到交收資料夾的共用名單：' + err.message);\n",
+    replace: "    throw err;\n",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hb_daily",
+    why: "每日沒有更新共用名單",
+    file: "src/Trigger.gs",
+    find: "      const shareNote = refreshChatInboxShare_();\n",
+    replace: "      const shareNote = '';\n",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
   }
 ];
 

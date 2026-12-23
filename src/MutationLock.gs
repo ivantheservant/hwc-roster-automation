@@ -125,6 +125,23 @@ function runInsideMutationLock_(lock, actionName, fn) {
   }
 }
 
+/**
+ * 第一百二十六輪批次 HB 組：自動收件用——拿不到鎖就不做，由下一次檢查再試（不拋錯）。
+ * @param {string} actionName 動作名稱
+ * @param {Function} fn
+ * @returns {{locked: boolean, value: *}} locked＝false ⇒ 甚麼都沒有做
+ */
+function withMutationLockIfFree_(actionName, fn) {
+  let lock = null;
+  try {
+    const l = LockService.getDocumentLock();
+    if (l.tryLock(MUTATION_LOCK_WAIT_MS)) lock = l;
+  } catch (err) {
+    log_('WARN', actionName + '：拿不到鎖（' + err.message + '）');
+  }
+  return lock ? { locked: true, value: runInsideMutationLock_(lock, actionName, fn) } : { locked: false, value: null };
+}
+
 /** 每日自動排程檢查最多等多久（毫秒）。 */
 const AUTOMATION_LOCK_WAIT_MS = 60000;
 

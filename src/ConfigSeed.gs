@@ -986,7 +986,7 @@ function getConfigKeySeeds_() {
     {
       key: CONFIG_KEYS.CHAT_INBOX_INTERVAL_MINUTES, type: CONFIG_TYPES.INT, group: 'WEBAPP',
       defaultValue: String(DEFAULTS.CHAT_INBOX_INTERVAL_MINUTES),
-      description: '自動收件每隔多少分鐘檢查一次，只可以是 1、5、10、15 或 30（預設 5）。改了之後要在〔AI 助手自動收件〕關閉再開啟才生效。',
+      description: '自動收件每隔多少分鐘檢查一次，只可以是 1、5、10 或 15（預設 5）。改了之後要在〔AI 助手自動收件〕關閉再開啟才生效。',
       editable: 'TRUE'
     },
     {

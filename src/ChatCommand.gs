@@ -934,11 +934,11 @@ function buildChatStaffingAfter_(state, after) {
 /**
  * 整段貼上的文字 → 核對結果。**純函式。**
  * @param {Object} state `readChatState_()` 的結果
- * @param {string} text 使用者貼上的文字
+ * @param {string|Object[]} text 使用者貼上的文字；或者已經抽取的批次（自動收件用，會被改寫）
  * @returns {{batches: Object[], rows: Object[], missing: string[], payload: Object, generate: ?Object, after: Object}}
  */
 function planChatCommands_(state, text) {
-  const batches = extractChatBatches_(text);
+  const batches = typeof text === 'string' ? extractChatBatches_(text) : text;
   const rows = [];
   batches.forEach(function (b) {
     if (!b.error && b.quarterId !== String(state.quarterId).toUpperCase()) {
