@@ -22,7 +22,8 @@ const CHAT_ACTION = {
   PREASSIGN: '預先安排', CHOIR: '詩班獻詩', COMBINED: '合堂主日', WEIGHT: '排表偏好', GENERATE: '生成初稿',
   EDIT: '改職事表',
   CHECK: '檢查我的改動', ADJUST: '請系統幫我調整', ACCEPT: '接受調整', DISCARD: '放棄調整', SAVE: '儲存',
-  START_POINT: '用舊版本作起點', RESET: '整季重設'
+  START_POINT: '用舊版本作起點', RESET: '整季重設',
+  WHO: '查詢這一格可以由誰做', ASK_EDIT: '查詢這個改動可不可以', LIST: '列出資料'
 };
 
 /** 這些字眼出現在動作名稱裏，就是想改規則或系統設定。 */

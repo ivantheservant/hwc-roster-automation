@@ -17,7 +17,7 @@
   const CHAT_COPY_FAILED_TEXT = '未能自動複製。下面的文字已經全選，請按 Ctrl+C 複製，然後貼到 Gemini。';
   /** 顯示次序：要處理的在最上。 */
   const CHAT_GROUPS = [
-    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' },
+    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' }, { status: 'ANSWER', title: '查詢結果' },
     { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' }];
 
   /** 幹事介面最上方的入口。只可以查看的人不顯示。 */
@@ -106,7 +106,7 @@
     const ready = plan ? plan.count.READY : 0;
     n.run.textContent = ready > 0 ? '執行 ' + ready + ' 項' : '執行';
     n.run.disabled = ready === 0;
-    n.why.textContent = ready > 0 ? '' : (plan ? '沒有可以執行的指令' : '要先核對，才可以執行');
+    n.why.textContent = ready > 0 ? '' : (plan ? (plan.count.ANSWER > 0 ? '沒有要執行的指令，查詢結果在下面' : '沒有可以執行的指令') : '要先核對，才可以執行');
     n.run.title = n.why.textContent;
     if (!plan) {
       if (note) n.result.appendChild(make('div', { text: note, className: 'warnbox' }));
@@ -116,7 +116,7 @@
     n.result.appendChild(make('div', { className: 'sec' }, [
       sectionTitle('核對結果'),
       make('div', { className: 'lines', text: '可以執行 ' + c.READY + ' 項、不用改 ' + c.SAME + ' 項、不合格 ' + c.BAD + ' 項、有矛盾 '
-        + c.CONFLICT + ' 項、仍然欠 ' + plan.missing.length + ' 項' })]));
+        + c.CONFLICT + ' 項、仍然欠 ' + plan.missing.length + ' 項' + (c.ANSWER ? '；查詢 ' + c.ANSWER + ' 項' : '') })]));
     chatResultNodes_(plan).forEach((x) => n.result.appendChild(x));
     if (plan.rows.length === 0 && !plan.batches.some((b) => b.repeated || b.error)) {
       n.result.appendChild(make('div', { text: '找不到任何指令。請把 AI 寫的整段文字（由「#指令」至「#完」）一次貼上。', className: 'warnbox' }));

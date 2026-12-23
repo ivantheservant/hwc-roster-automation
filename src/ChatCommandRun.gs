@@ -90,7 +90,7 @@ function listChatUnresolved_(log) {
   const good = [CHAT_LOG_STATUS.DONE, CHAT_STATUS_TEXT.SAME];
   const target = function (r) { return [r.action, r.nameTC, r.post, r.date].map(chatKey_).join('|'); };
   return log.filter(function (r, i) {
-    if (bad.indexOf(r.status) === -1) return false;
+    if (bad.indexOf(r.status) === -1 || isChatQueryRow_(r)) return false;   // 查詢不合格，不等於欠了資料
     return !log.slice(i + 1).some(function (x) {
       if (good.indexOf(x.status) === -1) return false;
       return (r.sourceText && chatKey_(x.sourceText) === chatKey_(r.sourceText)) || target(x) === target(r);
@@ -239,7 +239,7 @@ function buildChatPlan_(quarterId, text) {
     const plan = planChatCommands_(state, text);
     plan.unresolved = plan.generate ? listChatUnresolved_(readChatLog_(quarterId)) : [];
     plan.fingerprint = chatHash_(JSON.stringify([quarterId, plan.batches.map(function (b) { return [b.id, b.hash || '', b.error, !!b.repeated]; }),
-      plan.rows.map(function (r) { return [r.key, r.status, r.reason]; }), plan.payload, plan.unresolved.length]));
+      plan.rows.map(function (r) { return [r.key, r.status, r.status === CHAT_STATUS.ANSWER ? '' : r.reason]; }), plan.payload, plan.unresolved.length]));
     return { state: state, plan: plan };
   } finally {
     endSheetReadMemo_();
@@ -312,6 +312,8 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   return withAuditSourcePrefix_('指令 ' + ids.join('、') + '：', function () {
     if (plan.generate) return executeChatGenerate_(quarterId, plan, log, answer);
     const failed = runChatFlow_(quarterId, plan, log, runChatSteps_(built.state, plan, log));
+    answerChatQueriesAgain_(quarterId, plan);
+    log.save();
     const done = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.DONE; }).length;
     writeAuditLog_({ action: 'CHAT_COMMAND_EXECUTED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + ids.join('、'),
       oldValue: '', newValue: '執行 ' + done + ' 項／可以執行 ' + ready.length + ' 項', source: 'apiChatCommandExecute',

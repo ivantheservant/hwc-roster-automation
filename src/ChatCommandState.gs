@@ -48,6 +48,7 @@ function buildChatSituation_(quarterId) {
     part('指令', function () { return listChatBatchLines_(state); }),
     part('現時職事表', function () { return listChatRosterLines_(state, cells); }),
     part('每人事奉', function () { return listChatPersonLines_(state, cells); }),
+    part('候補', function () { return listChatStandbyLines_(state); }),
     part('參考資料', function () { return listChatReferenceLines_(state); }),
     part('現時資料', function () { return listChatDataLines_(state); }),
     part('規則', function () { return listChatRuleLines_(state.timezone); })
@@ -62,8 +63,32 @@ function scrubChatText_(text) {
     .replace(/(^|[^A-Za-z0-9-])(\+\d[\d -]{6,}\d|0\d{1,2}[ -]?\d{3}[ -]?\d{3,5})(?![\d-])/g, '$1' + hidden);
 }
 
-/** 最新一版每一格；未有版本 ⇒ 空白。**只讀。** */
+/**
+ * 職事表現時的每一格：最新一版，加上試算表上未儲存的改動（「改職事表」核對「原本」時看的就是這些）。未有版本 ⇒ 空白。**只讀。**
+ * @returns {Object[]} unsaved＝和最新一版不同、未儲存
+ */
 function readChatRosterCells_(state) {
+  const cells = readChatSavedCells_(state);
+  if (cells.length === 0) return cells;
+  const context = chatPlainContext_(state);
+  const saved = {};
+  readVersionAssignmentsForGrid_(state.quarterId, state.versionNo).forEach(function (a) {
+    saved[cellKey_(a.serviceDate, a.postId, a.slotIndex)] = String(renderExpectedGridText_(a, a.postId, a.serviceDate, context.gridRender) || '').trim();
+  });
+  const now = {};
+  chatRosterStateOf_(context, {}).resolved.state.forEach(function (s) { now[cellKey_(s.serviceDate, s.postId, s.slotIndex)] = s; });
+  cells.forEach(function (c) {
+    const key = cellKey_(c.serviceDate, c.postId, c.slotIndex);
+    if (context.gridValues[key] === undefined || context.gridValues[key] === saved[key] || !now[key]) return;
+    c.unsaved = true;
+    c.personId = now[key].personId || '';
+    c.text = c.personId ? (state.nameIndex[c.personId] || c.personId) : (String(now[key].freeText || '').trim() || '（未填）');
+  });
+  return cells;
+}
+
+/** 最新一版（已儲存）每一格。**只讀。** */
+function readChatSavedCells_(state) {
   if (state.versionNo < 0) return [];
   const C = COLUMNS.ROSTER_ASSIGNMENTS;
   return readSheet_(SHEETS.ROSTER_ASSIGNMENTS).filter(function (row) {
@@ -145,7 +170,7 @@ function chatOverlapsQuarter_(state, v) {
 /** 【指令】最近幾批：每行狀態；只詳細列出不合格、有矛盾及未完成的行。 */
 function listChatBatchLines_(state) {
   const all = Object.keys(state.executed).map(function (id) { return state.executed[id]; });
-  const quiet = [CHAT_LOG_STATUS.DONE, CHAT_STATUS_TEXT.SAME];
+  const quiet = [CHAT_LOG_STATUS.DONE, CHAT_STATUS_TEXT.SAME, CHAT_STATUS_TEXT.ANSWER];
   const out = [];
   all.slice(-CHAT_STATE_RECENT_BATCHES).reverse().forEach(function (b) {
     const by = {};
@@ -159,15 +184,16 @@ function listChatBatchLines_(state) {
   return out;
 }
 
-/** 【現時職事表】每個主日一行。 */
-function listChatRosterLines_(state, cells) {
+/** 【現時職事表】每個主日一行。onlyFilled＝只寫 cells 有的崗位。 */
+function listChatRosterLines_(state, cells, onlyFilled) {
   if (state.versionNo < 0) return ['未生成'];
-  return state.dates.map(function (d) {
+  const unsaved = cells.filter(function (c) { return c.unsaved; }).length;
+  return (unsaved ? ['註｜有 ' + unsaved + ' 格改動未儲存，下面已經包括'] : []).concat(state.dates.map(function (d) {
     return d + '｜' + state.posts.map(function (p) {
       const here = cells.filter(function (c) { return c.serviceDate === d && c.postId === p.postId; }).map(function (c) { return c.text; });
-      return p.postNameTC + '=' + (here.length ? here.join('／') : '（未填）');
-    }).join('｜');
-  });
+      return here.length || !onlyFilled ? p.postNameTC + '=' + (here.length ? here.join('／') : '（未填）') : '';
+    }).filter(Boolean).join('｜');
+  }));
 }
 
 /** 【每人事奉】一人一行：月-日及崗位。 */
@@ -209,16 +235,38 @@ function readChatCommunion_(state, date) {
   return state.communion[date];
 }
 
+/** 每個崗位的名單；堂委、執事整個身分都可以做的，寫身分。 */
+function listChatListLines_(state, wantPost) {
+  const rolesByPost = state.eligibility.rolesByPost || {};
+  return state.listPosts.filter(function (p) { return wantPost(p.postId); }).map(function (p) {
+    const names = (rolesByPost[p.postId] || []).map(function (c) { return ROLE_LABELS_TC[c] || c; })
+      .concat((state.eligibility.byPost[p.postId] || []).map(function (id) { return state.nameIndex[id] || ''; }).filter(Boolean));
+    return '名單｜' + p.postNameTC + '｜' + (names.join('、') || '（沒有）');
+  });
+}
+
+/**
+ * 不能服侍：一人一行，不寫原因。
+ * @param {function(string, string, ?string[]): boolean} want (人員, 主日, 崗位；null＝全部崗位)
+ */
+function listChatUnavailableLines_(state, want) {
+  const cells = buildUnavailableGridCells_(state.dates, state.unavailable);
+  const posts = buildUnavailableGridPosts_(state.dates, state.unavailable);
+  return Object.keys(cells).filter(function (id) { return state.nameIndex[id]; }).map(function (id) {
+    const days = Object.keys(cells[id]).sort().map(function (d) {
+      const some = cells[id][d] === 'ALL' ? null : (posts[id] || {})[d] || null;
+      if (!want(id, d, some)) return '';
+      return d + (some ? ' ' + some.map(function (p) { return chatPostNames_(state, [p]).slice(1, -1); }).join('／') : ' 全部');
+    }).filter(Boolean);
+    return days.length ? state.nameIndex[id] + '｜' + days.join('、') : '';
+  }).filter(Boolean);
+}
+
 /** 【現時資料】指令可以改動的全部資料。不能服侍、暫時不做、偏好都不寫原因。 */
 function listChatDataLines_(state) {
   const nameOf = function (id) { return state.nameIndex[id] || ''; };
   const none = function (list) { return list.length ? list.join('、') : '（沒有）'; };
-  const out = [];
-  const rolesByPost = state.eligibility.rolesByPost || {};
-  state.listPosts.forEach(function (p) {
-    const names = (state.eligibility.byPost[p.postId] || []).map(nameOf).filter(Boolean);
-    out.push('名單｜' + p.postNameTC + '｜' + none((rolesByPost[p.postId] || []).map(function (c) { return ROLE_LABELS_TC[c] || c; }).concat(names)));
-  });
+  const out = listChatListLines_(state, function () { return true; });
   const when = function (v) { return (v.effectiveFrom || '一直以來') + '至' + (v.effectiveTo || '沒有結束日'); };
   const rows = function (label, list, textOf) {
     if (list.length === 0) { out.push(label + '｜（沒有）'); return; }
@@ -227,14 +275,7 @@ function listChatDataLines_(state) {
   rows('身分', chatLiveBatchRows_(state, state.roleSpec, state.roleRows).filter(function (v) { return nameOf(v.personId) && chatOverlapsQuarter_(state, v); }), function (v) {
     return nameOf(v.personId) + '｜' + (ROLE_LABELS_TC[v.roleCode] || v.roleCode) + '｜' + when(v);
   });
-  const cells = buildUnavailableGridCells_(state.dates, state.unavailable);
-  const posts = buildUnavailableGridPosts_(state.dates, state.unavailable);
-  rows('不能服侍', Object.keys(cells).filter(function (id) { return nameOf(id) && Object.keys(cells[id]).length > 0; }), function (id) {
-    return nameOf(id) + '｜' + Object.keys(cells[id]).sort().map(function (d) {
-      const some = (posts[id] || {})[d];
-      return d + (cells[id][d] === 'ALL' || !some ? ' 全部' : ' ' + some.map(function (p) { return chatPostNames_(state, [p]).slice(1, -1); }).join('／'));
-    }).join('、');
-  });
+  rows('不能服侍', listChatUnavailableLines_(state, function () { return true; }), function (line) { return line; });
   rows('暫時不做', chatLiveBatchRows_(state, state.exclusionSpec, state.exclusionRows).filter(function (v) { return nameOf(v.personId) && chatOverlapsQuarter_(state, v); }), function (v) {
     return nameOf(v.personId) + '｜' + chatPostNames_(state, [v.postId]).slice(1, -1) + '｜' + when(v);
   });

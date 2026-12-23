@@ -25,9 +25,9 @@ function chatFlowActions_() {
 /** 要兩步確認的動作。 */
 function chatTwoStepActions_() { return [CHAT_ACTION.DISCARD, CHAT_ACTION.START_POINT, CHAT_ACTION.RESET]; }
 
-/** 這一行是不是輸入資料或改職事表（其餘是生成初稿及第 2 步的動作）。**純函式。** */
+/** 這一行是不是輸入資料或改職事表（其餘是生成初稿、第 2 步的動作及查詢）。**純函式。** */
 function isChatDataRow_(row) {
-  return row.action !== CHAT_ACTION.GENERATE && chatFlowActions_().indexOf(row.action) === -1;
+  return row.action !== CHAT_ACTION.GENERATE && chatFlowActions_().indexOf(row.action) === -1 && !isChatQueryRow_(row);
 }
 
 /** 逐行資料的小工具：「2 月 10 日「主席」」，有多個位置就加第幾位。**純函式。** */
@@ -108,7 +108,7 @@ function resolveChatAccept_(state, out, content, bad) {
 function planChatFlow_(state, rows, done, batches, total) {
   const A = CHAT_ACTION;
   rows.forEach(function (r, i) {
-    if (r.status || isChatDataRow_(r) || r.action === A.GENERATE) return;
+    if (r.status || chatFlowActions_().indexOf(r.action) === -1) return;
     const say = function (status, reason, lines) { r.status = status; r.reason = reason; r.lines = lines || []; };
     const bad = function (reason, lines) { say(CHAT_STATUS.BAD, reason, lines); };
     const before = rows.slice(0, i);

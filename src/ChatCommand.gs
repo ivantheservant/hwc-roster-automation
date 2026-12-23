@@ -17,8 +17,8 @@
  *      例如「加入名單」不合格，靠它才有資格的「預先安排」就不可以執行）。
  */
 
-const CHAT_STATUS = { READY: 'READY', SAME: 'SAME', BAD: 'BAD', CONFLICT: 'CONFLICT' };
-const CHAT_STATUS_TEXT = { READY: '可以執行', SAME: '不用改', BAD: '不合格', CONFLICT: '有矛盾' };
+const CHAT_STATUS = { READY: 'READY', SAME: 'SAME', BAD: 'BAD', CONFLICT: 'CONFLICT', ANSWER: 'ANSWER' };
+const CHAT_STATUS_TEXT = { READY: '可以執行', SAME: '不用改', BAD: '不合格', CONFLICT: '有矛盾', ANSWER: '查詢結果' };
 
 const CHAT_ALL_POSTS_TEXT = '全部';
 /** 表示清除一項設定的內容。 */
@@ -284,6 +284,7 @@ function resolveChatRow_(state, row) {
   if (row.error) return bad(row.error);
   if (row.action === A.GENERATE) return out;
   if (row.action === A.EDIT) return resolveChatEditRow_(state, out, bad);
+  if (isChatQueryRow_(row)) return resolveChatQueryRow_(state, out, bad);
   if (!isChatDataRow_(row)) return resolveChatFlowRow_(state, out, bad);
 
   const needsPerson = row.action !== A.CHOIR && row.action !== A.COMBINED
@@ -967,6 +968,10 @@ function planChatCommands_(state, text) {
   });
   const done = evaluateChatRows_(state, rows);
   planChatFlow_(state, rows, done, batches, others);
+  answerChatQueries_(state, rows);
+  if (rows.some(function (r) { return r.status === CHAT_STATUS.READY; })) {
+    rows.filter(function (r) { return r.status === CHAT_STATUS.ANSWER; }).forEach(function (r) { r.reason += '（以現時的資料計算；執行其他指令之後會再查一次）'; });
+  }
   return { batches: batches, rows: rows, missing: listChatMissing_(state, done.after), payload: done.payload, after: done.after,
     generate: generate.filter(function (r) { return r.status === CHAT_STATUS.READY; })[0] || null };
 }

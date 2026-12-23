@@ -15,6 +15,8 @@
 const CHAT_EMPTY_CELL_WORDS = ['未填', '留空', '未能安排', '沒有人', '空白', '空格', '待確認'];
 
 const CHAT_USE_UI_FOR_RULE_TEXT = '如果確實要這樣安排，請在幹事介面處理';
+const CHAT_HARD_RULE_PREFIX_TEXT = '違反「一定遵守」的規則：';
+const CHAT_OFFICIAL_SENT_TIP_TEXT = '這一季已正式發出，儲存之後請按第 3 步〔變動的人〕，寄給有變動的人';
 
 /** 比較格內文字用：去掉括號、⚠ 及空白。**純函式。** */
 function chatCellKey_(text) { return chatKey_(text).replace(/[()（）\u26a0\ufe0f]/g, ''); }
@@ -44,6 +46,15 @@ function chatPostTakesAnyName_(state, postId) {
 }
 
 /**
+ * 寫在職事表的名字。工作表只有名字：同名的人一定要寫得出分辨到的名字，否則系統會當成另一個人。
+ * @returns {string} 空字串＝分辨不到
+ */
+function chatCellTextOf_(state, personId) {
+  const person = state.people.filter(function (x) { return x.personId === personId; })[0];
+  return person ? [person.nameTC].concat(person.aliases).filter(function (t) { return resolvePersonId_(t) === personId; })[0] || '' : '';
+}
+
+/**
  * 一行「改職事表」→ 哪一格、改成誰。第幾位要和其他行一起看，由 `judgeChatEdits_()` 決定。
  * @param {Object} state 現有資料
  * @param {Object} out `resolveChatRow_()` 正在填的結果
@@ -70,9 +81,7 @@ function resolveChatEditRow_(state, out, bad) {
   if (!p.error) {
     out.personId = p.personId;
     out.nameTC = p.nameTC;
-    // 工作表只有名字：同名的人一定要寫得出分辨到的名字，否則系統會當成另一個人
-    const person = state.people.filter(function (x) { return x.personId === p.personId; })[0];
-    out.cellText = [person.nameTC].concat(person.aliases).filter(function (t) { return resolvePersonId_(t) === p.personId; })[0] || '';
+    out.cellText = chatCellTextOf_(state, p.personId);
     if (!out.cellText) return bad('有多於一位「' + p.nameTC + '」，職事表的名字分辨不到是哪一位；請在幹事介面處理');
     return out;
   }
@@ -94,7 +103,7 @@ function resolveChatEditRow_(state, out, bad) {
 function chatRosterContext_(state, payload, after) {
   if (!state.rosterContext) state.rosterContext = buildFineTuneContext_(state.quarterId, state.versionNo);
   const has = function (x) { return !!x && (Array.isArray(x) ? x.length > 0 : x.adds.length + x.updates.length > 0); };
-  const out = Object.assign({}, state.rosterContext);
+  const out = Object.assign({}, state.rosterContext, { chatBefore: null });   // 資料不同，「改動之前」要重新計算
   if (has(payload.list) || has(payload.roles)) {
     out.eligibility = Object.assign({}, after.eligibility, { byPost: after.eligibleByPost });
     out.roles = after.roles;
@@ -185,7 +194,8 @@ function chatViolationText_(state, v, edited) {
  * @returns {Object[]} 要寫入的格 {key, serviceDate, postId, slotIndex, was, text}
  */
 function judgeChatEdits_(state, rows, context, sim) {
-  const before = chatRosterStateOf_(context, {});
+  // 逐個人試放時，「改動之前」只需要計算一次
+  const before = context.chatBefore || (context.chatBefore = chatRosterStateOf_(context, {}));
   before.byKey = {};
   before.resolved.state.forEach(function (s) { before.byKey[cellKey_(s.serviceDate, s.postId, s.slotIndex)] = s; });
   const labels = context.gridRender.labels;
@@ -273,13 +283,13 @@ function judgeChatEdits_(state, rows, context, sim) {
     const hard = v.severity === RULE_LEVELS.HARD;
     const text = chatViolationText_(state, v, edited);
     ownersOfChatViolation_(v, live, edited, before, trial).forEach(function (e) {
-      if (hard) sim.refuse(e.row, CHAT_STATUS.BAD, '違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則：' + text + '。' + CHAT_USE_UI_FOR_RULE_TEXT);
+      if (hard) sim.refuse(e.row, CHAT_STATUS.BAD, CHAT_HARD_RULE_PREFIX_TEXT + text + '。' + CHAT_USE_UI_FOR_RULE_TEXT);
       else e.row.tips.push(text + '（規則：' + (CHAT_RULE_LEVEL_TEXT[v.severity] || CHAT_RULE_LEVEL_TEXT.SOFT) + '）');
     });
   });
   if (getQuarterStage_(state.quarterId) === QUARTER_STAGE.OFFICIAL_SENT) {
     live.filter(function (e) { return !sim.refused[e.row.key]; }).slice(0, 1).forEach(function (e) {
-      e.row.tips.push('這一季已正式發出，儲存之後請按第 3 步〔變動的人〕，寄給有變動的人');
+      e.row.tips.push(CHAT_OFFICIAL_SENT_TIP_TEXT);
     });
   }
   live.forEach(function (e) {

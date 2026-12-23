@@ -18782,7 +18782,7 @@ const MUTATIONS = [
     id: "z123_eb_fprows",
     why: "指紋不包括核對結果，資料改了也看不出",
     file: "src/ChatCommandRun.gs",
-    find: "      plan.rows.map(function (r) { return [r.key, r.status, r.reason]; }), plan.payload, plan.unresolved.length]));",
+    find: "      plan.rows.map(function (r) { return [r.key, r.status, r.status === CHAT_STATUS.ANSWER ? '' : r.reason]; }), plan.payload, plan.unresolved.length]));",
     replace: "      plan.unresolved.length]));",
     tests: ["tests/round123_eb_chat_execute.test.js"]
   },
@@ -19030,8 +19030,8 @@ const MUTATIONS = [
     id: "z123_ec_partial",
     why: "部分崗位不能服侍寫成全部",
     file: "src/ChatCommandState.gs",
-    find: "(cells[id][d] === 'ALL' || !some ?",
-    replace: "(true ?",
+    find: "      return d + (some ? ' ' +",
+    replace: "      return d + (false ? ' ' +",
     tests: ["tests/round123_ec_chat_window.test.js"]
   },
   {
@@ -19094,7 +19094,7 @@ const MUTATIONS = [
     id: "z123_ec_groups",
     why: "不合格排在最後",
     file: "src/ui/ScriptChatCommand.html",
-    find: "    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' },\n    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' }];",
+    find: "    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' }, { status: 'ANSWER', title: '查詢結果' },\n    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' }];",
     replace: "    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' },\n    { status: 'CONFLICT', title: '有矛盾' }, { status: 'BAD', title: '不合格' }];",
     tests: ["tests/round123_ec_chat_window.test.js"]
   },
@@ -19302,7 +19302,7 @@ const MUTATIONS = [
     id: "z124_fa_dupname",
     why: "同名分辨不到仍然寫入",
     file: "src/ChatRoster.gs",
-    find: "filter(function (t) { return resolvePersonId_(t) === p.personId; })[0] || '';",
+    find: "filter(function (t) { return resolvePersonId_(t) === personId; })[0] || '' : '';",
     replace: "[0];",
     tests: ["tests/round124_fa_edit_roster.test.js"]
   },
@@ -19777,6 +19777,206 @@ const MUTATIONS = [
     find: "    if (r.status || !isChatDataRow_(r)) return;",
     replace: "    if (r.status) return;",
     tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fc_hard",
+    why: "違反規則的人當作可以",
+    file: "src/ChatQuery.gs",
+    find: "    if (sim.refused[id]) {",
+    replace: "    if (false) {",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_tips",
+    why: "有提示的人當作可以",
+    file: "src/ChatQuery.gs",
+    find: "    if (tips.length > 0) out.tips.push(",
+    replace: "    if (false) out.tips.push(",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_already",
+    why: "現時的人當作可以",
+    file: "src/ChatQuery.gs",
+    find: "    if (sim.verdict[id].same) { out.already.push(name); return; }\n",
+    replace: "",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_was",
+    why: "沒有理會換走哪一位",
+    file: "src/ChatQuery.gs",
+    find: "  fields[CHAT_FIELDS.WAS] = was || '';",
+    replace: "  fields[CHAT_FIELDS.WAS] = '';",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_noslot",
+    why: "沒有空位而沒有說明",
+    file: "src/ChatQuery.gs",
+    find: "if (!row.cellKey) { out.error = out.error || sim.refused[id]; return; }",
+    replace: "",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_senttip",
+    why: "已正式發出令每個人都有提示",
+    file: "src/ChatQuery.gs",
+    find: "return t !== CHAT_OFFICIAL_SENT_TIP_TEXT && all.indexOf(t) === i;",
+    replace: "return all.indexOf(t) === i;",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_nobody",
+    why: "名單上沒有人而沒有寫",
+    file: "src/ChatQuery.gs",
+    find: "(w.total === 0 ? '名單上沒有人'",
+    replace: "(false ? '名單上沒有人'",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_none",
+    why: "沒有人可以做而沒有寫",
+    file: "src/ChatQuery.gs",
+    find: "(w.yes.length + w.tips.length === 0 ? '沒有人可以做' : '可以的有",
+    replace: "(false ? '沒有人可以做' : '可以的有",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_asktogether",
+    why: "同一批幾行分開計算",
+    file: "src/ChatQuery.gs",
+    find: "  evaluateChatRows_(state, trial).rows.forEach(function (t) {",
+    replace: "  trial.map(function (t) { evaluateChatRows_(state, [t]); return t; }).forEach(function (t) {",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_askhead",
+    why: "不可以的改動寫成可以",
+    file: "src/ChatQuery.gs",
+    find: "(t.status === S.SAME ? '' : '不可以：')",
+    replace: "(t.status === S.SAME ? '' : '可以：')",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_listname",
+    why: "姓名沒有收窄不能服侍",
+    file: "src/ChatQuery.gs",
+    find: "(!r.personId || personId === r.personId) && hasDate(date)",
+    replace: "hasDate(date)",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_listdate",
+    why: "日期沒有收窄",
+    file: "src/ChatQuery.gs",
+    find: "return r.dates.length === 0 || r.dates.indexOf(d) !== -1; };",
+    replace: "return true; };",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_listpost",
+    why: "崗位沒有收窄",
+    file: "src/ChatQuery.gs",
+    find: "return r.postIds.length === 0 || r.postIds.indexOf(id) !== -1; };",
+    replace: "return true; };",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_listextra",
+    why: "不可以收窄的項目靜靜略過",
+    file: "src/ChatQuery.gs",
+    find: "  if (extra.length > 0) return bad(",
+    replace: "  if (false) return bad(",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_rolelist",
+    why: "一個人的名單沒有計算身分",
+    file: "src/ChatQuery.gs",
+    find: "const by = simulateChatRows_(state, []).after.eligibleByPost;",
+    replace: "const by = {};",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_standbytips",
+    why: "候補沒有寫提示",
+    file: "src/ChatQuery.gs",
+    find: "+ (w.tips.length ? '｜可以，但有提示：'",
+    replace: "+ (false ? '｜可以，但有提示：'",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_standbycount",
+    why: "同一崗位欠幾位沒有寫",
+    file: "src/ChatQuery.gs",
+    find: "(count[key] > 1 ? ",
+    replace: "(false ? ",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_again",
+    why: "執行之後沒有再查",
+    file: "src/ChatCommandRun.gs",
+    find: "    answerChatQueriesAgain_(quarterId, plan);\n",
+    replace: "",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_note",
+    why: "沒有註明以現時的資料計算",
+    file: "src/ChatCommand.gs",
+    find: "r.reason += '（以現時的資料計算；執行其他指令之後會再查一次）'; ",
+    replace: "",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_unresolved",
+    why: "不合格的查詢當作未處理的指令",
+    file: "src/ChatCommandRun.gs",
+    find: " || isChatQueryRow_(r)) return false;",
+    replace: ") return false;",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_quiet",
+    why: "現況把查詢當作未處理",
+    file: "src/ChatCommandState.gs",
+    find: "CHAT_STATUS_TEXT.SAME, CHAT_STATUS_TEXT.ANSWER];",
+    replace: "CHAT_STATUS_TEXT.SAME];",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_unsaved",
+    why: "現時職事表不包括未儲存的改動",
+    file: "src/ChatCommandState.gs",
+    find: "    c.unsaved = true;\n",
+    replace: "    return;\n",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_unsavednote",
+    why: "沒有註明有未儲存的改動",
+    file: "src/ChatCommandState.gs",
+    find: "(unsaved ? ['註｜有 '",
+    replace: "(false ? ['註｜有 '",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_uigroup",
+    why: "畫面沒有查詢結果",
+    file: "src/ui/ScriptChatCommand.html",
+    find: " { status: 'ANSWER', title: '查詢結果' },",
+    replace: "",
+    tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fc_uiwhy",
+    why: "只有查詢時寫成沒有可以執行的指令",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "plan.count.ANSWER > 0 ? ",
+    replace: "false ? ",
+    tests: ["tests/round124_fc_query.test.js"]
   }
 ];
 
