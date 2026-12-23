@@ -14,8 +14,9 @@ function createVerifyRedSandbox() {
   ['src', 'tests', 'tools', 'docs'].forEach(function (d) { fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true }); });
   const dispose = function () { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
   const git = function (args) {
-    return execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
-      '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath='].concat(args), { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false',
+      '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath='].concat(args), { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      env: Object.assign({}, process.env, { GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' }) });
   };
   git(['init', '-q']);
   // 防毒軟件間中會鎖住剛寫入的檔案（Permission denied），稍等再試
