@@ -109,7 +109,11 @@ function assertOfficialNotFromAutomationTrigger_(quarterId) {
  */
 function dailyAutomationCheck_() {
   // 第一百一十九輪批次 AD 組：和幹事的動作排隊，不會兩邊同時加行
-  return withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_);
+  const started = new Date().getTime();
+  const report = withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_);
+  // 第一百二十六輪批次 HC 組：每日更新一次「職事表現況」（未有交收資料夾就甚麼都不做）；失敗只記錄
+  if (typeof refreshChatStatusDocDaily_ === 'function') refreshChatStatusDocDaily_(started);
+  return report;
 }
 
 /** 每日自動排程檢查的內容（見 `dailyAutomationCheck_()`）。 */

@@ -31,8 +31,11 @@ function apiGetChatSituation(quarterId) {
   }
 }
 
-/** 全部部分合成一段文字。某一部分讀不到就照實寫明，不可以當作沒有。 */
-function buildChatSituation_(quarterId) {
+/**
+ * 全部部分合成一段文字。某一部分讀不到就照實寫明，不可以當作沒有。
+ * @param {{withoutRules: boolean}=} options withoutRules＝不包括【規則】（「職事表現況」文件有幾季，規則只寫一次）
+ */
+function buildChatSituation_(quarterId, options) {
   const state = readChatState_(quarterId);
   const cells = readChatRosterCells_(state);
   const part = function (title, fn) {
@@ -50,9 +53,8 @@ function buildChatSituation_(quarterId) {
     part('每人事奉', function () { return listChatPersonLines_(state, cells); }),
     part('候補', function () { return listChatStandbyLines_(state); }),
     part('參考資料', function () { return listChatReferenceLines_(state); }),
-    part('現時資料', function () { return listChatDataLines_(state); }),
-    part('規則', function () { return listChatRuleLines_(state.timezone); })
-  ].join('\n\n'));
+    part('現時資料', function () { return listChatDataLines_(state); })
+  ].concat(options && options.withoutRules ? [] : [part('規則', function () { return listChatRuleLines_(state.timezone); })]).join('\n\n'));
 }
 
 /** 清走不可以交給 AI 的東西：電郵、網址、長編號（試算表、資料夾、token）、電話。**純函式。** */

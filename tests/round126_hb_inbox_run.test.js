@@ -80,7 +80,7 @@ console.log('\n=== HB2 執行 ===');
   same('★★★★★★ 再檢查一次 ⇒ 不重複，亦不再讀內容', [tick(sc).handled, sc.log().length, sc.mails.length, sc.drive.count('export') - calls], [0, 4, 1, 0]);
   delete sc.props.CHAT_INBOX_SEEN;
   same('★★★★★★ 就算失去「已處理」的記錄，亦不會重做', [tick(sc).handled, sc.log().length, sc.mails.length], [0, 4, 1]);
-  check('★★★★★ 檔案不刪除、不改名、不搬移', sc.drive.count('Files.update') === 0 && Object.values(sc.drive.files).some((f) => f.name === '職事表指令 甲' && !f.trashed && f.parents[0] === FOLDER));
+  check('★★★★★ 檔案不刪除、不改名、不搬移', sc.drive.calls.filter((c) => c.name === 'Files.update').every((c) => c.args[0].name === '職事表現況') && Object.values(sc.drive.files).some((f) => f.name === '職事表指令 甲' && !f.trashed && f.parents[0] === FOLDER));
 }
 
 {

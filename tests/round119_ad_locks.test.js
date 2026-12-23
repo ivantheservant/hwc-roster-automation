@@ -191,7 +191,7 @@ console.log('\n=== AD3 每日排程 ===');
   m.LockService = { getDocumentLock: () => ({ tryLock: () => false, releaseLock: () => log.push('release') }) };
   check('★★★★★★ 等不到 ⇒ 照做並記錄，不可以令當日的生成、提醒全部不做', m.withMutationLockOrContinue_('每日', 60000, () => 'done') === 'done' && log.length === 1 && /照樣執行/.test(log[0]), log);
   const trig = fs.readFileSync(path.join(SRC, 'Trigger.gs'), 'utf8');
-  check('★★★★★ 每日自動排程檢查用這一支', /function dailyAutomationCheck_\(\) \{[\s\S]{0,120}return withMutationLockOrContinue_\('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_\);/.test(trig));
+  check('★★★★★ 每日自動排程檢查用這一支', /function dailyAutomationCheck_\(\) \{[\s\S]{0,160}const report = withMutationLockOrContinue_\('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_\);[\s\S]{0,260}return report;\s*\}/.test(trig));
 }
 
 console.log('\n=== AD4 編號 ===');

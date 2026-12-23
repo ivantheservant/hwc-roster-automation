@@ -112,6 +112,8 @@ function runInsideMutationLock_(lock, actionName, fn) {
     return fn();
   } finally {
     mutationLockDepth_--;
+    // 第一百二十六輪批次 HC 組：「職事表現況」文件要更新（由下一次定時檢查去做）
+    try { if (typeof markChatStatusDirty_ === 'function') markChatStatusDirty_(); } catch (err) { log_('WARN', '記不到要更新現況文件：' + err.message); }
     // 第一百一十九輪批次 AD 組：放鎖之前一定要寫到試算表。Apps Script 的寫入會先留在緩衝，
     // 放了鎖才寫出的話，下一個動作讀到的最後一行仍是舊的，鎖就沒有作用。
     try { SpreadsheetApp.flush(); } catch (err) { log_('WARN', 'withMutationLock_ 寫出緩衝失敗（' + actionName + '）：' + err.message); }

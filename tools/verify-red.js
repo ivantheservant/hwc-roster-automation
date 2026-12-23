@@ -16630,8 +16630,8 @@ const MUTATIONS = [
     id: "z119_ad_daily",
     why: "每日自動排程沒有加鎖",
     file: "src/Trigger.gs",
-    find: "  return withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_);",
-    replace: "  return runDailyAutomationSteps_();",
+    find: "withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_)",
+    replace: "withMutationLock_('每日自動排程檢查', runDailyAutomationSteps_)",
     tests: ["tests/round119_ad_locks.test.js"]
   },
   {
@@ -21481,6 +21481,246 @@ const MUTATIONS = [
     find: "      const shareNote = refreshChatInboxShare_();\n",
     replace: "      const shareNote = '';\n",
     tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z126_hc_rules",
+    why: "每季都寫一次規則",
+    file: "src/ChatStatusDoc.gs",
+    find: "{ withoutRules: true }",
+    replace: "{}",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_scrub",
+    why: "整份沒有清走電郵、長編號",
+    file: "src/ChatStatusDoc.gs",
+    find: "    return scrubChatText_([\n",
+    replace: "    return String([\n",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_warn",
+    why: "沒有寫「不要修改」",
+    file: "src/ChatStatusDoc.gs",
+    find: "'最後更新時間｜' + nowTimestamp_(), CHAT_STATUS_WARNING_TEXT,",
+    replace: "'最後更新時間｜' + nowTimestamp_(),",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_recent",
+    why: "沒有最近的處理結果",
+    file: "src/ChatStatusDoc.gs",
+    find: "listChatInboxRecent_(log, CHAT_STATUS_RECENT).map(function (r) { return [",
+    replace: "[].map(function (r) { return [",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_order",
+    why: "最近的結果由舊至新",
+    file: "src/ChatStatusDoc.gs",
+    find: "return a.updatedAt < b.updatedAt ? 1 :",
+    replace: "return a.updatedAt > b.updatedAt ? 1 :",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_near",
+    why: "沒有現時的季度",
+    file: "src/ChatStatusDoc.gs",
+    find: "  const picked = unique(near.concat(asked))",
+    replace: "  const picked = unique(asked.concat(near))",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_newdoc",
+    why: "每次都建立新文件",
+    file: "src/ChatStatusDoc.gs",
+    find: "  const known = store.getProperty(CHAT_STATUS_DOC_PROP);",
+    replace: "  const known = '';\n  listChatStatusDocs_ = function () { return []; };",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_adopt",
+    why: "失去記錄就多建立一份",
+    file: "src/ChatStatusDoc.gs",
+    find: "return f.ownedByMe && f.mimeType === CHAT_INBOX_MIME.DOC; })[0];",
+    replace: "return false; })[0];",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_lock",
+    why: "拿不到鎖仍然建立",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (!got.locked) return '';\n",
+    replace: "    if (!got.locked) { got.value = Drive.Files.create({ name: CHAT_STATUS_DOC_NAME, parents: [folderId] }, null, {}).id; }\n",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_rename",
+    why: "改了名沒有改回",
+    file: "src/ChatStatusDoc.gs",
+    find: "Drive.Files.update({ name: CHAT_STATUS_DOC_NAME }, docId,",
+    replace: "Drive.Files.update({}, docId,",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_trash",
+    why: "在垃圾桶沒有還原",
+    file: "src/ChatStatusDoc.gs",
+    find: "  if (file.trashed) Drive",
+    replace: "  if (false) Drive",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_move",
+    why: "搬走了沒有搬回",
+    file: "src/ChatStatusDoc.gs",
+    find: "  if (parents.indexOf(folderId) === -1) Drive",
+    replace: "  if (false) Drive",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_link",
+    why: "開放了連結沒有移除",
+    file: "src/ChatStatusDoc.gs",
+    find: "(p.type !== 'user' || allowed",
+    replace: "(p.type === 'none' || p.type === 'user' && allowed",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_person",
+    why: "名單以外的人沒有移除",
+    file: "src/ChatStatusDoc.gs",
+    find: " || allowed.indexOf(String(p.emailAddress || '').toLowerCase()) === -1);",
+    replace: ");",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_folder",
+    why: "資料夾開放了仍然寫入",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (problem) throw new Error(problem);\n",
+    replace: "",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_copies",
+    why: "有另一份沒有提示",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (extra > 0) out.error",
+    replace: "    if (false) out.error",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_verify",
+    why: "寫入之後沒有核對",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (chatPlainText_(exportChatDocText_(docId)) !== chatPlainText_(text)) throw",
+    replace: "    if (exportChatDocText_(docId) === null) throw",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_gap",
+    why: "有改動就即刻更新",
+    file: "src/ChatStatusDoc.gs",
+    find: " || (last && time - last.at < CHAT_STATUS_GAP_MS)",
+    replace: "",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_idle",
+    why: "沒有改動亦更新",
+    file: "src/ChatStatusDoc.gs",
+    find: "(!store.getProperty(CHAT_STATUS_DIRTY_PROP) || ",
+    replace: "(",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_late",
+    why: "時間不夠仍然更新",
+    file: "src/ChatStatusDoc.gs",
+    find: "  if (time - started > CHAT_STATUS_LIMIT_MS) {",
+    replace: "  if (false) {",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_limit",
+    why: "時間不夠仍然加入下一季",
+    file: "src/ChatStatusDoc.gs",
+    find: "if (parts.length > 0 &&",
+    replace: "if (false && ",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_clear",
+    why: "更新完才清除，期間的改動會漏掉",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (extra > 0) out.error",
+    replace: "    store.deleteProperty(CHAT_STATUS_DIRTY_PROP);\n    if (extra > 0) out.error",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_throw",
+    why: "更新失敗令檢查失敗",
+    file: "src/ChatStatusDoc.gs",
+    find: "    out.error = chatOneLine_(err.message);\n",
+    replace: "    throw err;\n",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_oneq",
+    why: "一季讀不到就整份失敗",
+    file: "src/ChatStatusDoc.gs",
+    find: "        text = '（這一季暫時讀不到，請在幹事介面查看）';\n",
+    replace: "        throw err;\n",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_mark",
+    why: "介面的改動沒有記下",
+    file: "src/MutationLock.gs",
+    find: "if (typeof markChatStatusDirty_ === 'function') markChatStatusDirty_(); }",
+    replace: "}",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_markfail",
+    why: "記不到就令動作失敗",
+    file: "src/MutationLock.gs",
+    find: "catch (err) { log_('WARN', '記不到要更新現況文件：' + err.message); }",
+    replace: "catch (err) { throw err; }",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_daily",
+    why: "每日沒有更新",
+    file: "src/Trigger.gs",
+    find: "refreshChatStatusDocDaily_(started);",
+    replace: "",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_open",
+    why: "關閉之後仍然更新",
+    file: "src/ChatInbox.gs",
+    find: "    if (r.open) refresh",
+    replace: "    if (true) refresh",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_handled",
+    why: "處理完指令沒有即時更新",
+    file: "src/ChatInbox.gs",
+    find: "refreshChatStatusDocIfDue_(started, r.handled > 0);",
+    replace: "refreshChatStatusDocIfDue_(started, false);",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hc_restrict",
+    why: "編輯者可以再共用現況文件",
+    file: "src/ChatStatusDoc.gs",
+    find: ", parents: [folderId], writersCanShare: false }",
+    replace: ", parents: [folderId] }",
+    tests: ["tests/round126_hc_status_doc.test.js"]
   }
 ];
 

@@ -47,7 +47,7 @@ function makeDrive(g, me) {
         return { files: hits.slice(from, from + size).map((f) => pick(f, o.fields)), nextPageToken: from + size < hits.length && /nextPageToken/.test(o.fields) ? String(from + size) : undefined };
       },
       create: (res, media, o) => { call('Files.create', [res, media, o]); const f = d.add({ name: res.name, parent: (res.parents || [])[0], text: media ? media.data : '', set: { mimeType: res.mimeType, writersCanShare: res.writersCanShare } }); return pick(f, (o || {}).fields || 'id'); },
-      update: (res, id, media, o) => { call('Files.update', [res, id, media, o]); const f = need(id); Object.assign(f, res); if (media) f.text = d.garble ? d.garble(media.data) : media.data; f.lastModifyingUser = user(me); f.modifiedTime = clock(); return pick(f, (o || {}).fields || 'id'); }
+      update: (res, id, media, o) => { call('Files.update', [res, id, media, o]); const f = need(id); Object.assign(f, res); if (o && o.addParents) f.parents = f.parents.filter((p) => String(o.removeParents || '').split(',').indexOf(p) === -1).concat([o.addParents]); if (media) f.text = d.garble ? d.garble(media.data) : media.data; f.lastModifyingUser = user(me); f.modifiedTime = clock(); return pick(f, (o || {}).fields || 'id'); }
     },
     Permissions: {
       create: (res, id, o) => { call('Permissions.create', [res, id, o]); const f = need(id); f.permissions.push(Object.assign({ id: 'perm-' + (++d.n) }, res)); return {}; },

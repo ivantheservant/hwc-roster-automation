@@ -70,8 +70,11 @@ function withChatInboxActor_(email, fn) {
 
 /** 定時觸發器呼叫的函式。出錯只記錄，下一次再試。 */
 function chatInboxCheck_() {
+  const started = new Date().getTime();
   try {
-    return runChatInboxCheck_(false);
+    const r = runChatInboxCheck_(false);
+    if (r.open) refreshChatStatusDocIfDue_(started, r.handled > 0);
+    return r;
   } catch (err) {
     log_('ERROR', '自動收件檢查失敗：' + err.message);
     writeChatInboxState_(Object.assign(readChatInboxState_(), { lastAt: new Date().getTime(), lastText: '檢查失敗：' + chatOneLine_(err.message) }));
@@ -82,7 +85,7 @@ function chatInboxCheck_() {
 /**
  * 檢查一次。
  * @param {boolean} manual true＝有人按〔現在檢查一次〕：收件關閉時亦檢查這一次
- * @returns {{text: string, handled: number}} handled＝處理了多少批（或不可以執行的檔案）
+ * @returns {{text: string, handled: number, open: boolean}} handled＝處理了多少批（或不可以執行的檔案）；open＝正在收件
  */
 function runChatInboxCheck_(manual) {
   const started = new Date().getTime();
@@ -96,7 +99,7 @@ function runChatInboxCheck_(manual) {
     state.lastSeconds = Math.round((new Date().getTime() - started) / 100) / 10;
     state.lastText = text;
     writeChatInboxState_(state);
-    return { text: text, handled: handled || 0 };
+    return { text: text, handled: handled || 0, open: state.cfg.mode === CHAT_INBOX_MODE.FILES && !!state.cfg.folderId };
   };
   if (state.cfg.mode === CHAT_INBOX_MODE.OFF && !manual) return finish('自動收件已關閉');
   if (!state.cfg.folderId) return finish('未有交收資料夾');
@@ -429,7 +432,10 @@ function apiCloseChatInbox() {
 /** 〔現在檢查一次〕：收件關閉時亦可以用，只檢查這一次。 */
 function apiCheckChatInboxNow() {
   assertWebAppRequestAllowed_();
+  const started = new Date().getTime();
   const r = runChatInboxCheck_(true);
-  return { ok: true, handled: r.handled, message: r.text + '。' };
+  const doc = readChatInboxState_().cfg.folderId ? refreshChatStatusDocIfDue_(started, true) : null;
+  return { ok: true, handled: r.handled, docError: doc ? doc.error : '',
+    message: r.text + '。' + (doc ? (doc.error ? '「' + CHAT_STATUS_DOC_NAME + '」：' + doc.error + '。' : '「' + CHAT_STATUS_DOC_NAME + '」已更新。') : '') };
 }
 
