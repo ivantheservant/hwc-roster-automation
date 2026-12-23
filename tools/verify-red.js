@@ -19241,6 +19241,214 @@ const MUTATIONS = [
     find: "!isTrueValue_(r[W.ACTIVE]) || outside(t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]))];",
     replace: "!isTrueValue_(r[W.ACTIVE])];",
     tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z124_fa_was",
+    why: "原本不同仍然改",
+    file: "src/ChatRoster.gs",
+    find: "at = now.map(function (x, i) { return !taken[keys[i]] && isChatCellPerson_(state, x, was); }).indexOf(true);",
+    replace: "at = 0;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_empty",
+    why: "「未能安排」等寫法不當作空格",
+    file: "src/ChatRoster.gs",
+    find: "  return CHAT_EMPTY_CELL_WORDS.indexOf(key) !== -1\n",
+    replace: "  return key === '留空'\n",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_emptyoccupied",
+    why: "寫了空格而有人仍然改",
+    file: "src/ChatRoster.gs",
+    find: "at = wasEmpty && now[0].name ? -1 : 0;",
+    replace: "at = 0;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_multi",
+    why: "多個位置沒有寫原本就改第一位",
+    file: "src/ChatRoster.gs",
+    find: "      at = firstFree();",
+    replace: "      at = Math.max(0, firstFree());",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_noversion",
+    why: "未有版本仍然核對",
+    file: "src/ChatRoster.gs",
+    find: "if (state.versionNo < 0) return bad('這一季未有職事表，要先生成初稿');",
+    replace: "",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_anyname",
+    why: "任何崗位都可以填名單以外的名字",
+    file: "src/ChatRoster.gs",
+    find: "if (!p.unknown || !chatPostTakesAnyName_(state, out.postIds[0])) return bad(p.error);",
+    replace: "if (!p.unknown) return bad(p.error);",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_dupfree",
+    why: "同名的人當作名單以外的名字寫入",
+    file: "src/ChatRoster.gs",
+    find: "if (!p.unknown || !chatPostTakesAnyName_",
+    replace: "if (!chatPostTakesAnyName_",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_dupname",
+    why: "同名分辨不到仍然寫入",
+    file: "src/ChatRoster.gs",
+    find: "filter(function (t) { return resolvePersonId_(t) === p.personId; })[0] || '';",
+    replace: "[0];",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_hard",
+    why: "違反一定遵守仍然執行",
+    file: "src/ChatRoster.gs",
+    find: "    const hard = v.severity === RULE_LEVELS.HARD;",
+    replace: "    const hard = false;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_onlynew",
+    why: "本來已有的問題都算在這批",
+    file: "src/ChatRoster.gs",
+    find: "    return !had[keyOf(v)];",
+    replace: "    return true;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_maxkey",
+    why: "次數上限移了位當作新的問題",
+    file: "src/ChatRoster.gs",
+    find: "return v.ruleId === RULE_IDS.MAX_PER_QUARTER ? v.ruleId + '|' + v.personId : baseViolationKey_(v); };",
+    replace: "return baseViolationKey_(v); };",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_maxmore",
+    why: "次數再增加沒有提示",
+    file: "src/ChatRoster.gs",
+    find: "    if (v.ruleId === RULE_IDS.MAX_PER_QUARTER && count(after, v.personId) > count(before, v.personId)) return true;\n",
+    replace: "",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_owner",
+    why: "問題算在全部行",
+    file: "src/ChatRoster.gs",
+    find: "  return alone.length > 0 ? alone : edits;",
+    replace: "  return [];",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_chair",
+    why: "改主席沒有提示報告一併更改",
+    file: "src/ChatRoster.gs",
+    find: "'；改了主席，' + chatPostNames_(state, [v.postId]) + '應一併更改（系統不會自動更改）' : '');",
+    replace: "'' : '');",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_together",
+    why: "兩行改同一格，第二行照改",
+    file: "src/ChatRoster.gs",
+    find: "      refuseChatTogether_(sim, [r, taken[key]], '改同一格（' + cellName + '）');\n      return;",
+    replace: "      return;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_together2",
+    why: "多個位置兩行寫同一位原本，前一行照改",
+    file: "src/ChatRoster.gs",
+    find: "if (same.length > 0) { refuseChatTogether_",
+    replace: "if (false) { refuseChatTogether_",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_ctxlist",
+    why: "同一批加入的名單沒有計算",
+    file: "src/ChatRoster.gs",
+    find: "  if (has(payload.list) || has(payload.roles)) {",
+    replace: "  if (false) {",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_ctxunav",
+    why: "同一批登記的不能服侍沒有計算",
+    file: "src/ChatRoster.gs",
+    find: "  if (has(payload.unavailable)) out.unavailable = after.unavailable;\n",
+    replace: "",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_version",
+    why: "寫入前沒有核對版本號",
+    file: "src/ChatRoster.gs",
+    find: "  if (latest !== payload.versionNo) return",
+    replace: "  if (false) return",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_moved",
+    why: "寫入前沒有核對格的內容",
+    file: "src/ChatRoster.gs",
+    find: "|| String(t.range.getValue() || '').trim() !== t.cell.was; });",
+    replace: "; });",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_logkey",
+    why: "兩格同崗位的紀錄對調",
+    file: "src/ChatCommandRun.gs",
+    find: " && (!r.cellKey || r.cellKey === c.key);",
+    replace: ";",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_snapshot",
+    why: "沒有記錄原來的內容",
+    file: "src/ChatRoster.gs",
+    find: "Text: texts[key] };",
+    replace: "};",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_official",
+    why: "已正式發出沒有提示",
+    file: "src/ChatRoster.gs",
+    find: "if (getQuarterStage_(state.quarterId) === QUARTER_STAGE.OFFICIAL_SENT) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_missing",
+    why: "剛填上的格仍然說未有",
+    file: "src/ChatCommand.gs",
+    find: "if (after.filled[d + '|' + p.postId]) return false;",
+    replace: "if (state.filled[d + '|' + p.postId]) return false;",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_same",
+    why: "已經是這個人仍然寫入",
+    file: "src/ChatRoster.gs",
+    find: "if (!r.clear && already !== -1 && (at === -1 || !was || at === already)) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fa_twin",
+    why: "相同的兩行當作矛盾",
+    file: "src/ChatRoster.gs",
+    find: "    if (twin) {",
+    replace: "    if (false) {",
+    tests: ["tests/round124_fa_edit_roster.test.js"]
   }
 ];
 

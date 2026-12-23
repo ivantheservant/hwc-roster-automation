@@ -19,7 +19,8 @@ const CHAT_ACTION = {
   UNAV_ADD: '不能服侍－加入', UNAV_CANCEL: '不能服侍－取消',
   EXCL_ADD: '暫時不做－加入', EXCL_LIFT: '暫時不做－解除',
   ROLE_ADD: '身分－加入', ROLE_LIFT: '身分－解除',
-  PREASSIGN: '預先安排', CHOIR: '詩班獻詩', COMBINED: '合堂主日', WEIGHT: '排表偏好', GENERATE: '生成初稿'
+  PREASSIGN: '預先安排', CHOIR: '詩班獻詩', COMBINED: '合堂主日', WEIGHT: '排表偏好', GENERATE: '生成初稿',
+  EDIT: '改職事表'
 };
 
 /** 這些字眼出現在動作名稱裏，就是想改規則或系統設定。 */

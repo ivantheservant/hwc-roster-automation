@@ -183,7 +183,7 @@ function attachChatChanges_(rows, changes) {
     const v = c.row;
     const owner = rows.filter(function (r) {
       return (!v.PersonID || !r.personId || v.PersonID === r.personId) && (!v.PostID || r.postIds.indexOf(v.PostID) !== -1)
-        && (!v.ServiceDate || r.dates.indexOf(v.ServiceDate) !== -1);
+        && (!v.ServiceDate || r.dates.indexOf(v.ServiceDate) !== -1) && (!r.cellKey || r.cellKey === c.key);
     })[0] || rows[0];
     if (c.added) (owner.added = owner.added || []).push({ sheet: c.sheet, key: c.key });
     else (owner.before = owner.before || []).push({ sheet: c.sheet, key: c.key, before: c.before });
@@ -195,8 +195,8 @@ function attachChatChanges_(rows, changes) {
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * 執行次序：名單 → 身分 → 暫時不做 → 不能服侍 → 詩班獻詩 → 合堂 → 預先安排 → 排表偏好。
- * 每一項的 run 是介面儲存時用的同一支寫入函式。
+ * 執行次序：名單 → 身分 → 暫時不做 → 不能服侍 → 詩班獻詩 → 合堂 → 預先安排 → 排表偏好 → 職事表的格。
+ * 每一項的 run 是介面儲存時用的同一支寫入函式。snapshot＝不是一般資料表時，讀取全部內容的方法。
  */
 function chatExecuteSteps_(state, payload) {
   const A = CHAT_ACTION;
@@ -223,7 +223,11 @@ function chatExecuteSteps_(state, payload) {
       keys: [D.PRE_ASSIGNMENTS.QUARTER_ID, D.PRE_ASSIGNMENTS.SERVICE_DATE, D.PRE_ASSIGNMENTS.POST_ID, D.PRE_ASSIGNMENTS.SLOT_INDEX],
       run: function () { return savePreAssignments_locked_(q, payload.preAssign); } },
     { label: '排表偏好', actions: [A.WEIGHT], sheet: SHEETS.PERSON_POST_WEIGHT, keys: [D.PERSON_POST_WEIGHT.WEIGHT_ID],
-      run: function () { return savePersonPostWeightBatchLocked_(payload.weights, { quarterId: q, applyToFuture: false }); } }
+      run: function () { return savePersonPostWeightBatchLocked_(payload.weights, { quarterId: q, applyToFuture: false }); } },
+    // 改的是工作表的格，和人手在試算表修改相同（見 ChatRoster.gs）
+    { label: '職事表', actions: [A.EDIT], sheet: buildRosterSheetName_(q, state.versionNo),
+      snapshot: function () { return snapshotChatRoster_(q, payload.roster.versionNo, tz); },
+      run: function () { return writeChatRosterCells_(q, payload.roster); } }
   ];
 }
 
@@ -329,10 +333,11 @@ function runChatSteps_(state, plan, log) {
       rows.forEach(function (r) { r.done = CHAT_LOG_STATUS.STOPPED; r.reply = '前面「' + failed.label + '」失敗，所以沒有執行'; });
       return;
     }
-    const was = snapshotChatSheet_(step.sheet, step.keys, state.timezone);
+    const snapshot = step.snapshot || function () { return snapshotChatSheet_(step.sheet, step.keys, state.timezone); };
+    const was = snapshot();
     let res = null;
     try { res = step.run(); } catch (err) { res = { ok: false, message: err.message }; }
-    const changes = diffChatSnapshots_(step.sheet, was, snapshotChatSheet_(step.sheet, step.keys, state.timezone));
+    const changes = diffChatSnapshots_(step.sheet, was, snapshot());
     attachChatChanges_(rows, changes);
     if (!res || res.ok === false) {
       failed = { label: step.label, what: String((res && res.message) || '沒有回覆').replace(/\s*\n\s*/g, ' ') };

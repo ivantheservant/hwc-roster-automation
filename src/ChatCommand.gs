@@ -92,10 +92,10 @@ function chatPersonLabel_(p) {
  * 姓名配對：中文名、英文名、別名完全相同才算；尊稱（弟兄、姊妹等）照現有設定略去再試一次。**純函式。**
  * @param {Object} state `readChatState_()` 的結果
  * @param {string} text 指令寫的姓名
- * @returns {{personId: string, nameTC: string, error: string}}
+ * @returns {{personId: string, nameTC: string, error: string, unknown: boolean}} unknown＝名單上沒有這個名字（不是同名、不是身分）
  */
 function resolveChatPerson_(state, text) {
-  const none = function (error) { return { personId: '', nameTC: '', error: error }; };
+  const none = function (error) { return { personId: '', nameTC: '', error: error, unknown: false }; };
   if (!String(text || '').trim()) return none('沒有寫姓名');
   if (resolveEligibilityRoleLabel_(text)) return none('「' + text + '」是身分，不是一個人；要逐個寫出姓名');
   const hitsOf = function (name) {
@@ -114,7 +114,7 @@ function resolveChatPerson_(state, text) {
     return none('「' + text + '」有 ' + hits.length + ' 個人：' + hits.map(chatPersonLabel_).join('、') + '；請寫英文名或別名');
   }
   const near = suggestChatPeople_(state.people, text);
-  return none('人員名單上找不到「' + text + '」' + (near.length ? '；是不是：' + near.map(chatPersonLabel_).join('、') : ''));
+  return Object.assign(none('人員名單上找不到「' + text + '」' + (near.length ? '；是不是：' + near.map(chatPersonLabel_).join('、') : '')), { unknown: true });
 }
 
 /** 找不到時列出可能的人（最多五個）：一個包含另一個，或者有兩個以上相同的字。只供參考，不代為選擇。**純函式。** */
@@ -283,6 +283,7 @@ function resolveChatRow_(state, row) {
   }
   if (row.error) return bad(row.error);
   if (row.action === A.GENERATE) return out;
+  if (row.action === A.EDIT) return resolveChatEditRow_(state, out, bad);
 
   const needsPerson = row.action !== A.CHOIR && row.action !== A.COMBINED
     && !(row.action === A.PREASSIGN && !f[F.NAME] && isChatClearWord_(f[F.CONTENT]));
@@ -414,6 +415,7 @@ function simulateChatRows_(state, rows) {
   sim.after.eligibleByPost = expandRoleContext_(sim.after.eligibility, state.posts, sim.after.roles).eligibleByPost;
   simulateChatPreAssign_(sim, pick([A.PREASSIGN]), pick([A.UNAV_ADD]));
   simulateChatWeights_(sim, pick([A.WEIGHT]));
+  simulateChatRoster_(sim, pick([A.EDIT]));
   return sim;
 }
 
@@ -894,7 +896,7 @@ function listChatMissing_(state, after) {
   state.preAssignPosts.forEach(function (p) {
     const dates = state.dates.filter(function (d) {
       if (after.blockedOf(d, p.postId)) return false;
-      if (state.filled[d + '|' + p.postId]) return false;
+      if (after.filled[d + '|' + p.postId]) return false;
       return !Object.keys(after.preAssign).some(function (k) {
         return after.preAssign[k].serviceDate === d && after.preAssign[k].postId === p.postId;
       });
