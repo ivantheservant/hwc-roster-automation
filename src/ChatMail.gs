@@ -271,7 +271,7 @@ function apiChatSendResultMail(quarterId, batchId) {
 }
 
 /** `apiChatSendResultMail()` 的內容（在鎖之內執行）。email＝提交這一批的人；source＝自動收件時寫明來自哪個檔案。 */
-function sendChatResultMail_(quarterId, batchId, email, source) {
+function sendChatResultMail_(quarterId, batchId, email, source, rawRows) {
   const log = readChatLog_(quarterId).filter(function (r) { return r.batch === batchId; });
   const no = function (why) {
     writeAuditLog_({ action: 'CHAT_RESULT_MAIL_SKIPPED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + batchId, oldValue: '', newValue: '沒有寄出結果通知',
@@ -286,7 +286,7 @@ function sendChatResultMail_(quarterId, batchId, email, source) {
   const store = PropertiesService.getScriptProperties();
   const mailed = JSON.parse(store.getProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId) || '[]');
   if (mailed.indexOf(batchId) !== -1) return { sent: false, message: '這一批的結果通知已經寄過，不會再寄' };
-  const mail = buildChatResultMail_(quarterId, batchId, log);
+  const mail = buildChatResultMail_(quarterId, batchId, log, source ? (rawRows || {}) : null);
   if (source) mail.summary += source + '。';
   // 先記下才寄：寄出之後才出錯，亦不會寄第二次
   store.setProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId, JSON.stringify(mailed.concat([batchId]).slice(-500)));
@@ -299,7 +299,7 @@ function sendChatResultMail_(quarterId, batchId, email, source) {
 }
 
 /** 一批的紀錄＋現時的資料 → 結果通知的內容。**只讀。** */
-function buildChatResultMail_(quarterId, batchId, log) {
+function buildChatResultMail_(quarterId, batchId, log, rawRows) {
   const S = CHAT_LOG_STATUS;
   const good = [S.DONE, CHAT_STATUS_TEXT.SAME, CHAT_STATUS_TEXT.ANSWER];
   const finished = log.filter(function (r) { return good.indexOf(r.status) !== -1; });
@@ -320,26 +320,59 @@ function buildChatResultMail_(quarterId, batchId, log) {
     endSheetReadMemo_();
   }
   const status = open.length === 0 ? '已完成' : (waiting.length === 0 && finished.length > 0 ? '部分完成' : '需要你處理');
+  // 第一百二十八輪：姓名和原文不符的行排在最前面
+  const hints = {};
+  if (state) {
+    log.forEach(function (r) {
+      if (r.status === CHAT_STATUS_TEXT.BAD || r.status === CHAT_STATUS_TEXT.CONFLICT) return;
+      const hint = chatSourceHint_(state.people, r.nameTC, r.was, r.sourceText);
+      if (hint) hints[r.no] = hint;
+    });
+  }
   const rowLines = function (r) {
     const reply = r.reply.split('\n');
     const head = '第 ' + r.no + ' 行｜' + [r.action, r.nameTC].filter(Boolean).join('｜') + '｜' + r.status + '｜';
-    if (r.status !== S.WAITING) return [head + reply[0]].concat(reply.slice(1).map(function (l) { return '　・' + l; }));
+    const source = r.sourceText ? ['　' + chatSourceLine_(r.sourceText)] : [];
+    if (r.status !== S.WAITING) return [head + reply[0]].concat(source, reply.slice(1).map(function (l) { return '　・' + l; }));
     const code = (/確認碼是 (\d{4})/.exec(reply[0]) || [])[1] || '';
-    return [head + (/影響：[\s\S]*?(?=。確認碼是)/.exec(reply[0]) || [reply[0]])[0]].concat(reply.slice(1).map(function (l) { return '　・' + l; }),
+    return [head + (/影響：[\s\S]*?(?=。確認碼是)/.exec(reply[0]) || [reply[0]])[0]].concat(source, reply.slice(1).map(function (l) { return '　・' + l; }),
       ['　要執行，請回到 Gemini 說「確認」和確認碼 ' + code + '（執行指令之後 30 分鐘內有效）。不說，就不會執行。']);
   };
   const flat = function (rows) { return rows.reduce(function (all, r) { return all.concat(rowLines(r)); }, []); };
   const parts = (finished.length ? ['完成 ' + finished.length + ' 項'] : []).concat(open.length ? ['需要處理 ' + open.length + ' 項'] : [], missing.length ? ['這一季仍然欠 ' + missing.length + ' 項資料'] : []);
+  const hinted = log.filter(function (r) { return hints[r.no]; });
+  const check = hinted.reduce(function (all, r) {
+    return all.concat(rowLines(r), ['　' + hints[r.no], r.status === S.DONE
+      ? '　如果姓名錯了：在幹事介面〔貼上指令〕按〔最近的批次〕，按批次 ' + batchId + ' 的〔還原〕，再請 AI 用新的批次編號寫正確的姓名。'
+      : '　這一行沒有改動資料。如果姓名錯了，請 AI 用新的批次編號寫正確的姓名。']);
+  }, []);
+  const notHinted = function (rows) { return rows.filter(function (r) { return !hints[r.no]; }); };
+  // 自動收件（rawRows 有值）：問題行下面附原指令，整段可以複製給 AI
+  let problems = flat(notHinted(open));
+  if (rawRows) {
+    problems = notHinted(open).reduce(function (all, r) {
+      return all.concat(rowLines(r), ['　原指令：' + scrubChatFixText_(rawRows[r.no] || chatLogCommandLine_(r))]);
+    }, []);
+    if (open.length > 0 && open.length === log.length && open.every(function (r) { return r.status === S.STOPPED; })) problems.unshift('整批沒有執行。');
+  }
+  const openTitle = rawRows ? '執行結果' : '需要處理的項目';
   return {
     templateId: CHAT_RESULT_TEMPLATE_ID, status: status, batchId: batchId,
     summary: '批次 ' + batchId + ' 共 ' + log.length + ' 項指令：' + parts.join('，') + '。',
-    sections: [
-      { title: '需要處理的項目', lines: flat(open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) },
-      { title: '已完成的項目', lines: flat(finished) },
+    sections: (check.length ? [{ title: '請先核對姓名', lines: check }] : []).concat([
+      { title: openTitle, lines: problems.concat(missing.map(function (m) { return '仍然欠｜' + m; })) },
+      { title: '已完成的項目', lines: flat(notHinted(finished)) },
       { title: '這一季的進度', lines: progress },
-      { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress) }],
+      { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress).map(function (l) { return rawRows ? l.replace('「需要處理的項目」', '「執行結果」') : l; }) }]),
     note: '批次 ' + batchId + ' 的結果通知：' + status
   };
+}
+
+/** 由紀錄重組一行指令（沒有原來那一行文字時用）。**純函式。** */
+function chatLogCommandLine_(r) {
+  const F = CHAT_FIELDS;
+  return [r.no, r.action].concat([[F.NAME, r.nameTC], [F.POST, r.post], [F.DATE, r.date], [F.WAS, r.was], [F.CONTENT, r.content], [F.SOURCE_TEXT, r.sourceText]]
+    .filter(function (x) { return x[1]; }).map(function (x) { return x[0] + '=' + x[1]; })).join('｜');
 }
 
 /** 下一步的建議。progress＝`listChatStatusLines_()`，和介面同一個來源。**純函式。** */

@@ -55,7 +55,7 @@ function readChatLog_(quarterId) {
   }).map(function (item) {
     const r = item.record;
     return { sheetRow: item.sheetRow, batch: text(r[L.BATCH_ID]), no: Number(r[L.LINE_NO]), action: text(r[L.ACTION]), nameTC: text(r[L.NAME]),
-      post: text(r[L.POST]), date: text(r[L.DATE]), content: text(r[L.CONTENT]), sourceText: text(r[L.SOURCE_TEXT]),
+      post: text(r[L.POST]), date: text(r[L.DATE]), was: text(r[L.WAS]), content: text(r[L.CONTENT]), sourceText: text(r[L.SOURCE_TEXT]),
       status: text(r[L.STATUS]), reply: text(r[L.REPLY]), before: text(r[L.BEFORE]), added: text(r[L.ADDED]),
       executedBy: text(r[L.EXECUTED_BY]), executedAt: chatCellText_(r[L.EXECUTED_AT], timezone, L.EXECUTED_AT), hash: text(r[L.CONTENT_HASH]) };
   });
@@ -272,14 +272,18 @@ function describeChatPlan_(quarterId, plan) {
   const F = CHAT_FIELDS;
   const rows = plan.rows.map(function (r) {
     return { batch: r.batch, no: r.no, action: r.action, nameTC: r.nameTC || r.fields[F.NAME] || '', status: r.status, statusText: r.done || CHAT_STATUS_TEXT[r.status],
-      reason: r.reply || r.reason, lines: r.lines || [], sourceText: r.fields[F.SOURCE_TEXT] || '' };
+      reason: r.reply || r.reason, lines: r.lines || [], sourceText: r.fields[F.SOURCE_TEXT] || '',
+      hint: r.hint || '', typed: r.fields[F.NAME] || '', suggest: r.suggest || [] };
   });
+  rows.forEach(function (r) { r.fixLines = chatFixRowLines_(r); });
   const count = {};
   Object.keys(CHAT_STATUS).forEach(function (k) { count[k] = rows.filter(function (r) { return r.status === k; }).length; });
-  return { quarterId: quarterId, rows: rows, count: count, missing: plan.missing, fingerprint: plan.fingerprint, isGenerate: !!plan.generate,
+  return { quarterId: quarterId, commandText: scrubChatFixText_(plan.commandText || ''), rows: rows, count: count, missing: plan.missing, fingerprint: plan.fingerprint, isGenerate: !!plan.generate,
     unresolved: (plan.unresolved || []).map(function (r) { return { batch: r.batch, no: r.no, action: r.action, nameTC: r.nameTC, status: r.status, reply: r.reply }; }),
     batches: plan.batches.map(function (b) {
-      return { id: b.id, operator: b.operator, rowCount: b.rows.length, error: b.error, repeated: b.repeated || null };
+      const fix = b.error ? b.error : (b.repeated ? '已經在 ' + b.repeated.executedAt + ' 執行過，沒有重複執行' : '');
+      return { id: b.id, operator: b.operator, rowCount: b.rows.length, error: b.error, repeated: b.repeated || null,
+        fixLine: fix ? scrubChatFixText_('批次 ' + b.id + '｜整批沒有執行：' + fix) : '' };
     }) };
 }
 

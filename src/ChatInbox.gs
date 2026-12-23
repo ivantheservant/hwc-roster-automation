@@ -224,12 +224,12 @@ function stopChatInboxFile_(file, status, note, next, tell) {
   const rec = { fileId: file.id, fileName: file.name, submitter: file.owner, createdAt: file.createdTime, seq: 0, batch: '', quarterId: '', logBatch: '', status: status, note: note, hash: hash, fileHash: '' };
   writeChatInboxLog_(rec);
   if (!tell) return;
-  const failed = mailChatInboxNotice_(file, status, note + '。', next);
+  const failed = mailChatInboxNotice_(file, status, note + '。', next, (file.batches || []).reduce(function (all, b) { return all.concat(chatRawLines_(b)); }, []));
   if (failed) writeChatInboxLog_(Object.assign(rec, { note: note + '（通知沒有寄出：' + failed + '）' }));
 }
 
 /** 寄一封通知給檔案擁有人（已核對在名單內）。回傳寄不到的原因；空字串＝已寄出。 */
-function mailChatInboxNotice_(file, status, what, next) {
+function mailChatInboxNotice_(file, status, what, next, commands) {
   const error = chatMailToError_(file.owner);
   if (error) return error;
   const ids = (file.batches || []).map(function (b) { return b.id; }).filter(Boolean);
@@ -237,7 +237,9 @@ function mailChatInboxNotice_(file, status, what, next) {
   const quarter = (file.batches || []).map(function (b) { return b.quarterId; }).filter(function (q) { return known.test(q); })[0] || '';
   try {
     sendChatSelfMail_(quarter, file.owner, { templateId: CHAT_RESULT_TEMPLATE_ID, status: status, batchId: ids.join('、') || '未能讀取',
-      summary: '檔案「' + file.name + '」：' + what, sections: [{ title: '需要處理的項目', lines: [what] }, { title: '下一步可以做甚麼', lines: [next] }],
+      summary: '檔案「' + file.name + '」：' + what,
+      sections: [{ title: '需要處理的項目', lines: [what] }].concat(commands && commands.length ? [{ title: '執行結果', lines: ['整批沒有執行。'].concat(commands) }] : [],
+        [{ title: '下一步可以做甚麼', lines: [next] }]),
       note: '自動收件：檔案「' + file.name + '」' + status });
     return '';
   } catch (err) {
@@ -263,6 +265,18 @@ function isChatGenerateAnyway_(batch) {
   return batch.rows.some(function (r) { return r.action === CHAT_ACTION.GENERATE && chatKey_(r.fields[CHAT_FIELDS.CONTENT] || '') === chatKey_(CHAT_GENERATE_ANYWAY_TEXT); });
 }
 
+/** 一批的原指令：{編號: 那一行文字}。**純函式。** */
+function chatRawRows_(batch) {
+  const out = {};
+  (batch.rows || []).forEach(function (r) { if (r.raw) out[r.no] = r.raw; });
+  return out;
+}
+
+/** 整批沒有執行時附在通知內的原指令（確認碼略去）。**純函式。** */
+function chatRawLines_(batch) {
+  return (batch.rows || []).filter(function (r) { return r.raw; }).map(function (r) { return scrubChatFixText_('原指令：' + r.raw); });
+}
+
 /** 前一批的結果令這一批不可以執行的原因；空字串＝可以。**純函式。** */
 function chatInboxBlockedBy_(prev, batch) {
   if (!prev || prev.status === CHAT_INBOX_STATUS.DONE) return '';
@@ -284,7 +298,7 @@ function runChatInboxBatch_(file, batch, rec, prev, work) {
   if (bad) {
     Object.assign(rec, { status: S.STOPPED, note: '整批沒有執行：' + bad });
     writeChatInboxLog_(rec);
-    const failed = mailChatInboxNotice_(Object.assign({}, file, { batches: [batch] }), S.STOPPED, '批次 ' + batch.id + ' 整批沒有執行：' + bad + '。', CHAT_INBOX_AGAIN_TEXT);
+    const failed = mailChatInboxNotice_(Object.assign({}, file, { batches: [batch] }), S.STOPPED, '批次 ' + batch.id + ' 整批沒有執行：' + bad + '。', CHAT_INBOX_AGAIN_TEXT, chatRawLines_(batch));
     if (failed) writeChatInboxLog_(Object.assign(rec, { note: rec.note + '（通知沒有寄出：' + failed + '）' }));
     return true;
   }
@@ -300,6 +314,7 @@ function runChatInboxBatch_(file, batch, rec, prev, work) {
   writeChatInboxState_(Object.assign(work.state, { active: true }));   // 中途停了，下一次才知道要處理
   SpreadsheetApp.flush();   // 超過時間上限時，未寫出的內容會失去
   const copy = Object.assign(JSON.parse(JSON.stringify(batch)), { id: rec.logBatch });
+  rec.raw = chatRawRows_(batch);   // 只在這一次執行用（結果通知附原指令），不寫入紀錄
   try {
     withChatInboxActor_(rec.submitter, function () {
       withAuditSourcePrefix_('自動收件：', function () {
@@ -373,7 +388,7 @@ function finishChatInboxBatch_(rec, error) {
     failed = mailChatInboxNotice_({ name: rec.fileName, owner: rec.submitter, batches: [{ id: rec.logBatch, quarterId: rec.quarterId }] }, rec.status, '批次 ' + rec.logBatch + '：' + rec.note + '。',
       '請在幹事介面〔貼上指令〕按〔最近的批次〕，看清楚哪些已經做了。' + CHAT_INBOX_AGAIN_TEXT);
   } else {
-    const mail = sendChatResultMail_(rec.quarterId, rec.logBatch, rec.submitter, source);
+    const mail = sendChatResultMail_(rec.quarterId, rec.logBatch, rec.submitter, source, rec.raw);
     if (!mail.sent) failed = mail.message;
   }
   if (failed) writeChatInboxLog_(Object.assign(rec, { note: rec.note + '（通知沒有寄出：' + failed + '）' }));

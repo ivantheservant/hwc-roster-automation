@@ -117,17 +117,28 @@ function resolveChatPerson_(state, text) {
   return Object.assign(none('人員名單上找不到「' + text + '」' + (near.length ? '；是不是：' + near.map(chatPersonLabel_).join('、') : '')), { unknown: true });
 }
 
-/** 找不到時列出可能的人（最多五個）：一個包含另一個，或者有兩個以上相同的字。只供參考，不代為選擇。**純函式。** */
+/** 找不到時列出可能的人（最多五個）：一個包含另一個、有兩個以上相同的字、兩字名有一字相同，或英文名相差一兩個字母。只供參考，不代為選擇。**純函式。** */
 function suggestChatPeople_(people, text) {
   const key = chatKey_(text);
-  // 英文名逐個字母比較沒有意義，只比較中文
   const latinOnly = /^[ -~]*$/.test(key);
   const score = function (name) {
     const k = chatKey_(name);
     if (!k || !key) return 0;
     if (k.indexOf(key) !== -1 || key.indexOf(k) !== -1) return 10;
+    // 第一百二十八輪：英文名相差一兩個字母（整個名字，或其中一個字）
+    if (latinOnly) {
+      if (!/^[ -~]+$/.test(k)) return 0;
+      const limit = key.length <= 3 ? 1 : 2;
+      const whole = chatEditDistance_(key, k);
+      if (whole <= limit) return 9 - whole;
+      const words = normalizeIdInput_(name).toLowerCase().split(/\s+/).filter(function (w) { return w.length >= 4; });
+      return key.length >= 4 && words.some(function (w) { return chatEditDistance_(key, w) <= limit; }) ? 5 : 0;
+    }
     const same = key.split('').filter(function (ch, i, all) { return all.indexOf(ch) === i && k.indexOf(ch) !== -1; }).length;
-    return latinOnly || same < 2 ? 0 : same;
+    if (same >= 2) return same;
+    // 第一百二十八輪：兩個字的名字錯一個字 ⇒ 同樣兩個字、有一字相同的人（名相同的排在姓相同之前）
+    if (key.length !== 2 || k.length !== 2 || same !== 1) return 0;
+    return key[1] === k[1] ? 1.5 : (key[0] === k[0] ? 1.2 : 1);
   };
   return people.map(function (p) {
     return { p: p, s: Math.max.apply(null, [p.nameTC, p.nameEN].concat(p.aliases).map(score)) };
@@ -974,9 +985,18 @@ function planChatCommands_(state, text) {
   const done = evaluateChatRows_(state, rows);
   planChatFlow_(state, rows, done, batches, others);
   answerChatQueries_(state, rows);
+  // 第一百二十八輪：姓名和原文不符的提示，以及〔改用「某某」〕的名字
+  rows.forEach(function (r) {
+    const typed = r.fields[CHAT_FIELDS.NAME] || '';
+    if (r.status === CHAT_STATUS.READY || r.status === CHAT_STATUS.SAME) {
+      r.hint = chatSourceHint_(state.people, r.nameTC, r.fields[CHAT_FIELDS.WAS], r.fields[CHAT_FIELDS.SOURCE_TEXT]);
+    } else if (r.status === CHAT_STATUS.BAD && typed && r.reason.indexOf('找不到「' + typed + '」；是不是：') !== -1) {
+      r.suggest = suggestChatPeople_(state.people, typed).map(function (p) { return chatSuggestName_(state, p); }).filter(Boolean);
+    }
+  });
   if (rows.some(function (r) { return r.status === CHAT_STATUS.READY; })) {
     rows.filter(function (r) { return r.status === CHAT_STATUS.ANSWER; }).forEach(function (r) { r.reason += '（以現時的資料計算；執行其他指令之後會再查一次）'; });
   }
-  return { batches: batches, rows: rows, missing: listChatMissing_(state, done.after), payload: done.payload, after: done.after,
+  return { commandText: typeof text === 'string' ? extractChatCommandText_(text) : '', batches: batches, rows: rows, missing: listChatMissing_(state, done.after), payload: done.payload, after: done.after,
     generate: generate.filter(function (r) { return r.status === CHAT_STATUS.READY; })[0] || null };
 }

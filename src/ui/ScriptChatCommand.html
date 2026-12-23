@@ -181,6 +181,7 @@
       // 等候期間又改了文字 ⇒ 這份結果不是現在的文字，不可以用
       if (chatNodes_.input.value !== text) { renderChatPlan_('文字已經改動，請重新按〔核對〕。'); return; }
       chat_.plan = plan;
+      chat_.verified = false;
       renderChatPlan_();
     });
   }
@@ -193,8 +194,12 @@
     chatJobNodes_(plan && plan.job).forEach((x) => n.result.appendChild(x));
     const ready = plan ? plan.count.READY : 0;
     n.run.textContent = ready > 0 ? '執行 ' + ready + ' 項' : '執行';
-    n.run.disabled = ready === 0;
-    n.why.textContent = ready > 0 ? '' : (plan ? (plan.count.ANSWER > 0 ? '沒有要執行的指令，查詢結果在下面' : '沒有可以執行的指令') : '要先核對，才可以執行');
+    // 第一百二十八輪：有姓名核對提示 ⇒ 要勾選「我已核對」才可以執行
+    const hinted = plan ? plan.rows.filter((r) => r.hint).length : 0;
+    const unchecked = ready > 0 && hinted > 0 && !chat_.verified;
+    n.run.disabled = ready === 0 || unchecked;
+    n.why.textContent = unchecked ? '請先核對最上面的姓名，並勾選「我已核對以上 ' + hinted + ' 項」'
+      : (ready > 0 ? '' : (plan ? (plan.count.ANSWER > 0 ? '沒有要執行的指令，查詢結果在下面' : '沒有可以執行的指令') : '要先核對，才可以執行'));
     n.run.title = n.why.textContent;
     if (!plan) {
       if (note) n.result.appendChild(make('div', { text: note, className: 'warnbox' }));
@@ -211,7 +216,55 @@
     }
     const copied = make('div');
     n.result.appendChild(make('div', { className: 'sec' }, [
-      button('複製核對結果', () => copyChatText_(chatResultText_('核對結果', plan), copied), 'secondary'), copied]));
+      button('複製核對結果', () => copyChatText_(chatResultText_('核對結果', plan), copied), 'secondary'),
+      buildChatFixButton_(plan, copied), copied]));
+  }
+
+  /** 第一百二十八輪：有不合格、有矛盾、整批不執行、失敗、未執行或姓名提示 ⇒ 給 AI 改正。 */
+  function chatNeedsFix_(plan) {
+    return plan.rows.some((r) => r.status === 'BAD' || r.status === 'CONFLICT' || r.statusText === '失敗' || r.statusText === '未執行' || r.hint)
+      || (plan.batches || []).some((b) => b.error || b.repeated) || plan.executed === false;
+  }
+
+  /** 原指令（由「#指令」至「#完」）加結果；內容由伺服器遮蔽過，沒有確認碼。 */
+  function chatFixText_(plan) {
+    const lines = ['請照職事表助手的做法，改正以下指令。', '', plan.commandText || '', '', plan.executed ? '【執行結果】' : '【核對結果】一項都未執行'];
+    (plan.batches || []).forEach((b) => { if (b.fixLine) lines.push(b.fixLine); });
+    plan.rows.forEach((r) => (r.fixLines || []).forEach((x) => lines.push(x)));
+    (plan.missing || []).forEach((m) => lines.push('仍然欠｜' + m));
+    return lines.join('\n');
+  }
+
+  function buildChatFixButton_(plan, note) {
+    return plan.commandText && chatNeedsFix_(plan) ? button('複製給 AI 改正', () => copyChatText_(chatFixText_(plan), note), 'secondary') : null;
+  }
+
+  /** 把一批內某一行的「姓名=」改成另一個名字；找不到 ⇒ null。其他文字一字不改。 */
+  function replaceChatName_(text, batchId, no, from, to) {
+    const half = (s) => s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).toUpperCase();
+    const heads = [...text.matchAll(/[#＃]\s*指令\s*[｜|]\s*([^｜|\s]+)/g)];
+    const at = heads.findIndex((h) => half(h[1]) === half(batchId));
+    if (at === -1) return null;
+    const start = heads[at].index;
+    const block = text.slice(start, at + 1 < heads.length ? heads[at + 1].index : text.length);
+    const rows = [...block.matchAll(/(^|[\s*>`])([0-9０-９]+)\s*[.、)）]?\s*[｜|]/g)];
+    const i = rows.findIndex((m) => Number(half(m[2])) === no);
+    if (i === -1) return null;
+    const rowStart = rows[i].index;
+    const rowEnd = i + 1 < rows.length ? rows[i + 1].index : block.length;
+    const row = block.slice(rowStart, rowEnd);
+    const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('(姓\\s*名\\s*[=＝]\\s*)' + escaped);
+    if (!re.test(row)) return null;
+    const changed = row.replace(re, (whole, head) => head + to);
+    return text.slice(0, start + rowStart) + changed + text.slice(start + rowEnd);
+  }
+
+  function useChatName_(r, name) {
+    const next = replaceChatName_(chatNodes_.input.value, r.batch, r.no, r.typed, name);
+    if (next === null) { setStatus('在文字框內找不到這一行，請自己改正。', true); return; }
+    chatNodes_.input.value = next;
+    onChatTextChanged_();
   }
 
   /** 批次問題、逐類的行、仍然欠。核對及執行之後共用。 */
@@ -228,28 +281,58 @@
         out.push(make('div', { text: '批次 ' + b.id + ' 已經在 ' + b.repeated.executedAt + ' 執行過，這次不會重複執行。', className: 'warnbox' }));
         list('批次 ' + b.id + ' 上次的結果', b.repeated.rows.map((r) => {
           const reply = String(r.reply || '').split('\n');   // 第一行是回覆，其餘是逐項明細
-          return [chatRowText_(Object.assign({}, r, { batch: b.id, statusText: r.status, reason: reply[0] }), true)].concat(reply.slice(1));
+          return [chatRowText_(Object.assign({}, r, { batch: b.id, statusText: r.status, reason: reply[0] }), true), { source: r.sourceText }].concat(reply.slice(1));
         }));
       }
     });
+    // 第一百二十八輪：姓名要核對的行排在最上面
+    const hinted = plan.rows.filter((r) => r.hint);
+    list('請核對姓名', hinted.map((r) => chatRowParts_(r, plan.executed)), 'warnbox');
+    if (hinted.length > 0 && !plan.executed && plan.count.READY > 0) out.push(buildChatVerifyBox_(hinted.length));
+    if (hinted.length > 0 && plan.executed) {
+      out.push(make('div', { text: '如果姓名錯了，可以在〔最近的批次〕按〔還原〕，再請 AI 改正。', className: 'muted' }));
+    }
     CHAT_GROUPS.forEach((g) => {
-      const rows = plan.rows.filter((r) => r.status === g.status);
+      const rows = plan.rows.filter((r) => r.status === g.status && !r.hint);
       const warn = g.status === 'BAD' || g.status === 'CONFLICT' ? 'warnbox' : '';
-      if (!plan.executed || g.status !== 'READY') { list(g.title, rows.map((r) => [chatRowText_(r)].concat(r.lines || [])), warn); return; }
+      if (!plan.executed || g.status !== 'READY') { list(g.title, rows.map((r) => chatRowParts_(r, plan.executed)), warn); return; }
       // 執行之後：未完成的（失敗、未執行）排在已完成之前
       const titles = [];
       rows.forEach((r) => { if (titles.indexOf(r.statusText) === -1) titles.push(r.statusText); });
       titles.sort((a, b) => (a === '已執行' ? 1 : 0) - (b === '已執行' ? 1 : 0)).forEach((t) =>
-        list(t, rows.filter((r) => r.statusText === t).map((r) => [chatRowText_(r)].concat(r.lines || [])), t === '已執行' ? '' : 'warnbox'));
+        list(t, rows.filter((r) => r.statusText === t).map((r) => chatRowParts_(r, true)), t === '已執行' ? '' : 'warnbox'));
     });
     list('仍然欠', plan.missing);
     return out;
+  }
+
+  function buildChatVerifyBox_(count) {
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = chat_.verified;
+    cb.addEventListener('change', () => { chat_.verified = cb.checked; renderChatPlan_(); });
+    return make('label', { className: 'check-row' }, [cb, make('span', { text: '我已核對以上 ' + count + ' 項' })]);
+  }
+
+  /** 一行指令的各部分：指令、原文、姓名提示、逐項明細、〔改用〕按鈕（只在核對結果）。 */
+  function chatRowParts_(r, executed) {
+    const parts = [chatRowText_(r), { source: r.sourceText }];
+    if (r.hint) parts.push({ hint: r.hint });
+    (r.lines || []).forEach((x) => parts.push(x));
+    if (!executed && r.status === 'BAD') (r.suggest || []).forEach((name) => parts.push({ use: name, row: r }));
+    return parts;
   }
 
   /** 一行指令；t 是陣列 ⇒ 第一項是指令，其餘是逐項明細。 */
   function chatRowNode_(t) {
     const all = [].concat(t);
     return make('div', { className: 'vio-row' }, [make('div', { text: all[0] })].concat(all.slice(1).map((x) => {
+      if (typeof x === 'object') {
+        if (x.use) return button('改用「' + x.use + '」', () => useChatName_(x.row, x.use), 'secondary');
+        if (x.hint) return make('div', { text: x.hint });
+        const s = String(x.source || '').replace(/\s+/g, ' ').trim();
+        return s ? make('div', { text: '原文：' + (s.length > 120 ? s.slice(0, 120) + '……' : s), className: 'muted' }) : null;
+      }
       const m = /^(.*｜)(https:\/\/\S+)$/.exec(x);   // 檔案連結 ⇒ 可以直接按
       if (!m) return make('div', { text: '・' + x, className: 'muted' });
       const a = make('a', { text: '開啟', className: 'sheetlink' });
@@ -257,7 +340,7 @@
       a.target = '_blank';
       a.rel = 'noopener';
       return make('div', { className: 'muted' }, [make('span', { text: '・' + m[1] }), a]);
-    })));
+    }).filter(Boolean)));
   }
 
   function chatRowText_(r, withStatus) {
@@ -274,6 +357,7 @@
     if (plan.message) lines.push(String(plan.message).replace(/\s*\n\s*/g, ' '));
     plan.rows.forEach((r) => {
       lines.push(chatRowText_(r, true));
+      if (r.hint) lines.push('　' + r.hint);
       (r.lines || []).forEach((x) => lines.push('　' + x));
     });
     plan.missing.forEach((m) => lines.push('仍然欠｜' + m));
@@ -325,7 +409,7 @@
       res.mailNote ? make('div', { text: res.mailNote, className: 'muted' }) : null,
       res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
       note
-    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => closeChatResult_(), 'secondary')]);
+    ]), [buildChatCopyResultButton_(res, note), buildChatFixButton_(res, note), button('知道了', () => closeChatResult_(), 'secondary')].filter(Boolean));
   }
 
   /** 背景已更新或正在更新 ⇒ 只關閉視窗；更新失敗 ⇒ 再載入一次。 */
@@ -369,6 +453,8 @@
           if (res.mailNote) el('modalBody').appendChild(make('div', { text: res.mailNote, className: 'muted' }));
           el('modalBody').appendChild(note);
           el('modalActions').appendChild(buildChatCopyResultButton_(res, note));
+          const fix = buildChatFixButton_(res, note);
+          if (fix) el('modalActions').appendChild(fix);
         }
       };
       openGenerateForTarget(Object.assign({ quarterId: plan.quarterId, label: plan.quarterId }, t && t.quarterId === plan.quarterId ? t : {}, { runner: runner }));

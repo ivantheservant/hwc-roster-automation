@@ -136,7 +136,7 @@ function extractChatBatches_(text) {
       if (!open.error) open.error = '中間有一行看不懂：「' + line.slice(0, 40) + '」';
       return;
     }
-    open.rows.push(parseChatRow_(Number(no[1]), parts.slice(1)));
+    open.rows.push(Object.assign(parseChatRow_(Number(no[1]), parts.slice(1)), { raw: line }));
   });
   close('欠「#完」這一行，可能未複製完整');
 

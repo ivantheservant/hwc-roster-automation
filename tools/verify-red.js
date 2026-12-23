@@ -22025,6 +22025,238 @@ const MUTATIONS = [
     find: "  return first.slice(0, m.index) + '。確認碼在結果電郵",
     replace: "  return first + '。確認碼在結果電郵",
     tests: ["tests/round126_hd_screen.test.js", "tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z128_source",
+    why: "畫面沒有原文",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "const parts = [chatRowText_(r), { source: r.sourceText }];",
+    replace: "const parts = [chatRowText_(r)];",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_clip",
+    why: "原文太長沒有截短",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "(s.length > 120 ? s.slice(0, 120) + '……' : s)",
+    replace: "s",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_hint",
+    why: "原文寫另一個人亦沒有提示",
+    file: "src/ChatHints.gs",
+    find: "return others.length === 0 ? '' :",
+    replace: "return true ? '' :",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_own",
+    why: "原文有這一行的人仍然提示",
+    file: "src/ChatHints.gs",
+    find: "return own.indexOf(p) !== -1; }); })) return '';",
+    replace: "return false; }); })) return '';",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_partial",
+    why: "只寫部分姓名仍然提示",
+    file: "src/ChatHints.gs",
+    find: "if (partial) return '';",
+    replace: "if (false) return '';",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_samename",
+    why: "同名分不清仍然提示",
+    file: "src/ChatHints.gs",
+    find: "if (f.people.length !== 1) return;",
+    replace: "if (f.people.length === 0) return;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_word",
+    why: "英文名不用完整的字",
+    file: "src/ChatHints.gs",
+    find: "(?![a-z0-9])' : '()('",
+    replace: "' : '()('",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_was",
+    why: "「原本」的人亦當作另一個人",
+    file: "src/ChatHints.gs",
+    find: "return chatKey_(n) === wasKey; })) return;",
+    replace: "return false; })) return;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_gate",
+    why: "未勾選亦可以執行",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "n.run.disabled = ready === 0 || unchecked;",
+    replace: "n.run.disabled = ready === 0;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_top",
+    why: "提示的行沒有排在最上",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "list('請核對姓名', hinted.map((r) => chatRowParts_(r, plan.executed)), 'warnbox');",
+    replace: "list('請核對姓名', [], 'warnbox');",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_two",
+    why: "兩個字的名字錯一字沒有建議",
+    file: "src/ChatCommand.gs",
+    find: "if (key.length !== 2 || k.length !== 2 || same !== 1) return 0;",
+    replace: "return 0;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_given",
+    why: "名相同的沒有排前",
+    file: "src/ChatCommand.gs",
+    find: "key[1] === k[1] ? 1.5 :",
+    replace: "key[1] === k[1] ? 1 :",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_english",
+    why: "英文名拼錯沒有建議",
+    file: "src/ChatCommand.gs",
+    find: "if (whole <= limit) return 9 - whole;",
+    replace: "if (whole <= 0) return 9 - whole;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_five",
+    why: "建議多過五個",
+    file: "src/ChatCommand.gs",
+    find: ".slice(0, 5).map(function (x) { return x.p; });",
+    replace: ".map(function (x) { return x.p; });",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_unique",
+    why: "改用的名字會配到幾個人",
+    file: "src/ChatHints.gs",
+    find: "return resolveChatPerson_(state, n).personId === person.personId;",
+    replace: "return true;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_replace_batch",
+    why: "改了另一批的行",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "const at = heads.findIndex((h) => half(h[1]) === half(batchId));",
+    replace: "const at = heads.length ? 0 : -1;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_replace_row",
+    why: "改了另一行",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "const i = rows.findIndex((m) => Number(half(m[2])) === no);",
+    replace: "const i = rows.length ? 0 : -1;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_fixbtn",
+    why: "沒有問題亦出現按鈕",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "return plan.commandText && chatNeedsFix_(plan) ?",
+    replace: "return plan.commandText ?",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_title",
+    why: "執行後仍寫未執行",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "plan.executed ? '【執行結果】' : '【核對結果】一項都未執行'",
+    replace: "'【核對結果】一項都未執行'",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_command",
+    why: "複製沒有原指令",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "plan.commandText || '', '', plan.executed",
+    replace: "'', '', plan.executed",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_broken",
+    why: "欠頭尾沒有附全部原文",
+    file: "src/ChatHints.gs",
+    find: "return broken || open || keep.length === 0 ?",
+    replace: "return keep.length === 0 ?",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_rowsource",
+    why: "有問題的行沒有附原文",
+    file: "src/ChatHints.gs",
+    find: "if (problem && r.sourceText) out.push(",
+    replace: "if (false) out.push(",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_code",
+    why: "複製內容有確認碼",
+    file: "src/ChatHints.gs",
+    find: "replace(/(確認碼?(?:是)?)[^\\d\\n｜]{0,4}\\d{4}(?![-\\d])/g, '$1（已略去）')",
+    replace: "replace(/XXXX/g, '')",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_batchfix",
+    why: "整批不執行沒有寫明",
+    file: "src/ChatCommandRun.gs",
+    find: "fixLine: fix ? scrubChatFixText_(",
+    replace: "fixLine: false ? scrubChatFixText_(",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_mailfirst",
+    why: "電郵沒有先列提示",
+    file: "src/ChatMail.gs",
+    find: "(check.length ? [{ title: '請先核對姓名', lines: check }] : [])",
+    replace: "[]",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_mailraw",
+    why: "電郵問題行沒有原指令",
+    file: "src/ChatMail.gs",
+    find: "['　原指令：' + scrubChatFixText_(rawRows[r.no] || chatLogCommandLine_(r))]",
+    replace: "[]",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_mailsource",
+    why: "電郵沒有原文",
+    file: "src/ChatMail.gs",
+    find: "const source = r.sourceText ? ['　' + chatSourceLine_(r.sourceText)] : [];",
+    replace: "const source = [];",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_mailstopped",
+    why: "整批停止沒有寫明",
+    file: "src/ChatMail.gs",
+    find: "problems.unshift('整批沒有執行。');",
+    replace: "problems.length;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z128_notice",
+    why: "整批不執行的通知沒有原指令",
+    file: "src/ChatInbox.gs",
+    find: "CHAT_INBOX_AGAIN_TEXT, chatRawLines_(batch));",
+    replace: "CHAT_INBOX_AGAIN_TEXT);",
+    tests: ["tests/round128_tolerance.test.js"]
   }
 ];
 

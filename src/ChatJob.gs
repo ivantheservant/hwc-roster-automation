@@ -75,6 +75,7 @@ function continueChatJob_(quarterId) {
     const row = { batch: job.batch, no: job.no, action: job.action, reason: reply, lines: step.lines || [],
       statusText: !step.done ? CHAT_LOG_STATUS.PARTIAL : (step.ok ? CHAT_LOG_STATUS.DONE : CHAT_LOG_STATUS.FAILED) };
     writeChatLogResult_(quarterId, row);
+    row.fixLines = chatFixRowLines_(row);
     if (step.done) {
       writeAuditLog_({ action: 'CHAT_COMMAND_JOB', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + job.batch, oldValue: '',
         newValue: '「' + job.action + '」' + row.statusText, source: 'apiChatJobContinue', notes: reply });
