@@ -11946,7 +11946,7 @@ const MUTATIONS = [
     id: "yb-diff-changed",
     why: "內容不同不算改動",
     file: "src/PreseasonChange.gs",
-    find: "    Object.keys(a).forEach(function (k) { if (b[k] !== a[k]) n++; });",
+    find: "    Object.keys(a).forEach(function (k) { if (b[k] !== a[k] && ignored[k] !== a[k]) n++; });",
     replace: "    Object.keys(a).forEach(function (k) { if (!(k in b)) n++; });",
     tests: ["tests/round98_yb_preseason_change.test.js"]
   },
@@ -12002,8 +12002,8 @@ const MUTATIONS = [
     id: "yb-elig-cat",
     why: "名單改動偵測不到",
     file: "src/PreseasonChange.gs",
-    find: "out.ELIG = buildPreseasonCategoryMap_(readSheet_(SHEETS.ELIGIBILITY).map(",
-    replace: "out.ELIG = buildPreseasonCategoryMap_([].map(",
+    find: "out.ELIG = build('ELIG', readSheet_(SHEETS.ELIGIBILITY).map(",
+    replace: "out.ELIG = build('ELIG', [].map(",
     tests: ["tests/round98_yb_preseason_change.test.js"]
   },
   {
@@ -12018,8 +12018,8 @@ const MUTATIONS = [
     id: "yb-roles-cat",
     why: "身分改動偵測不到",
     file: "src/PreseasonChange.gs",
-    find: "out.ROLES = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.ROLES).map(",
-    replace: "out.ROLES = buildPreseasonCategoryMap_([].map(",
+    find: "out.ROLES = build('ROLES', readOptionalSheetRows_(SHEETS.ROLES).map(",
+    replace: "out.ROLES = build('ROLES', [].map(",
     tests: ["tests/round98_yb_preseason_change.test.js"]
   },
   {
@@ -12034,8 +12034,8 @@ const MUTATIONS = [
     id: "yb-weight-cat",
     why: "排表偏好改動偵測不到",
     file: "src/PreseasonChange.gs",
-    find: "out.WEIGHT = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.PERSON_POST_WEIGHT).map(",
-    replace: "out.WEIGHT = buildPreseasonCategoryMap_([].map(",
+    find: "out.WEIGHT = build('WEIGHT', readOptionalSheetRows_(SHEETS.PERSON_POST_WEIGHT).map(",
+    replace: "out.WEIGHT = build('WEIGHT', [].map(",
     tests: ["tests/round98_yb_preseason_change.test.js"]
   },
   {
@@ -14819,8 +14819,8 @@ const MUTATIONS = [
     id: "ud-view-api-closed",
     why: "只可查看的人打不開畫面（不在只讀名單）",
     file: "src/WebApp.gs",
-    find: "  'apiGetPreLaunchCheck',\n  // 第一百一十二輪批次 UD 組：〔影音組合及協唱〕畫面（只可查看的人可以打開，全部唯讀；儲存要可以修改）\n  'apiGetRuleExtrasEditor'\n",
-    replace: "  'apiGetPreLaunchCheck'\n",
+    find: "  'apiGetPreLaunchCheck',\n  // 第一百一十二輪批次 UD 組：〔影音組合及協唱〕畫面（只可查看的人可以打開，全部唯讀；儲存要可以修改）\n  'apiGetRuleExtrasEditor',\n",
+    replace: "  'apiGetPreLaunchCheck',\n",
     tests: ["tests/round112_ud_rule_extras_editor.test.js"]
   },
   {
@@ -19169,6 +19169,78 @@ const MUTATIONS = [
     find: "  'apiGetChatSituation'\n",
     replace: "",
     tests: ["tests/round123_ec_chat_window.test.js","tests/round87_nb_api_permission.test.js"]
+  },
+  {
+    id: "z123_ed_text",
+    why: "解除日的說明和排表不一致",
+    file: "src/ui/ScriptZone3.html",
+    find: "這一日仍然不排，翌日起可以再排他做這個崗位",
+    replace: "由這一日起，可以再排他做這個崗位",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_split",
+    why: "不影響這一季的行照樣計",
+    file: "src/PreseasonChange.gs",
+    find: "(p[2] && ignored ? ignored : out)",
+    replace: "(out)",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_old",
+    why: "舊格式的基準突然顯示有改動",
+    file: "src/PreseasonChange.gs",
+    find: "if (b[k] !== a[k] && ignored[k] !== a[k]) n++;",
+    replace: "if (b[k] !== a[k]) n++;",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_stopped",
+    why: "原本有效、之後停用也不計",
+    file: "src/PreseasonChange.gs",
+    find: "if (b[k] !== a[k] && ignored[k] !== a[k]) n++;",
+    replace: "if (b[k] !== a[k] && !(k in ignored)) n++;",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_edgefirst",
+    why: "第一個主日當日解除的行不計",
+    file: "src/PreseasonChange.gs",
+    find: "(!!to && to < first)",
+    replace: "(!!to && to <= first)",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_edgelast",
+    why: "最後一個主日才生效的行不計",
+    file: "src/PreseasonChange.gs",
+    find: "(!!from && from > last)); };",
+    replace: "(!!from && from >= last)); };",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_elig",
+    why: "已停用的名單行照樣計",
+    file: "src/PreseasonChange.gs",
+    find: "!isTrueValue_(r[E.ELIGIBLE]) || !isTrueValue_(r[E.ACTIVE])];",
+    replace: "false];",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_unav",
+    why: "已取消的不能服侍照樣計",
+    file: "src/PreseasonChange.gs",
+    find: ", !isUnavailableRowActive_(r)];",
+    replace: ", false];",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
+  },
+  {
+    id: "z123_ed_weight",
+    why: "另一季的排表偏好照樣計",
+    file: "src/PreseasonChange.gs",
+    find: "!isTrueValue_(r[W.ACTIVE]) || outside(t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]))];",
+    replace: "!isTrueValue_(r[W.ACTIVE])];",
+    tests: ["tests/round123_ed_small_fixes.test.js"]
   }
 ];
 

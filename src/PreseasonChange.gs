@@ -14,6 +14,9 @@
  *   ・同一批改動只通知一次（`NOTIFIED` 那一行記住上一次通知的簽名）；再有新改動 ⇒ 再通知。
  *   ・季度已開始（今日 ≥ StartDate）、沒有版本、Config `PRESEASON_CHANGE_NOTIFY=FALSE` ⇒ 不檢查。
  *
+ * 第一百二十三輪批次 ED 組：已停用、已取消、生效期和這一季完全沒有重疊的行，不影響這一季 ⇒ 不記入基準，亦不算改動
+ *   （見 `readPreseasonSnapshot_()` 的 IGNORED）。原本有效、之後才停用或改到這一季以外的，仍然算改動。
+ *
  * ⚠️ 用工作表不用 PropertiesService：同 `RehearsalState` 一樣，connector 讀不到 Properties。
  */
 
@@ -57,21 +60,22 @@ function preseasonHash_(text) {
 
 /** 讀一格的文字（日期 ⇒ yyyy-MM-dd）。 */
 function preseasonCellText_(value, timezone) {
-  if (value instanceof Date) return toDateString_(value, timezone);
+  if (Object.prototype.toString.call(value) === '[object Date]') return toDateString_(value, timezone);
   return String(value === null || value === undefined ? '' : value).trim();
 }
 
 /**
  * 某一類的逐行記錄（{鍵: 內容}）。同一個鍵出現多次 ⇒ 加「#2」「#3」。**純函式。**
- * @param {string[][]} pairs [[鍵, 內容], ...]
+ * @param {Array[]} pairs [[鍵, 內容, 是否不影響這一季], ...]
+ * @param {Object=} ignored 不影響這一季的行放在這裏（keyHash → valueHash）
  * @returns {Object.<string, string>} keyHash → valueHash
  */
-function buildPreseasonCategoryMap_(pairs) {
+function buildPreseasonCategoryMap_(pairs, ignored) {
   const seen = {};
   const out = {};
   pairs.forEach(function (p) {
     const n = (seen[p[0]] = (seen[p[0]] || 0) + 1);
-    out[preseasonHash_(n > 1 ? p[0] + '#' + n : p[0])] = preseasonHash_(p[1]);
+    (p[2] && ignored ? ignored : out)[preseasonHash_(n > 1 ? p[0] + '#' + n : p[0])] = preseasonHash_(p[1]);
   });
   return out;
 }
@@ -81,36 +85,43 @@ function buildPreseasonCategoryMap_(pairs) {
  * 可選的工作表（暫時不做、排表偏好、預先安排、身分）不存在 ⇒ 那一類是空的。
  * @param {string} quarterId 季度 ID
  * @param {string} timezone 時區
- * @returns {Object.<string, Object.<string, string>>}
+ * @returns {Object.<string, Object.<string, string>>} 另有 `IGNORED`（類別 → 不影響這一季的行），只供比較用，不寫入基準
  */
 function readPreseasonSnapshot_(quarterId, timezone) {
   const t = function (v) { return preseasonCellText_(v, timezone); };
   const b = function (v) { return isTrueValue_(v) ? 'T' : 'F'; };
   const join = function (arr) { return arr.join('|'); };
-  const out = {};
-
-  const E = COLUMNS.ELIGIBILITY;
-  out.ELIG = buildPreseasonCategoryMap_(readSheet_(SHEETS.ELIGIBILITY).map(function (r) {
-    return [join([t(r[E.PERSON_ID]), t(r[E.POST_ID])]), join([b(r[E.ELIGIBLE]), b(r[E.ACTIVE])])];
-  }));
-
-  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
-  out.EXCL = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.PERSON_POST_EXCLUSIONS).map(function (r) {
-    return [t(r[X.EXCLUSION_ID]) || join([t(r[X.PERSON_ID]), t(r[X.POST_ID])]),
-      join([t(r[X.PERSON_ID]), t(r[X.POST_ID]), t(r[X.EFFECTIVE_FROM]), t(r[X.EFFECTIVE_TO]), b(r[X.ACTIVE])])];
-  }));
-
-  const W = COLUMNS.PERSON_POST_WEIGHT;
-  out.WEIGHT = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.PERSON_POST_WEIGHT).map(function (r) {
-    return [t(r[W.WEIGHT_ID]) || join([t(r[W.PERSON_ID]), t(r[W.POST_ID])]),
-      join([t(r[W.PERSON_ID]), t(r[W.POST_ID]), t(r[W.ADJUST]), t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]), b(r[W.ACTIVE])]
-        // 第一百一十八輪批次 ZD 組：空白時不加，舊紀錄不會因此變成「有改動」
-        .concat(t(r[W.TARGET_COUNT]) === '' ? [] : ['T' + t(r[W.TARGET_COUNT])]))];
-  }));
-
+  const out = { IGNORED: {} };
   const D = COLUMNS.SERVICE_DATES;
   const dateRows = readSheet_(SHEETS.SERVICE_DATES).filter(function (r) { return t(r[D.QUARTER_ID]) === quarterId; });
   const dates = dateRows.map(function (r) { return t(r[D.SERVICE_DATE]); }).filter(Boolean).sort();
+  const first = dates[0] || '';
+  const last = dates[dates.length - 1] || '';
+  /** 生效期和這一季的主日完全沒有重疊（沒有主日 ⇒ 無法判斷，照計）。 */
+  const outside = function (from, to) { return !!first && ((!!to && to < first) || (!!from && from > last)); };
+  const build = function (id, pairs) { return buildPreseasonCategoryMap_(pairs, out.IGNORED[id] = {}); };
+
+  const E = COLUMNS.ELIGIBILITY;
+  out.ELIG = build('ELIG', readSheet_(SHEETS.ELIGIBILITY).map(function (r) {
+    return [join([t(r[E.PERSON_ID]), t(r[E.POST_ID])]), join([b(r[E.ELIGIBLE]), b(r[E.ACTIVE])]), !isTrueValue_(r[E.ELIGIBLE]) || !isTrueValue_(r[E.ACTIVE])];
+  }));
+
+  const X = COLUMNS.PERSON_POST_EXCLUSIONS;
+  out.EXCL = build('EXCL', readOptionalSheetRows_(SHEETS.PERSON_POST_EXCLUSIONS).map(function (r) {
+    return [t(r[X.EXCLUSION_ID]) || join([t(r[X.PERSON_ID]), t(r[X.POST_ID])]),
+      join([t(r[X.PERSON_ID]), t(r[X.POST_ID]), t(r[X.EFFECTIVE_FROM]), t(r[X.EFFECTIVE_TO]), b(r[X.ACTIVE])]),
+      !isTrueValue_(r[X.ACTIVE]) || outside(t(r[X.EFFECTIVE_FROM]), t(r[X.EFFECTIVE_TO]))];
+  }));
+
+  const W = COLUMNS.PERSON_POST_WEIGHT;
+  out.WEIGHT = build('WEIGHT', readOptionalSheetRows_(SHEETS.PERSON_POST_WEIGHT).map(function (r) {
+    return [t(r[W.WEIGHT_ID]) || join([t(r[W.PERSON_ID]), t(r[W.POST_ID])]),
+      join([t(r[W.PERSON_ID]), t(r[W.POST_ID]), t(r[W.ADJUST]), t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]), b(r[W.ACTIVE])]
+        // 第一百一十八輪批次 ZD 組：空白時不加，舊紀錄不會因此變成「有改動」
+        .concat(t(r[W.TARGET_COUNT]) === '' ? [] : ['T' + t(r[W.TARGET_COUNT])])),
+      !isTrueValue_(r[W.ACTIVE]) || outside(t(r[W.EFFECTIVE_FROM]), t(r[W.EFFECTIVE_TO]))];
+  }));
+
   out.CHOIR = buildPreseasonCategoryMap_(dateRows.map(function (r) {
     return [t(r[D.SERVICE_DATE]), b(r[D.CHOIR_SINGING])];
   }));
@@ -121,16 +132,14 @@ function readPreseasonSnapshot_(quarterId, timezone) {
 
   // 不能服侍（已確認的事奉人員申報會寫成 Unavailable 的一行）：只看和這一季主日重疊的
   const U = COLUMNS.UNAVAILABLE;
-  const first = dates[0] || '';
-  const last = dates[dates.length - 1] || '';
-  out.UNAVAIL = buildPreseasonCategoryMap_(readSheet_(SHEETS.UNAVAILABLE).filter(function (r) {
+  out.UNAVAIL = build('UNAVAIL', readSheet_(SHEETS.UNAVAILABLE).filter(function (r) {
     if (!first) return true;
     const from = t(r[U.DATE_FROM]);
     const to = t(r[U.DATE_TO]) || from;
     return !(to && to < first) && !(from && from > last);
   }).map(function (r) {
     return [t(r[U.UNAVAILABLE_ID]) || join([t(r[U.PERSON_ID]), t(r[U.DATE_FROM])]),
-      join([t(r[U.PERSON_ID]), t(r[U.DATE_FROM]), t(r[U.DATE_TO]), t(r[U.APPLIES_TO]), t(r[U.POST_IDS]), t(r[U.STATUS]).toUpperCase()])];
+      join([t(r[U.PERSON_ID]), t(r[U.DATE_FROM]), t(r[U.DATE_TO]), t(r[U.APPLIES_TO]), t(r[U.POST_IDS]), t(r[U.STATUS]).toUpperCase()]), !isUnavailableRowActive_(r)];
   }));
 
   const P = COLUMNS.PRE_ASSIGNMENTS;
@@ -142,9 +151,10 @@ function readPreseasonSnapshot_(quarterId, timezone) {
   }));
 
   const R = COLUMNS.ROLES;
-  out.ROLES = buildPreseasonCategoryMap_(readOptionalSheetRows_(SHEETS.ROLES).map(function (r) {
+  out.ROLES = build('ROLES', readOptionalSheetRows_(SHEETS.ROLES).map(function (r) {
     return [t(r[R.ROLE_ASSIGNMENT_ID]) || join([t(r[R.PERSON_ID]), t(r[R.ROLE_CODE])]),
-      join([t(r[R.PERSON_ID]), t(r[R.ROLE_CODE]).toUpperCase(), t(r[R.EFFECTIVE_FROM]), t(r[R.EFFECTIVE_TO]), b(r[R.ACTIVE])])];
+      join([t(r[R.PERSON_ID]), t(r[R.ROLE_CODE]).toUpperCase(), t(r[R.EFFECTIVE_FROM]), t(r[R.EFFECTIVE_TO]), b(r[R.ACTIVE])]),
+      !isTrueValue_(r[R.ACTIVE]) || outside(t(r[R.EFFECTIVE_FROM]), t(r[R.EFFECTIVE_TO]))];
   }));
 
   const S = COLUMNS.RULE_SETTINGS;
@@ -185,7 +195,7 @@ function decodePreseasonCategory_(text) {
 }
 
 /**
- * 兩份快照逐類比較：鍵多了、少了、內容不同各算 1 項。**純函式。**
+ * 兩份快照逐類比較：鍵多了、少了、內容不同各算 1 項；現時不影響這一季、基準又沒有的行不算。**純函式。**
  * @param {Object} base 基準快照
  * @param {Object} cur 現時快照
  * @returns {{id: string, label: string, count: number}[]} 只列有改動的類別（按固定次序）
@@ -195,8 +205,10 @@ function diffPreseasonSnapshots_(base, cur) {
   PRESEASON_CHANGE_CATEGORIES.forEach(function (c) {
     const a = (base || {})[c.id] || {};
     const b = (cur || {})[c.id] || {};
+    // 第一百二十三輪批次 ED 組：舊基準連不影響這一季的行也記下了；現在仍然是同一內容 ⇒ 沒有改動
+    const ignored = (((cur || {}).IGNORED) || {})[c.id] || {};
     let n = 0;
-    Object.keys(a).forEach(function (k) { if (b[k] !== a[k]) n++; });
+    Object.keys(a).forEach(function (k) { if (b[k] !== a[k] && ignored[k] !== a[k]) n++; });
     Object.keys(b).forEach(function (k) { if (!(k in a)) n++; });
     // 第一百一十一輪批次 SE 組：舊基準沒有這一類（新加的類別）⇒ 不比較，否則會當作全部是改動
     if (PRESEASON_LATER_CATEGORY_IDS.indexOf(c.id) !== -1 && base && !(c.id in base)) return;
