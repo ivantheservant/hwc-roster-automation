@@ -20982,8 +20982,8 @@ const MUTATIONS = [
     id: "z126_ha_remove",
     why: "不在名單的人仍然看得到",
     file: "src/ChatInboxSource.gs",
-    find: "    Drive.Permissions.remove(folder.id, p.id);\n",
-    replace: "",
+    find: "    Drive.Permissions.remove(",
+    replace: "    String(",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   },
   {
@@ -21014,8 +21014,8 @@ const MUTATIONS = [
     id: "z126_ha_beside",
     why: "主試算表所在的資料夾仍然使用",
     file: "src/ChatInboxSource.gs",
-    find: "  if (parents.indexOf(folder.id) !== -1) return true;\n",
-    replace: "",
+    find: "  if (parents.indexOf(",
+    replace: "  if ([].indexOf(",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   },
   {
@@ -21118,8 +21118,8 @@ const MUTATIONS = [
     id: "z126_ha_hash",
     why: "批次編號不同當作相同檔案",
     file: "src/ChatInboxSource.gs",
-    find: "return [b.id, b.quarterId, b.error, chatBatchHash_(b)];",
-    replace: "return [b.quarterId, b.error, chatBatchHash_(b)];",
+    find: "id, b.quarterId, b.error, chatBatchHash_(b)];",
+    replace: "none, b.quarterId, b.error, chatBatchHash_(b)];",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   }
 ];
