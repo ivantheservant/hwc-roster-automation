@@ -46,6 +46,33 @@ function readChatRestoreSheet_(state, name) {
 }
 
 /**
+ * 一行紀錄有沒有可以還原的資料。只看紀錄本身，不比較現時的值；〔最近的批次〕決定有沒有〔還原〕亦用這一支。
+ * @param {Object} r `ChatCommandLog` 的一行
+ * @param {function(string): boolean} known 這張工作表現時可不可以還原
+ * @returns {{skip: string, changed: ?Object[]}} skip＝不可以還原的原因；兩樣都沒有＝這一行沒有改動過資料
+ */
+function readChatRestoreRow_(r, known) {
+  const no = function (text) { return { skip: text, changed: null }; };
+  if (r.status === CHAT_LOG_STATUS.RUNNING) return no('執行時中斷，沒有紀錄；請在幹事介面核對');
+  if (r.status === CHAT_LOG_STATUS.DONE && [CHAT_ACTION.START_POINT, CHAT_ACTION.RESET, CHAT_ACTION.DISCARD].indexOf(r.action) !== -1) return no('這個動作不可以還原');
+  if ([CHAT_LOG_STATUS.DONE, CHAT_LOG_STATUS.PARTIAL].indexOf(r.status) !== -1 && (chatSendModes_()[r.action] || r.action === CHAT_ACTION.PUBLISH)) return no('已經寄出或發佈，不可以收回');
+  if (!r.before && !r.added) return { skip: '', changed: null };
+  let changed;
+  try {
+    changed = (r.before ? JSON.parse(r.before) : []).concat((r.added ? JSON.parse(r.added) : []).map(function (a) { return Object.assign({ isNew: true }, a); }));
+  } catch (err) { return no('改動的內容太多，沒有記錄；請在幹事介面處理'); }
+  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {
+    return no('已生成或已儲存的版本不會刪除；請用「' + CHAT_ACTION.START_POINT + '」或「' + CHAT_ACTION.RESET + '」');
+  }
+  if (changed.some(function (c) { return !(c.isNew ? c.row : c.after); })) return no('執行時沒有記錄改動之後的值，不可以自動還原；請在幹事介面處理');
+  if (changed.some(function (c) { return !known(c.sheet); })) return no('職事表之後已儲存成新一版；請用「' + CHAT_ACTION.START_POINT + '」');
+  return { skip: '', changed: changed };
+}
+
+/** 可以還原的工作表：指令會寫的資料表，及最新一版的職事表。 */
+function isChatRestoreSheet_(quarterId, versionNo, name) { return !!chatSheetKeys_()[name] || name === buildRosterSheetName_(quarterId, versionNo); }
+
+/**
  * 計算怎樣還原一批。**只讀。**
  * @param {Object} state 現有資料
  * @param {string} batchId 要還原的批次
@@ -56,33 +83,16 @@ function planChatRestore_(state, batchId) {
   const out = { writes: [], items: [], lines: [], skipped: 0, skippedNos: [], same: 0, error: '' };
   const log = readChatLog_(state.quarterId).filter(function (r) { return r.batch === batchId; });
   if (log.length === 0) { out.error = '這一季沒有批次 ' + batchId; return out; }
-  const known = function (name) { return !!chatSheetKeys_()[name] || name === buildRosterSheetName_(state.quarterId, state.versionNo); };
+  const known = function (name) { return isChatRestoreSheet_(state.quarterId, state.versionNo, name); };
   const sheets = {};
   const rowsOf = function (name) { return sheets[name] || (sheets[name] = readChatRestoreSheet_(state, name)); };
   const skip = function (r, text) { out.skipped++; out.skippedNos.push(r.no); out.lines.push('不會還原｜第 ' + r.no + ' 行｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + text); };
 
   log.slice().reverse().forEach(function (r) {
-    if (r.status === CHAT_LOG_STATUS.RUNNING) { skip(r, '執行時中斷，沒有紀錄；請在幹事介面核對'); return; }
-    if (r.status === CHAT_LOG_STATUS.DONE && [CHAT_ACTION.START_POINT, CHAT_ACTION.RESET, CHAT_ACTION.DISCARD].indexOf(r.action) !== -1) {
-      skip(r, '這個動作不可以還原');
-      return;
-    }
-    if ([CHAT_LOG_STATUS.DONE, CHAT_LOG_STATUS.PARTIAL].indexOf(r.status) !== -1 && (chatSendModes_()[r.action] || r.action === CHAT_ACTION.PUBLISH)) {
-      skip(r, '已經寄出或發佈，不可以收回');
-      return;
-    }
-    if (!r.before && !r.added) return;
-    let changed;
-    try {
-      changed = (r.before ? JSON.parse(r.before) : []).concat((r.added ? JSON.parse(r.added) : []).map(function (a) { return Object.assign({ isNew: true }, a); }));
-    } catch (err) { skip(r, '改動的內容太多，沒有記錄；請在幹事介面處理'); return; }
-    if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {
-      skip(r, '已生成或已儲存的版本不會刪除；請用「' + CHAT_ACTION.START_POINT + '」或「' + CHAT_ACTION.RESET + '」');
-      return;
-    }
-    if (changed.some(function (c) { return !(c.isNew ? c.row : c.after); })) { skip(r, '執行時沒有記錄改動之後的值，不可以自動還原；請在幹事介面處理'); return; }
-    if (changed.some(function (c) { return !known(c.sheet); })) { skip(r, '職事表之後已儲存成新一版；請用「' + CHAT_ACTION.START_POINT + '」'); return; }
-
+    const read = readChatRestoreRow_(r, known);
+    if (read.skip) { skip(r, read.skip); return; }
+    if (!read.changed) return;
+    const changed = read.changed;
     const todo = changed.map(function (c) {
       const now = rowsOf(c.sheet)[c.key];
       const back = c.isNew ? chatRestoreRemoveFields_(c.sheet) : c.before;
@@ -240,6 +250,8 @@ function apiListChatBatches(quarterId) {
   assertWebAppRequestAllowed_('apiListChatBatches');
   const log = readChatLog_(String(quarterId || '').trim());
   const all = indexChatLogBatches_(log);
+  const versionNo = findLatestVersionNo_(String(quarterId || '').trim());
+  const known = function (name) { return isChatRestoreSheet_(String(quarterId || '').trim(), versionNo, name); };
   const restored = {};
   log.forEach(function (r) {
     const m = r.status === CHAT_LOG_STATUS.DONE && r.action === CHAT_ACTION.RESTORE ? /^已還原批次 ([^：]+)/.exec(r.reply) : null;
@@ -249,7 +261,7 @@ function apiListChatBatches(quarterId) {
     const b = all[id];
     const by = {};
     b.rows.forEach(function (r) { by[r.status] = (by[r.status] || 0) + 1; });
-    const can = log.some(function (r) { return r.batch === id && ((r.before && r.before !== '') || (r.added && r.added.indexOf('"' + SHEETS.ROSTER_VERSIONS + '"') === -1)); });
+    const can = log.some(function (r) { return r.batch === id && (readChatRestoreRow_(r, known).changed || []).length > 0; });
     return { id: id, executedAt: b.executedAt, summary: Object.keys(by).map(function (s) { return s + ' ' + by[s] + ' 項'; }).join('、'),
       canRestore: can && !restored[id], note: restored[id] ? '已在 ' + restored[id] + ' 還原' : (can ? '' : '沒有可以還原的資料') };
   }) };

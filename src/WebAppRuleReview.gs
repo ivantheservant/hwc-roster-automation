@@ -317,9 +317,11 @@ function buildRuleReviewContext_() {
     if (Object.keys(rolesByPost).length > 0) {
       const display = readRolesForDisplay_(getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE));
       const nameById = readPersonNameIndex_();
+      const groupNames = {};   // 只在名單使用的組別（例如「執事」）不在 postNameById
+      readPostsNormalized_({ includeGroups: true }).forEach(function (p) { groupNames[p.postId] = p.postNameTC; });
       Object.keys(rolesByPost).sort().forEach(function (postId) {
         eligibilityRolePosts.push({
-          postNameTC: postNameById[postId] || postId,
+          postNameTC: postNameById[postId] || groupNames[postId] || postId,
           text: rolesByPost[postId].map(function (code) {
             return describeEligibilityRoleToken_(code, display.roles, nameById, display.today);
           }).join('、')

@@ -148,7 +148,7 @@ console.log('\n=== EC2 不可以包括的內容 ===');
   e.canCopy = false;
   await e.press('複製現況');
   const box = e.node('modalBody').flatten().filter((n) => n.tagName === 'TEXTAREA' && n.readOnly)[0];
-  check('★★★★★★ 瀏覽器不准複製 ⇒ 顯示文字框並請按 Ctrl+C，不可以說已複製', box && /^【現況】/.test(box.value) && StubNode.focused === box && /請按 Ctrl\+C/.test(e.body()) && !/已複製，/.test(e.body()), e.body());
+  check('★★★★★★ 瀏覽器不准複製 ⇒ 顯示文字框並請按 Ctrl+C，不可以說已複製', box && /^【現況】/.test(box.value) && StubNode.focused === box && /請按〔複製〕；仍然不行，就在下面的文字按 Ctrl\+C/.test(e.body()) && !/已複製，/.test(e.body()), e.body());
   e.canCopy = true;
 
   const text = sc.batch(['名單－加入｜姓名=假戊｜崗位=領詩｜原文=a', '名單－加入｜姓名=假甲｜崗位=領詩｜原文=b', '名單－加入｜姓名=陌生人｜崗位=領詩｜原文=c',
@@ -228,6 +228,8 @@ console.log('\n=== EC2 不可以包括的內容 ===');
   const byChat = await walk(b, async () => { b.q('openChatCommand()'); b.paste(sb.batch(['生成初稿'])); await b.press('核對'); await b.press('執行 1 項'); });
   const plain = (x) => JSON.stringify(x.map((y) => y.map((z) => z.trim())))   // 〔複製結果〕的提示位置是空的一行
     .replace(/gid=\d+/g, 'gid').replace(/\d+(\.\d+)? 秒/g, 'N 秒');
+  const mailed = /\n(結果通知沒有寄出：[^\n]*)\n*$/.exec(byChat[2][1]); if (mailed) byChat[2][1] = byChat[2][1].slice(0, mailed.index);
+  check('★★★★★★ 生成完成窗寫明結果通知有沒有寄出', !!mailed, byChat[2]);
   check('★★★★★★ 確認、進度、結果三個畫面和第 1 步〔生成〕逐字相同', plain(byButton) === plain(byChat) && byButton[2][0] === '生成完成', { a: byButton, b: byChat });
   check('★★★★★★ 經指令函式生成（有紀錄），不是直接呼叫生成', b.calls.indexOf('apiChatCommandExecute') !== -1 && b.calls.indexOf('apiGenerateDraftExecute') === -1 && a.calls.indexOf('apiGenerateDraftExecute') !== -1 && sb.log().length === 1, b.calls);
   await b.press('複製結果');

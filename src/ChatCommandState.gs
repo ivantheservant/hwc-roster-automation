@@ -160,7 +160,7 @@ function listChatStatusLines_(state, cells) {
   const admin = String(getConfig_(CONFIG_KEYS.SCRIPT_ACCOUNT_EMAIL, '') || '').trim().toLowerCase();
   const admins = readPeople_().filter(function (row) { return admin && effectivePersonEmail_(row).toLowerCase() === admin; })
     .map(function (row) { return String(row[COLUMNS.NAME_MAPPING.NAME_TC] || '').trim(); });
-  out.push('系統管理員｜' + (admins.join('、') || '（人員名單上找不到，請問同工）'));
+  out.push('系統管理員｜' + (admins.join('、') || '（系統帳戶不屬於人員名單上任何一位；需要找系統管理員時，請問負責職事表的同工）'));
   return out;
 }
 
@@ -179,11 +179,21 @@ function listChatBatchLines_(state) {
     b.rows.forEach(function (r) { (by[r.status] = by[r.status] || []).push(r.no); });
     out.push(b.id + '｜' + b.executedAt + '｜' + Object.keys(by).map(function (s) { return s + '：第 ' + by[s].join('、') + ' 行'; }).join('；'));
     b.rows.filter(function (r) { return quiet.indexOf(r.status) === -1; }).forEach(function (r) {
-      out.push(b.id + ' 第 ' + r.no + ' 行｜' + r.status + '｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + String(r.reply).split('\n')[0]);
+      out.push(b.id + ' 第 ' + r.no + ' 行｜' + r.status + '｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + describeChatConfirmReply_(state.quarterId, r, state.timezone));
     });
   });
   if (all.length > 0) out.push('這一季已用過的批次編號｜' + all.map(function (b) { return b.id; }).join('、') + '（新的一批要用另一個編號）');
   return out;
+}
+
+/** 已發出的確認碼：仍然有效 ⇒ 寫明到幾時；已用過、過期或被新的取代 ⇒ 不再列出確認碼。其他回覆照原文第一行。**只讀。** */
+function describeChatConfirmReply_(quarterId, r, timezone) {
+  const first = String(r.reply).split('\n')[0];
+  const m = /。確認碼是 (\d{4})（30 分鐘內有效）/.exec(first);
+  if (!m) return first;
+  const pending = readChatConfirm_(quarterId, r.action);
+  if (!pending || pending.code !== m[1]) return first.slice(0, m.index) + '。（這個確認碼已經失效；仍然要做，就由第一步再做一次）';
+  return first.replace('（30 分鐘內有效）', '（有效至 ' + Utilities.formatDate(new Date(pending.expiresAt), timezone, 'yyyy-MM-dd HH:mm') + '）');
 }
 
 /** 【現時職事表】每個主日一行。onlyFilled＝只寫 cells 有的崗位。 */

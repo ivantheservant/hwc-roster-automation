@@ -15,7 +15,7 @@
   /** 視窗內的節點（重畫時換新）。 */
   let chatNodes_ = {};
 
-  const CHAT_COPY_FAILED_TEXT = '未能自動複製。下面的文字已經全選，請按 Ctrl+C 複製，然後貼到 Gemini。';
+  const CHAT_COPY_FAILED_TEXT = '已經準備好，但瀏覽器不容許自動複製。請按〔複製〕；仍然不行，就在下面的文字按 Ctrl+C（已經全選），然後貼到 Gemini。';
   /** 顯示次序：要處理的在最上。 */
   const CHAT_GROUPS = [
     { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' }, { status: 'ANSWER', title: '查詢結果' },
@@ -158,7 +158,9 @@
       note.appendChild(make('div', { text: '已複製，請貼到 Gemini', className: 'ok-line' }));
       return true;
     }
-    note.appendChild(make('div', { text: CHAT_COPY_FAILED_TEXT, className: 'err-text' }));
+    note.appendChild(make('div', { text: CHAT_COPY_FAILED_TEXT, className: 'warnbox' }));
+    // 要讀很久才有內容，瀏覽器已不當作是剛按下按鈕；再按一下就可以直接複製
+    note.appendChild(button('複製', () => copyChatText_(text, note), ''));
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.readOnly = true;
@@ -294,6 +296,8 @@
   async function finishChatExecute_(res) {
     chat_.plan = null;
     if (res.executed) chat_.text = '';
+    resetMainFlowState();
+    refreshInBackgroundAfterAction();
     res.situation = '';
     const mail = mailChatResult_(res);   // 同時進行，不用等完一項再做另一項
     try { res.situation = (await callServer('apiGetChatSituation', res.quarterId)).text; } catch (err) { res.situationError = true; }
@@ -321,8 +325,11 @@
       res.mailNote ? make('div', { text: res.mailNote, className: 'muted' }) : null,
       res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
       note
-    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => refreshLikeButton(), 'secondary')]);
+    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => closeChatResult_(), 'secondary')]);
   }
+
+  /** 背景已更新或正在更新 ⇒ 只關閉視窗；更新失敗 ⇒ 再載入一次。 */
+  function closeChatResult_() { if (dashboardStale_ && !backgroundRefreshing_) refreshLikeButton(); else closeModal(); }
 
   function buildChatCopyResultButton_(res, note) {
     return button('複製結果', () => copyChatText_(chatResultText_('執行結果', res) + (res.situation ? '\n\n' + res.situation : ''), note), '');
@@ -359,6 +366,7 @@
         },
         after: () => {
           const note = make('div');
+          if (res.mailNote) el('modalBody').appendChild(make('div', { text: res.mailNote, className: 'muted' }));
           el('modalBody').appendChild(note);
           el('modalActions').appendChild(buildChatCopyResultButton_(res, note));
         }

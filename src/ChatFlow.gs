@@ -310,6 +310,19 @@ function describeChatStartPoint_(state, target) {
       .concat(changed.map(function (c) { return '會改動｜' + chatFlowCellName_(c) + '｜' + show(c.now) + ' → ' + show(c.to); })) };
 }
 
+/** 整季重設清單的工作表名 → 指令回覆用的寫法。 */
+const CHAT_RESET_NAMES = [['RosterVersions 登記列', '版本'], ['對應的 grid 工作表', '職事表工作表'], ['RosterAssignments', '職事表內容'], ['SendLog', '寄出紀錄'], ['Requests', '修改申報'],
+  ['Unavailable（只限 Source=REQUEST）', '由修改申報加入的不能服侍日期'], ['FineTuneProposals（主表）', '微調建議'], ['FineTuneProposals_Archive（封存表）', '已封存的微調建議'], ['RosterPDF', '職事表 PDF'],
+  ['逐格決定（CellDecisions：臨時幫手、保留我的安排）', '逐格決定（臨時幫手、保留我的安排）']];
+
+/** 「將會清理」的一行 → 給 AI 和同工看的一行；其實會保留、數目是 0、只供系統使用的 ⇒ 空字串。**純函式。** */
+function describeChatResetLine_(line) {
+  let text = String(line).trim();
+  if (/：(保留|不刪除)/.test(text) || /：(0 |無$)/.test(text) || text.indexOf('Quarters.Stage') === 0) return '';
+  CHAT_RESET_NAMES.forEach(function (n) { if (text.indexOf(n[0] + '：') === 0) text = n[1] + text.slice(n[0].length); });
+  return text.replace(/（v\d+(、v\d+)*）/, function (m) { return m.replace(/v(\d+)/g, '第 $1 版'); }).replace('；AuditLog 紀錄保留', '');
+}
+
 function describeChatReset_(state) {
   const p = quarterResetPlanView_(state.quarterId);
   if (p.blocked) return { bad: p.blockedReason };
@@ -318,8 +331,9 @@ function describeChatReset_(state) {
   const from = p.lines.indexOf('將會清理：');
   const rest = p.lines.slice(from + 1);
   const end = rest.indexOf('');
+  const clears = rest.slice(0, end === -1 ? rest.length : end).map(describeChatResetLine_).filter(Boolean);
   return { what: '整季重設：清除這一季全部版本，回到未生成初稿' + (p.officialSentWarning ? '。注意：' + p.officialSentWarning : ''),
-    lines: rest.slice(0, end === -1 ? rest.length : end).map(function (l) { return '會清除｜' + l.trim(); })
+    lines: clears.map(function (l) { return '會清除｜' + l; })
       .concat(p.keptLines.filter(function (l) { return !/^[\s　]/.test(l); }).map(function (l) { return '會保留｜' + l; })) };
 }
 

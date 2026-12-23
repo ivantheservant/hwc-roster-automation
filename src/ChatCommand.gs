@@ -156,6 +156,11 @@ function resolveChatPosts_(state, text, allowed) {
       return;
     }
     const hits = byName(name);
+    const plain = hits.length === 0 ? byName(name.trim().replace(/[\s（(]*[0-9０-９]+[\s）)]*$/, '')) : [];
+    if (plain.length === 1) {
+      out.error = out.error || '「' + name.trim() + '」請改寫為「' + plain[0].postNameTC + '」，不用寫第幾位；改職事表時，用「原本」分辨是哪一位';
+      return;
+    }
     if (hits.length !== 1) {
       out.error = out.error || (hits.length === 0 ? '沒有「' + name.trim() + '」這個崗位，或者這個動作不可以用於這個崗位'
         : '有 ' + hits.length + ' 個崗位都叫「' + name.trim() + '」') + '；可以用的崗位：' + allowed.map(function (p) { return p.postNameTC; }).join('、');

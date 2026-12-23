@@ -136,6 +136,10 @@
         () => openAutomationStatus(), false),
       zone4Row('安裝自動排程', '安裝每日自動檢查（每日一次）。', () => installAutomationNow(), false),
       zone4Row('移除自動排程', '移除每日自動檢查，之後系統不會自己執行任何動作。', () => removeAutomationNow(), true),
+      // 第一百二十六輪批次 HD 組：有提交人的電郵，只有可以修改的人見到
+      viewOnly_ ? null : zone4Row('AI 助手自動收件',
+        '讓系統定時讀取「職事表交收」資料夾，自動執行 AI 助手提交的指令。看狀態、最近結果，開啟或關閉。',
+        () => openChatInbox(), false),
       zone4Row('上線前檢查', '逐項顯示 ✔／✘ 及去哪裏改。只看，不改。', () => openPreLaunchCheck(), false),
       zone4Row('個人專屬連結',
         '〔補發個人專屬連結〕給新人；〔重新產生某人的個人連結〕（外洩時用，舊連結即時失效）。',

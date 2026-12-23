@@ -368,6 +368,109 @@
     });
   }
 
+  /* ---------- 第一百二十六輪批次 HD 組：〔AI 助手自動收件〕 ---------- */
+
+  function z5Link(text, url) {
+    const a = make('a', { text: text, className: 'sheetlink' });
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    return a;
+  }
+
+  /** @param {string=} message 剛完成的動作的結果 */
+  function openChatInbox(message) {
+    runAction('讀取自動收件狀態', async () => renderChatInbox_(await callServer('apiGetChatInboxView'), message));
+  }
+
+  function renderChatInbox_(v, message) {
+    const on = v.mode === 'FILES';
+    const broken = on && v.installed === false;
+    const nodes = [];
+    if (message) nodes.push(make('div', { text: message, className: 'warnbox' }));
+    nodes.push(z5Line('狀態', broken ? '設定是開啟，但沒有定時檢查，所以不會自動執行。請再按〔開啟自動收件〕'
+      : (on ? '開啟，每 ' + v.minutes + ' 分鐘檢查一次' : '關閉，系統不會自動讀取交收資料夾'), broken ? 'err-text' : (on ? 'ok-line' : 'vio-row')));
+    if (v.triggerError) nodes.push(make('div', { text: '讀不到定時檢查的狀態：' + v.triggerError, className: 'err-text' }));
+    nodes.push(z5Line('最後檢查時間', v.lastAt ? v.lastAt + '（用了 ' + v.lastSeconds + ' 秒）　' + v.lastText : '未檢查過'));
+    nodes.push(make('div', { className: 'vio-row' }, [make('span', { text: '交收資料夾：' }),
+      v.folderUrl ? z5Link('開啟「' + v.folderName + '」', v.folderUrl) : make('span', { text: v.folderProblem ? '讀不到' : '未建立' })]));
+    if (v.folderProblem) nodes.push(make('div', { text: v.folderProblem, className: 'err-text' }));
+    if (v.notShared.length > 0) {
+      nodes.push(make('div', { text: '以下的人未有交收資料夾的權限，請在雲端硬碟人手共用（編輯者）：' + v.notShared.join('、'), className: 'warnbox' }));
+    }
+    nodes.push(make('div', { className: 'vio-row' }, [make('span', { text: '現況文件：' }),
+      v.doc ? z5Link('開啟「' + v.statusDocName + '」', v.doc.url) : make('span', { text: '未建立（第一次檢查時自動建立）' }),
+      v.doc && v.doc.at ? make('span', { text: '　最近一次更新：' + v.doc.at, className: 'muted' }) : null]));
+    if (v.doc && v.doc.error) nodes.push(make('div', { text: '現況文件：' + v.doc.error, className: 'err-text' }));
+
+    const hasFolder = !!v.folderUrl;
+    const create = button(hasFolder ? '更新共用名單' : '建立交收資料夾', () => askChatInboxFolder_(v), 'secondary');
+    const toggle = on && !broken ? button('關閉自動收件', () => chatInboxDo_('關閉自動收件', 'apiCloseChatInbox'), 'secondary')
+      : button('開啟自動收件', () => askChatInboxOpen_(v), '');
+    const check = button('現在檢查一次', () => chatInboxDo_('檢查交收資料夾', 'apiCheckChatInboxNow'), 'secondary');
+    if (!hasFolder) {
+      if (!on) toggle.disabled = true;
+      check.disabled = true;
+      toggle.title = check.title = '先建立交收資料夾';
+      nodes.push(para('要先建立交收資料夾，才可以檢查或開啟。', 'muted'));
+    }
+    nodes.push(make('div', { className: 'sec' }, [create, toggle, check]));
+    nodes.push(para('〔現在檢查一次〕在關閉時亦可以用：只檢查這一次，見到完整的指令檔案就會執行。', 'muted'));
+
+    nodes.push(sectionTitle('最近 10 個批次的結果'));
+    if (v.recent.length === 0) nodes.push(para('（沒有）', 'muted'));
+    else {
+      const table = make('table', { className: 'mine z5-table' });
+      const row = (tag, cells) => { const tr = make('tr'); cells.forEach((c) => tr.appendChild(make(tag, { text: c }))); table.appendChild(tr); };
+      row('th', ['時間', '檔案', '批次', '季度', '結果', '說明']);
+      v.recent.forEach((r) => row('td', [r.at, r.file, r.batch, r.quarterId, r.status, r.note]));
+      nodes.push(table);
+    }
+    openModal('AI 助手自動收件', nodes, [button('返回', () => closeModal(), 'secondary')]);
+  }
+
+  /** 做一個動作，然後重新讀取狀態，同一個視窗顯示結果。 */
+  function chatInboxDo_(label, api) {
+    runAction(label, async () => {
+      const r = await callServerMutating(api);
+      refreshInBackgroundAfterAction();
+      renderChatInbox_(await callServer('apiGetChatInboxView'), r.message);
+    });
+  }
+
+  function askChatInboxFolder_(v) {
+    openConfirm({
+      title: v.folderUrl ? '更新共用名單' : '建立交收資料夾',
+      bodyNodes: [para(v.folderUrl ? '核對「' + v.folderName + '」資料夾的共用名單，令它和「可以修改」的名單相同。' : '在系統帳戶的雲端硬碟建立「' + v.folderName + '」資料夾。'),
+        para('會共用給以下的人（可以編輯），不會寄出通知電郵；不在名單上的人會移除權限：'),
+        make('div', { className: 'sec' }, v.submitters.map((e) => make('div', { text: '・' + e, className: 'vio-row' })))],
+      confirmLabel: v.folderUrl ? '更新' : '建立',
+      cancelLabel: '返回',
+      onConfirm: () => chatInboxDo_(v.folderUrl ? '更新共用名單' : '建立交收資料夾', 'apiCreateChatInboxFolder'),
+      onCancel: () => openChatInbox()
+    });
+  }
+
+  function askChatInboxOpen_(v) {
+    const part = (title, lines) => make('div', { className: 'sec' }, [sectionTitle(title)].concat(lines.map((x) => make('div', { text: '・' + x, className: 'vio-row' }))));
+    openConfirm({
+      title: '開啟自動收件',
+      bodyNodes: [
+        part('會讀取哪些檔案', ['只讀「' + v.folderName + '」資料夾，不會搜尋雲端硬碟其他位置',
+          '檔名以「' + v.prefix + '」開頭的 Google 文件或純文字檔案', '最近 ' + v.hours + ' 小時內建立，而且寫完整（有「#完」）的檔案',
+          '檔案不會刪除、改名或搬移']),
+        part('誰可以提交（檔案擁有人要是以下的人）', v.submitters),
+        part('多久檢查一次', ['每 ' + v.minutes + ' 分鐘一次']),
+        part('結果電郵', ['每一批執行之後，只寄給提交這個檔案的人', '不是以上的人提交的檔案不會執行，亦不會回覆']),
+        part('執行甚麼', ['和〔貼上指令〕相同：核對合格的指令會直接執行，不會再問',
+          '寄出、發佈、整季重設等動作，仍然要先取得確認碼，再提交一次才會執行'])],
+      confirmLabel: '確定開啟',
+      cancelLabel: '返回',
+      onConfirm: () => chatInboxDo_('開啟自動收件', 'apiOpenChatInbox'),
+      onCancel: () => openChatInbox()
+    });
+  }
+
   /* ---------- ZG〔上線前檢查〕 ---------- */
 
   function openPreLaunchCheck() {

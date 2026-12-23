@@ -16631,7 +16631,7 @@ const MUTATIONS = [
     why: "每日自動排程沒有加鎖",
     file: "src/Trigger.gs",
     find: "withMutationLockOrContinue_('每日自動排程檢查', AUTOMATION_LOCK_WAIT_MS, runDailyAutomationSteps_)",
-    replace: "withMutationLock_('每日自動排程檢查', runDailyAutomationSteps_)",
+    replace: "runDailyAutomationSteps_()",
     tests: ["tests/round119_ad_locks.test.js"]
   },
   {
@@ -19766,8 +19766,8 @@ const MUTATIONS = [
     id: "z124_fb_refresh",
     why: "關閉之後第 1 至 4 步仍顯示舊資料",
     file: "src/ui/ScriptChatCommand.html",
-    find: "button('知道了', () => refreshLikeButton(), 'secondary')]);",
-    replace: "button('知道了', () => closeModalAndRefresh(), 'secondary')]);",
+    find: "    resetMainFlowState();\n    refreshIn",
+    replace: "    refreshIn",
     tests: ["tests/round124_fb_flow.test.js"]
   },
   {
@@ -20030,32 +20030,32 @@ const MUTATIONS = [
     id: "z124_fd_version",
     why: "已儲存的版本沒有寫明不會刪除",
     file: "src/ChatRestore.gs",
-    find: "    if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {",
-    replace: "    if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) { return;",
+    find: "  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {\n",
+    replace: "  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) { return { skip: '', changed: null };\n",
     tests: ["tests/round124_fd_restore.test.js"]
   },
   {
     id: "z124_fd_oldlog",
     why: "沒有改動之後的值仍然還原",
     file: "src/ChatRestore.gs",
-    find: "return !(c.isNew ? c.row : c.after); })) {",
-    replace: "return false; })) {",
+    find: "return !(c.isNew ? c.row : c.after); })) return no(",
+    replace: "return false; })) return no(",
     tests: ["tests/round124_fd_restore.test.js"]
   },
   {
     id: "z124_fd_running",
     why: "中斷的紀錄沒有寫明",
     file: "src/ChatRestore.gs",
-    find: "if (r.status === CHAT_LOG_STATUS.RUNNING) { skip(",
-    replace: "if (false) { skip(",
+    find: "  if (r.status === CHAT_LOG_STATUS.RUNNING) return no(",
+    replace: "  if (false) return no(",
     tests: ["tests/round124_fd_restore.test.js"]
   },
   {
     id: "z124_fd_toolong",
     why: "太長沒有記錄而沒有寫明",
     file: "src/ChatRestore.gs",
-    find: "catch (err) { skip(r, '改動的內容太多，沒有記錄；請在幹事介面處理'); return; }",
-    replace: "catch (err) { return; }",
+    find: "catch (err) { return no('改動的內容太多，沒有記錄；請在幹事介面處理'); }",
+    replace: "catch (err) { return { skip: '', changed: null }; }",
     tests: ["tests/round124_fd_restore.test.js"]
   },
   {
@@ -20414,8 +20414,8 @@ const MUTATIONS = [
     id: "z125_ga_restore",
     why: "還原批次沒有寫明不可以收回",
     file: "src/ChatRestore.gs",
-    find: "      skip(r, '已經寄出或發佈，不可以收回');\n",
-    replace: "",
+    find: "return no('已經寄出或發佈，不可以收回');",
+    replace: "return { skip: '', changed: null };",
     tests: ["tests/round125_ga_send.test.js"]
   },
   {
@@ -21721,6 +21721,198 @@ const MUTATIONS = [
     find: ", parents: [folderId], writersCanShare: false }",
     replace: ", parents: [folderId] }",
     tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_hd_viewer",
+    why: "只可以查看的人讀得到提交人的電郵",
+    file: "src/ChatInbox.gs",
+    find: "  assertEditorOnlyRead_(role, 'AI 助手自動收件');",
+    replace: "  if (!role) return null;",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_row",
+    why: "只可以查看的人見到這一行",
+    file: "src/ui/ScriptZone4.html",
+    find: "      viewOnly_ ? null : zone4Row('AI 助手自動收件',",
+    replace: "      zone4Row('AI 助手自動收件',",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_broken",
+    why: "沒有定時檢查仍寫開啟",
+    file: "src/ui/ScriptZone5.html",
+    find: "const broken = on && v.installed === false;",
+    replace: "const broken = false;",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_nofolder",
+    why: "未有資料夾仍可以檢查",
+    file: "src/ui/ScriptZone5.html",
+    find: "      check.disabled = true;\n",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_nofolder2",
+    why: "未有資料夾仍可以開啟",
+    file: "src/ui/ScriptZone5.html",
+    find: "      if (!on) toggle.disabled = true;\n",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_ask",
+    why: "沒有列出就開啟",
+    file: "src/ui/ScriptZone5.html",
+    find: "button('開啟自動收件', () => askChatInboxOpen_(v), '')",
+    replace: "button('開啟自動收件', () => chatInboxDo_('開啟自動收件', 'apiOpenChatInbox'), '')",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_who",
+    why: "開啟之前沒有列出誰可以提交",
+    file: "src/ui/ScriptZone5.html",
+    find: "part('誰可以提交（檔案擁有人要是以下的人）', v.submitters)",
+    replace: "part('誰可以提交（檔案擁有人要是以下的人）', [])",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_share",
+    why: "未有權限的人沒有列出",
+    file: "src/ChatInbox.gs",
+    find: "return p.role === 'owner' || p.role === 'writer'; }).map(",
+    replace: "return !!p.role; }).map(",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_unread",
+    why: "讀不到資料夾就打不開畫面",
+    file: "src/ChatInbox.gs",
+    find: "catch (err) { out.folderProblem = '讀不到交收資料夾：' + chatOneLine_(err.message); }",
+    replace: "catch (err) { throw err; }",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_again",
+    why: "做完沒有顯示新狀態",
+    file: "src/ui/ScriptZone5.html",
+    find: "      renderChatInbox_(await callServer('apiGetChatInboxView'), r.message);\n",
+    replace: "      setStatus(r.message);\n",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_copy",
+    why: "不能自動複製時沒有按鈕",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    note.appendChild(button('複製', () => copyChatText_(text, note), ''));\n",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_group",
+    why: "規則寫出組別編號",
+    file: "src/WebAppRuleReview.gs",
+    find: "postNameById[postId] || groupNames[postId] || postId",
+    replace: "postNameById[postId] || postId",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_slot",
+    why: "寫了第幾位沒有提示",
+    file: "src/ChatCommand.gs",
+    find: "    if (plain.length === 1) {\n",
+    replace: "    if (false) {\n",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_kept",
+    why: "會保留的寫成會清除",
+    file: "src/ChatFlow.gs",
+    find: "/：(保留|不刪除)/.test(text) || ",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_zero",
+    why: "數目是 0 的亦列出",
+    file: "src/ChatFlow.gs",
+    find: " || /：(0 |無$)/.test(text)",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_names",
+    why: "影響清單寫英文工作表名",
+    file: "src/ChatFlow.gs",
+    find: "text = n[1] + text.slice(n[0].length); });",
+    replace: "text = text + ''; });",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_expired",
+    why: "失效的確認碼仍然列出",
+    file: "src/ChatCommandState.gs",
+    find: "  if (!pending || pending.code !== m[1]) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_replaced",
+    why: "被取代的確認碼當作有效",
+    file: "src/ChatCommandState.gs",
+    find: "!pending || pending.code !== m[1]",
+    replace: "!pending",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_until",
+    why: "沒有寫有效至幾時",
+    file: "src/ChatCommandState.gs",
+    find: "  return first.replace('（30 分鐘內有效）', ",
+    replace: "  return first.replace('（不會有）', ",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_restore",
+    why: "還原不到的批次仍有〔還原〕",
+    file: "src/ChatRestore.gs",
+    find: "(readChatRestoreRow_(r, known).changed || []).length > 0; });",
+    replace: "!!(r.before || r.added); });",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_norefresh",
+    why: "結果窗要等畫面更新完才可以按",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    refreshInBackgroundAfterAction();\n",
+    replace: "",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_close",
+    why: "更新失敗後關閉不再載入",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "if (dashboardStale_ && !backgroundRefreshing_) refreshLikeButton(); else closeModal();",
+    replace: "closeModal();",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_gen",
+    why: "生成後第 1、4 步仍是舊資料",
+    file: "src/ui/ScriptZone1.html",
+    find: "openModal('生成完成', nodes, [button('知道了', () => refreshLikeButton(), '')]);",
+    replace: "openModal('生成完成', nodes, [button('知道了', () => closeModalAndRefresh(), '')]);",
+    tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hd_mailnote",
+    why: "生成完成窗沒有寫結果通知",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "          if (res.mailNote) el('modalBody')",
+    replace: "          if (false) el('modalBody')",
+    tests: ["tests/round123_ec_chat_window.test.js"]
   }
 ];
 

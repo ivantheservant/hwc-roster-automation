@@ -395,6 +395,35 @@ function setChatInboxMode_(mode, source) {
   resetChatInboxMirror_();
 }
 
+/** 〔AI 助手自動收件〕畫面的內容。**只讀。** */
+function apiGetChatInboxView() {
+  const role = assertWebAppRequestAllowed_('apiGetChatInboxView');
+  assertEditorOnlyRead_(role, 'AI 助手自動收件');   // 有提交人的電郵
+  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
+  const at = function (ms) { return ms ? Utilities.formatDate(new Date(ms), timezone, 'yyyy-MM-dd HH:mm:ss') : ''; };
+  const cfg = readChatInboxConfig_();
+  const state = readChatInboxState_();
+  const submitters = listChatInboxSubmitters_();
+  const out = { mode: cfg.mode, minutes: cfg.minutes, hours: cfg.hours, prefix: cfg.prefix, folderName: CHAT_INBOX_FOLDER_NAME, statusDocName: CHAT_STATUS_DOC_NAME,
+    submitters: submitters, notShared: [], folderUrl: '', folderProblem: '', installed: null, triggerError: '',
+    lastAt: at(state.lastAt), lastSeconds: state.lastSeconds, lastText: state.lastText,
+    recent: listChatInboxRecent_(readChatInboxLog_(), CHAT_STATUS_RECENT), doc: null };
+  try { out.installed = listChatInboxTriggers_().length > 0; } catch (err) { out.triggerError = chatOneLine_(err.message); }
+  if (cfg.folderId) {
+    try {
+      const folder = getChatInboxFolder_(cfg.folderId);
+      out.folderUrl = folder.webViewLink || '';
+      out.folderProblem = chatInboxFolderProblem_(folder);
+      const has = (folder.permissions || []).filter(function (p) { return p.role === 'owner' || p.role === 'writer'; }).map(function (p) { return String(p.emailAddress || '').toLowerCase(); });
+      out.notShared = submitters.filter(function (e) { return has.indexOf(e) === -1; });
+    } catch (err) { out.folderProblem = '讀不到交收資料夾：' + chatOneLine_(err.message); }
+  }
+  const docId = PropertiesService.getScriptProperties().getProperty(CHAT_STATUS_DOC_PROP);
+  const last = readChatStatusResult_();
+  if (docId) out.doc = { url: 'https://docs.google.com/document/d/' + docId + '/edit', at: last ? at(last.at) : '', error: last ? last.error : '' };
+  return out;
+}
+
 /** 〔開啟〕自動收件：檢查資料夾，然後安裝定時觸發器。只可以由幹事介面的按鈕呼叫。 */
 function apiOpenChatInbox() {
   assertWebAppRequestAllowed_();

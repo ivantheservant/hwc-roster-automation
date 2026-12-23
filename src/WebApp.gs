@@ -105,7 +105,7 @@ const WEBAPP_READ_ONLY_APIS = [
   'apiGetChatSituation',
   // 第一百二十四輪批次 FD 組：〔最近的批次〕及〔還原〕第一步
   'apiListChatBatches',
-  'apiChatRestorePlan'
+  'apiChatRestorePlan', 'apiGetChatInboxView'
 ];
 
 /**
