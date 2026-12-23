@@ -189,7 +189,7 @@ console.log('\n=== FA7 寫入 ===');
   check('★★★★★★ 執行成功', done.ok === true && s.cell(D[1], 'CHAIR#1') === '假丙' && s.cell(D[3], 'USHER#3') === '假甲', done);
   same('★★★★★★ 只改工作表，不改 RosterAssignments', s.sheetText(S.ROSTER_ASSIGNMENTS), before);
   same('★★★★★★ 紀錄每一格原來的內容', s.log().map((r) => JSON.parse(r[L.BEFORE])), [
-    [{ sheet: 'Roster_2099T1_v1', key: D[1] + '|CHAIR|1', before: { Text: '假甲' } }], [{ sheet: 'Roster_2099T1_v1', key: D[3] + '|USHER|3', before: { Text: '⚠ 未能安排' } }]]);
+    [{ sheet: 'Roster_2099T1_v1', key: D[1] + '|CHAIR|1', before: { Text: '假甲' }, after: { Text: '假丙' } }], [{ sheet: 'Roster_2099T1_v1', key: D[3] + '|USHER|3', before: { Text: '⚠ 未能安排' }, after: { Text: '假甲' } }]]);
   s.run(s.batch([E('假甲', '司事', D[1], '假丁'), E('假乙', '司事', D[1], '假戊')], 'B8'));
   same('★★★★★★ 同一日同一崗位的兩格，各自記在自己的一行', s.log().slice(2).map((r) => JSON.parse(r[L.BEFORE])[0].before.Text), ['假丁', '假戊']);
   check('★★★★ 稽核紀錄註明由指令執行', s.audits('CHAT_EDIT_ROSTER_CELL').length === 4 && s.audits('CHAT_EDIT_ROSTER_CELL').every((r) => /^指令 B[18]：/.test(r[C.AUDIT_LOG.SOURCE])), s.audits('CHAT_EDIT_ROSTER_CELL'));

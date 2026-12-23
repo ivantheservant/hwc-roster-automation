@@ -19166,7 +19166,7 @@ const MUTATIONS = [
     id: "z123_ec_perm",
     why: "〔複製現況〕不在唯讀清單",
     file: "src/WebApp.gs",
-    find: "  'apiGetChatSituation'\n",
+    find: "  'apiGetChatSituation',\n",
     replace: "",
     tests: ["tests/round123_ec_chat_window.test.js","tests/round87_nb_api_permission.test.js"]
   },
@@ -19462,7 +19462,7 @@ const MUTATIONS = [
     id: "z124_fb_noversion",
     why: "未有版本仍然核對",
     file: "src/ChatFlow.gs",
-    find: "if (state.versionNo < 0 && out.action !== A.RESET) return bad(",
+    find: "if (state.versionNo < 0 && out.action !== A.RESET && out.action !== A.RESTORE) return bad(",
     replace: "if (false) return bad(",
     tests: ["tests/round124_fb_flow.test.js"]
   },
@@ -19654,7 +19654,7 @@ const MUTATIONS = [
     id: "z124_fb_firststep",
     why: "第一次就執行",
     file: "src/ChatFlow.gs",
-    find: "    if (!r.confirmCode) {\n",
+    find: "    if (!r.confirmed) {\n",
     replace: "    if (false) {\n",
     tests: ["tests/round124_fb_flow.test.js"]
   },
@@ -19977,6 +19977,182 @@ const MUTATIONS = [
     find: "plan.count.ANSWER > 0 ? ",
     replace: "false ? ",
     tests: ["tests/round124_fc_query.test.js"]
+  },
+  {
+    id: "z124_fd_moved",
+    why: "之後被改過仍然還原",
+    file: "src/ChatRestore.gs",
+    find: "    if (moved.length > 0) {",
+    replace: "    if (false) {",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_unav",
+    why: "不能服侍沒有改為取消",
+    file: "src/ChatRestore.gs",
+    find: "if (sheetName === SHEETS.UNAVAILABLE) out[D.UNAVAILABLE.STATUS] = UNAVAILABLE_VALUES.STATUS_CANCELLED;",
+    replace: "if (sheetName === SHEETS.UNAVAILABLE) out[D.UNAVAILABLE.STATUS] = UNAVAILABLE_VALUES.STATUS_ACTIVE;",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_pre",
+    why: "新增的預先安排沒有清空",
+    file: "src/ChatRestore.gs",
+    find: "{ out[D.PRE_ASSIGNMENTS.PERSON_ID] = ''; out[D.PRE_ASSIGNMENTS.FREE_TEXT] = ''; }",
+    replace: "{ out[D.PRE_ASSIGNMENTS.FREE_TEXT] = ''; }",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_active",
+    why: "新增的紀錄沒有停用",
+    file: "src/ChatRestore.gs",
+    find: "else out.Active = 'false';",
+    replace: "else out.Active = 'true';",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_reverse",
+    why: "沒有由最後一行起倒序還原",
+    file: "src/ChatRestore.gs",
+    find: "  log.slice().reverse().forEach(function (r) {",
+    replace: "  log.slice().forEach(function (r) {",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_chain",
+    why: "較早的一行沒有和還原到這一步之後的值比較",
+    file: "src/ChatRestore.gs",
+    find: "      Object.assign(t.now, t.back);",
+    replace: "      ",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_version",
+    why: "已儲存的版本沒有寫明不會刪除",
+    file: "src/ChatRestore.gs",
+    find: "    if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {",
+    replace: "    if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) { return;",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_oldlog",
+    why: "沒有改動之後的值仍然還原",
+    file: "src/ChatRestore.gs",
+    find: "return !(c.isNew ? c.row : c.after); })) {",
+    replace: "return false; })) {",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_running",
+    why: "中斷的紀錄沒有寫明",
+    file: "src/ChatRestore.gs",
+    find: "if (r.status === CHAT_LOG_STATUS.RUNNING) { skip(",
+    replace: "if (false) { skip(",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_toolong",
+    why: "太長沒有記錄而沒有寫明",
+    file: "src/ChatRestore.gs",
+    find: "catch (err) { skip(r, '改動的內容太多，沒有記錄；請在幹事介面處理'); return; }",
+    replace: "catch (err) { return; }",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_same",
+    why: "已還原的再還原",
+    file: "src/ChatRestore.gs",
+    find: "    if (todo.every(function (t) { return t.done; })) { out.same++; return; }\n",
+    replace: "",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_compare",
+    why: "沒有和執行之前比較",
+    file: "src/ChatRestore.gs",
+    find: "return !row || Object.keys(it.back).some(function (h) { return !isSameChatValue_(row[h], it.back[h]); });",
+    replace: "return false;",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_after",
+    why: "紀錄沒有改動之後的值",
+    file: "src/ChatCommandRun.gs",
+    find: "before: c.before, after: after });",
+    replace: "before: c.before });",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_row",
+    why: "紀錄沒有新增的內容",
+    file: "src/ChatCommandRun.gs",
+    find: "key: c.key, row: row });",
+    replace: "key: c.key });",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_lines",
+    why: "不可以還原而沒有列出原因",
+    file: "src/ChatFlow.gs",
+    find: "bad(impact.bad, impact.lines); return; }",
+    replace: "bad(impact.bad); return; }",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_unknown",
+    why: "沒有這一批仍然繼續",
+    file: "src/ChatFlow.gs",
+    find: "    if (!state.executed[out.param]) return bad(",
+    replace: "    if (false) return bad(",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_sneak",
+    why: "貼上指令可以略過確認碼",
+    file: "src/ChatCommandRun.gs",
+    find: "{ generateAnyway: !!options && options.generateAnyway === true });",
+    replace: "options || {});",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_undolog",
+    why: "還原之後沒有記錄改動了甚麼",
+    file: "src/ChatFlow.gs",
+    find: "if (res.before) { r.before = res.before; r.added = res.added; }",
+    replace: "",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_listnote",
+    why: "已還原的批次仍然有〔還原〕",
+    file: "src/ChatRestore.gs",
+    find: "canRestore: can && !restored[id],",
+    replace: "canRestore: can,",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_listcan",
+    why: "沒有改動資料的批次有〔還原〕",
+    file: "src/ChatRestore.gs",
+    find: "canRestore: can && !restored[id],",
+    replace: "canRestore: !restored[id],",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_reason",
+    why: "寫出人員編號",
+    file: "src/ChatRestore.gs",
+    find: "return v ? state.nameIndex[v] || '（找不到這個人）' : '';",
+    replace: "return v;",
+    tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z124_fd_uiconfirm",
+    why: "按〔還原〕沒有列出影響",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "const nodes = [para(text)].concat(((row && row.lines) || [])",
+    replace: "const nodes = [para(text)].concat(([])",
+    tests: ["tests/round124_fd_restore.test.js"]
   }
 ];
 

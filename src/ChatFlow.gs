@@ -23,7 +23,7 @@ function chatFlowActions_() {
 }
 
 /** 要兩步確認的動作。 */
-function chatTwoStepActions_() { return [CHAT_ACTION.DISCARD, CHAT_ACTION.START_POINT, CHAT_ACTION.RESET]; }
+function chatTwoStepActions_() { return [CHAT_ACTION.DISCARD, CHAT_ACTION.START_POINT, CHAT_ACTION.RESET, CHAT_ACTION.RESTORE]; }
 
 /** 這一行是不是輸入資料或改職事表（其餘是生成初稿、第 2 步的動作及查詢）。**純函式。** */
 function isChatDataRow_(row) {
@@ -46,14 +46,14 @@ function chatOneLine_(text) { return String(text || '').replace(/\s*\n\s*/g, ' '
 function resolveChatFlowRow_(state, out, bad) {
   const A = CHAT_ACTION;
   const content = String(out.fields[CHAT_FIELDS.CONTENT] || '').trim();
-  if (state.versionNo < 0 && out.action !== A.RESET) return bad('這一季未有職事表，要先生成初稿');
-  if (chatTwoStepActions_().indexOf(out.action) !== -1) return resolveChatTwoStep_(out, content, bad);
+  if (state.versionNo < 0 && out.action !== A.RESET && out.action !== A.RESTORE) return bad('這一季未有職事表，要先生成初稿');
+  if (chatTwoStepActions_().indexOf(out.action) !== -1) return resolveChatTwoStep_(state, out, content, bad);
   if (out.action === A.ACCEPT) return resolveChatAccept_(state, out, content, bad);
   if (content) return bad('「' + out.action + '」不用寫內容；違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則不可以經指令放行，' + CHAT_USE_UI_FOR_RULE_TEXT);
   return out;
 }
 
-function resolveChatTwoStep_(out, content, bad) {
+function resolveChatTwoStep_(state, out, content, bad) {
   const key = chatKey_(content);
   out.confirmCode = '';
   if (key.indexOf('確認碼') !== -1) {
@@ -66,6 +66,12 @@ function resolveChatTwoStep_(out, content, bad) {
     const v = /^第?(\d+)版?$/.exec(key);
     if (!v) return bad('沒有寫明用哪一版；要寫成「內容=第 2 版」');
     out.param = Number(v[1]);
+    return out;
+  }
+  if (out.action === CHAT_ACTION.RESTORE) {
+    out.param = normalizeIdInput_(content).replace(/^批次\s*/, '').toUpperCase();
+    if (!out.param) return bad('沒有寫明還原哪一批；要寫成「內容=B5」');
+    if (!state.executed[out.param]) return bad('這一季沒有執行過批次 ' + out.param + '；用過的批次編號：' + (Object.keys(state.executed).join('、') || '（沒有）'));
     return out;
   }
   if (content) return bad('看不懂「' + content + '」；「' + out.action + '」第一次不用寫內容，第二次要寫「內容=確認碼 1234」');
@@ -247,6 +253,7 @@ function describeChatImpact_(state, action, param) {
   const A = CHAT_ACTION;
   if (action === A.DISCARD) return describeChatDiscard_(state);
   if (action === A.START_POINT) return describeChatStartPoint_(state, param);
+  if (action === A.RESTORE) return describeChatRestore_(state, param);
   return describeChatReset_(state);
 }
 
@@ -310,7 +317,7 @@ function planChatTwoStep_(state, r, say, bad) {
     r.param = pending.param;
   }
   const impact = describeChatImpact_(state, r.action, r.param);
-  if (impact.bad) { bad(impact.bad); return; }
+  if (impact.bad) { bad(impact.bad, impact.lines); return; }
   if (impact.same) { say(CHAT_STATUS.SAME, impact.same); return; }
   r.dataHash = chatDataHash_(state, impact);
   if (pending && pending.dataHash !== r.dataHash) { bad('取得確認碼之後，資料有改變，確認碼已經失效；請由第一步再做一次'); return; }
@@ -371,6 +378,7 @@ function runChatFlow_(quarterId, plan, log, failed) {
     r.done = res.ok ? (res.waiting ? CHAT_LOG_STATUS.WAITING : CHAT_LOG_STATUS.DONE) : CHAT_LOG_STATUS.FAILED;
     r.reply = chatOneLine_(res.reply);
     r.lines = res.lines || [];
+    if (res.before) { r.before = res.before; r.added = res.added; }
     if (res.versionNo !== undefined) r.added = [{ sheet: SHEETS.ROSTER_VERSIONS, key: quarterId + '|' + res.versionNo }];
     if (!res.ok) stop = { label: r.action, what: r.reply };
     log.save();
@@ -383,7 +391,7 @@ function runChatFlow_(quarterId, plan, log, failed) {
 function runChatFlowRow_(quarterId, r) {
   const A = CHAT_ACTION;
   if (chatTwoStepActions_().indexOf(r.action) !== -1) {
-    if (!r.confirmCode) {
+    if (!r.confirmed) {
       const code = issueChatConfirm_(quarterId, r);
       return { ok: true, waiting: true, lines: r.lines, reply: '仍未執行，甚麼都沒有改動。確認碼是 ' + code + '（30 分鐘內有效）。看過影響，確定要做，就用新的一批寫：'
         + r.action + '｜內容=確認碼 ' + code };
@@ -391,6 +399,7 @@ function runChatFlowRow_(quarterId, r) {
     CacheService.getScriptCache().remove(chatConfirmCacheKey_(quarterId, r.action));   // 一個確認碼只可以用一次
     if (r.action === A.DISCARD) return { ok: true, reply: discardSuggestion_(quarterId).message };
     if (r.action === A.START_POINT) return runChatStartPoint_(quarterId, r.param);
+    if (r.action === A.RESTORE) return runChatRestore_(quarterId, r.param);
     const res = quarterResetExecute_locked_(quarterId, QUARTER_RESET_CONFIRM_TEXT);
     return res.ok ? { ok: true, reply: '整季重設已經完成，這一季回到未生成初稿' } : { ok: false, reply: '整季重設失敗：' + res.error };
   }

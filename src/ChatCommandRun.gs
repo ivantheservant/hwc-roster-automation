@@ -148,8 +148,8 @@ function openChatLog_(state, plan) {
 // 執行前後的比較
 // ─────────────────────────────────────────────────────────────────────
 
-/** 一張工作表的全部行，以編號為鍵。沒有編號的 PreAssignments 用「季度|主日|崗位|第幾位」。**只讀。** */
-function snapshotChatSheet_(sheetName, keyColumns, timezone) {
+/** 一張工作表的全部行，以編號為鍵。rowNumbers＝有傳入就填上每一行的列號。沒有編號的 PreAssignments 用「季度|主日|崗位|第幾位」。**只讀。** */
+function snapshotChatSheet_(sheetName, keyColumns, timezone, rowNumbers) {
   const out = {};
   if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName)) return out;
   readSheetWithRowNumbers_(sheetName).forEach(function (item) {
@@ -158,6 +158,7 @@ function snapshotChatSheet_(sheetName, keyColumns, timezone) {
     let key = keyColumns.map(function (k) { return row[k] || ''; }).join('|');
     if (key.replace(/\|/g, '') === '' || out[key]) key = key + '#row' + item.sheetRow;
     out[key] = row;
+    if (rowNumbers) rowNumbers[key] = item.sheetRow;
   });
   return out;
 }
@@ -185,14 +186,36 @@ function attachChatChanges_(rows, changes) {
       return (!v.PersonID || !r.personId || v.PersonID === r.personId) && (!v.PostID || r.postIds.indexOf(v.PostID) !== -1)
         && (!v.ServiceDate || r.dates.indexOf(v.ServiceDate) !== -1) && (!r.cellKey || r.cellKey === c.key);
     })[0] || rows[0];
-    if (c.added) (owner.added = owner.added || []).push({ sheet: c.sheet, key: c.key });
-    else (owner.before = owner.before || []).push({ sheet: c.sheet, key: c.key, before: c.before });
+    // 第一百二十四輪批次 FD 組：連寫入之後的值一併記錄，還原時才知道之後有沒有被人改過
+    if (c.added) {
+      const row = {};
+      Object.keys(v).forEach(function (h) { if (v[h] !== '') row[h] = v[h]; });
+      (owner.added = owner.added || []).push({ sheet: c.sheet, key: c.key, row: row });
+      return;
+    }
+    const after = {};
+    Object.keys(c.before).forEach(function (h) { after[h] = v[h]; });
+    (owner.before = owner.before || []).push({ sheet: c.sheet, key: c.key, before: c.before, after: after });
   });
 }
 
 // ─────────────────────────────────────────────────────────────────────
 // 執行
 // ─────────────────────────────────────────────────────────────────────
+
+/** 指令會改動的資料表 → 找到一行用的鍵。**純函式。** */
+function chatSheetKeys_() {
+  const D = COLUMNS;
+  const out = {};
+  out[SHEETS.ELIGIBILITY] = [D.ELIGIBILITY.ELIGIBILITY_ID];
+  out[SHEETS.ROLES] = [D.ROLES.ROLE_ASSIGNMENT_ID];
+  out[SHEETS.PERSON_POST_EXCLUSIONS] = [D.PERSON_POST_EXCLUSIONS.EXCLUSION_ID];
+  out[SHEETS.UNAVAILABLE] = [D.UNAVAILABLE.UNAVAILABLE_ID];
+  out[SHEETS.SERVICE_DATES] = [D.SERVICE_DATES.SERVICE_DATE_ID];
+  out[SHEETS.PRE_ASSIGNMENTS] = [D.PRE_ASSIGNMENTS.QUARTER_ID, D.PRE_ASSIGNMENTS.SERVICE_DATE, D.PRE_ASSIGNMENTS.POST_ID, D.PRE_ASSIGNMENTS.SLOT_INDEX];
+  out[SHEETS.PERSON_POST_WEIGHT] = [D.PERSON_POST_WEIGHT.WEIGHT_ID];
+  return out;
+}
 
 /**
  * 執行次序：名單 → 身分 → 暫時不做 → 不能服侍 → 詩班獻詩 → 合堂 → 預先安排 → 排表偏好 → 職事表的格。
@@ -202,27 +225,25 @@ function chatExecuteSteps_(state, payload) {
   const A = CHAT_ACTION;
   const q = state.quarterId;
   const tz = state.timezone;
-  const D = COLUMNS;
   return [
-    { label: '名單', actions: [A.LIST_ADD, A.LIST_REMOVE], sheet: SHEETS.ELIGIBILITY, keys: [D.ELIGIBILITY.ELIGIBILITY_ID], run: function () {
+    { label: '名單', actions: [A.LIST_ADD, A.LIST_REMOVE], sheet: SHEETS.ELIGIBILITY, run: function () {
       const w = writeEligibilityChanges_(q, { added: payload.list.filter(function (c) { return c.eligible; }),
         removed: payload.list.filter(function (c) { return !c.eligible; }), skipped: [] });
       return { ok: true, note: w.dropdownNote };
     } },
-    { label: '身分', actions: [A.ROLE_ADD, A.ROLE_LIFT], sheet: SHEETS.ROLES, keys: [D.ROLES.ROLE_ASSIGNMENT_ID],
+    { label: '身分', actions: [A.ROLE_ADD, A.ROLE_LIFT], sheet: SHEETS.ROLES,
       run: function () { return writeBatchRows_(roleBatchSpec_(tz), payload.roles, tz); } },
-    { label: '暫時不做', actions: [A.EXCL_ADD, A.EXCL_LIFT], sheet: SHEETS.PERSON_POST_EXCLUSIONS, keys: [D.PERSON_POST_EXCLUSIONS.EXCLUSION_ID],
+    { label: '暫時不做', actions: [A.EXCL_ADD, A.EXCL_LIFT], sheet: SHEETS.PERSON_POST_EXCLUSIONS,
       run: function () { return writeBatchRows_(exclusionBatchSpec_(tz), payload.exclusions, tz); } },
-    { label: '不能服侍', actions: [A.UNAV_ADD, A.UNAV_CANCEL], sheet: SHEETS.UNAVAILABLE, keys: [D.UNAVAILABLE.UNAVAILABLE_ID],
+    { label: '不能服侍', actions: [A.UNAV_ADD, A.UNAV_CANCEL], sheet: SHEETS.UNAVAILABLE,
       run: function () { return writeUnavailableGrid_(q, payload.unavailable); } },
-    { label: '詩班獻詩', actions: [A.CHOIR], sheet: SHEETS.SERVICE_DATES, keys: [D.SERVICE_DATES.SERVICE_DATE_ID],
+    { label: '詩班獻詩', actions: [A.CHOIR], sheet: SHEETS.SERVICE_DATES,
       run: function () { return saveChoirSinging_(q, payload.choir); } },
-    { label: '合堂主日', actions: [A.COMBINED], sheet: SHEETS.SERVICE_DATES, keys: [D.SERVICE_DATES.SERVICE_DATE_ID],
+    { label: '合堂主日', actions: [A.COMBINED], sheet: SHEETS.SERVICE_DATES,
       run: function () { return saveCombinedServices_(q, payload.combined); } },
     { label: '預先安排', actions: [A.PREASSIGN], sheet: SHEETS.PRE_ASSIGNMENTS,
-      keys: [D.PRE_ASSIGNMENTS.QUARTER_ID, D.PRE_ASSIGNMENTS.SERVICE_DATE, D.PRE_ASSIGNMENTS.POST_ID, D.PRE_ASSIGNMENTS.SLOT_INDEX],
       run: function () { return savePreAssignments_locked_(q, payload.preAssign); } },
-    { label: '排表偏好', actions: [A.WEIGHT], sheet: SHEETS.PERSON_POST_WEIGHT, keys: [D.PERSON_POST_WEIGHT.WEIGHT_ID],
+    { label: '排表偏好', actions: [A.WEIGHT], sheet: SHEETS.PERSON_POST_WEIGHT,
       run: function () { return savePersonPostWeightBatchLocked_(payload.weights, { quarterId: q, applyToFuture: false }); } },
     // 改的是工作表的格，和人手在試算表修改相同（見 ChatRoster.gs）
     { label: '職事表', actions: [A.EDIT], sheet: buildRosterSheetName_(q, state.versionNo),
@@ -286,7 +307,7 @@ function apiChatCommandExecute(quarterId, text, fingerprint, options) {
   assertWebAppRequestAllowed_();
   const q = String(quarterId || '').trim();
   return withMutationLock_('執行指令', function () {
-    return executeChatCommands_(q, text, String(fingerprint || ''), options || {});
+    return executeChatCommands_(q, text, String(fingerprint || ''), { generateAnyway: !!options && options.generateAnyway === true });
   });
 }
 
@@ -306,7 +327,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   }
 
   const ids = plan.batches.filter(function (b) { return b.hash && !b.repeated && !b.error; }).map(function (b) { return b.id; });
-  ready.forEach(function (r) { r.done = CHAT_LOG_STATUS.RUNNING; });
+  ready.forEach(function (r) { r.done = CHAT_LOG_STATUS.RUNNING; r.confirmed = !!r.confirmCode || options.confirmedOnScreen === true; });
   const log = openChatLog_(built.state, plan);
   log.save();   // 寫不到紀錄就不可以開始：之後不知道做過甚麼，也還原不到
   return withAuditSourcePrefix_('指令 ' + ids.join('、') + '：', function () {
@@ -337,7 +358,7 @@ function runChatSteps_(state, plan, log) {
       rows.forEach(function (r) { r.done = CHAT_LOG_STATUS.STOPPED; r.reply = '前面「' + failed.label + '」失敗，所以沒有執行'; });
       return;
     }
-    const snapshot = step.snapshot || function () { return snapshotChatSheet_(step.sheet, step.keys, state.timezone); };
+    const snapshot = step.snapshot || function () { return snapshotChatSheet_(step.sheet, chatSheetKeys_()[step.sheet], state.timezone); };
     const was = snapshot();
     let res = null;
     try { res = step.run(); } catch (err) { res = { ok: false, message: err.message }; }

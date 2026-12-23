@@ -41,14 +41,53 @@
     n.result = make('div');
     n.run = button('執行', () => executeChat_(), '');
     n.why = make('span', { className: 'muted' });
+    n.recent = make('div');
     openModal('貼上指令（AI 助手）', [
       para('在 Gemini 和 AI 助手對話，把它寫好的指令貼到這裏。系統核對之後才會執行。'),
       make('div', { className: 'sec' }, [button('複製現況', () => copyChatSituation_(), 'secondary'), n.copyNote]),
       n.input,
       make('div', { className: 'sec' }, [button('核對', () => checkChat_(), '')]),
-      n.result
+      n.result,
+      make('div', { className: 'sec' }, [button('最近的批次', () => loadChatBatches_(), 'secondary'), n.recent])
     ], [n.run, n.why, button('關閉', () => requestCloseModal(), 'secondary')]);
     renderChatPlan_();
+  }
+
+  /** 〔最近的批次〕：每批有〔還原〕。 */
+  function loadChatBatches_() {
+    const box = chatNodes_.recent;
+    runAction('讀取最近的批次', async () => {
+      const r = await callServer('apiListChatBatches', currentQuarterId);
+      clear(box);
+      if (r.batches.length === 0) box.appendChild(para('這一季未執行過指令。'));
+      r.batches.forEach((b) => box.appendChild(make('div', { className: 'vio-row' }, [
+        make('span', { text: b.id + '｜' + b.executedAt + '｜' + b.summary + (b.note ? '｜' + b.note : '') + '　' }),
+        b.canRestore ? button('還原', () => askChatRestore_(b.id), 'secondary') : null])));
+    });
+  }
+
+  /** 〔還原〕：先列出會還原和不會還原的項目，確認之後才執行。 */
+  function askChatRestore_(batchId) {
+    const quarterId = currentQuarterId;
+    runAction('核對可以還原的資料', async () => {
+      const plan = await callServer('apiChatRestorePlan', quarterId, batchId);
+      const row = plan.rows[0];
+      const text = row ? row.reason.replace(/^第一步[\s\S]*?影響：/, '') : (plan.batches[0] || {}).error;   // 確認窗代替確認碼
+      const nodes = [para(text)].concat(((row && row.lines) || []).map((x) => make('div', { text: '・' + x, className: 'vio-row' })));
+      if (!row || row.status !== 'READY') { openModal('不可以還原批次 ' + batchId, nodes, [button('返回', () => openChatCommand(), 'secondary')]); return; }
+      openConfirm({
+        title: '還原批次 ' + batchId,
+        bodyNodes: nodes,
+        confirmLabel: '還原',
+        cancelLabel: '返回',
+        onConfirm: () => runAction('還原批次', async () => {
+          const res = await callServerMutating('apiChatRestoreExecute', quarterId, batchId, plan.fingerprint);
+          await finishChatExecute_(res);
+          renderChatExecuted_(res);
+        }),
+        onCancel: () => openChatCommand()
+      });
+    });
   }
 
   function onChatTextChanged_() {

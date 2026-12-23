@@ -102,7 +102,10 @@ const WEBAPP_READ_ONLY_APIS = [
   // 第一百二十三輪批次 EB 組：〔貼上指令〕核對（只讀；執行要可以修改）
   'apiChatCommandPlan',
   // 第一百二十三輪批次 EC 組：〔複製現況〕（只讀）
-  'apiGetChatSituation'
+  'apiGetChatSituation',
+  // 第一百二十四輪批次 FD 組：〔最近的批次〕及〔還原〕第一步
+  'apiListChatBatches',
+  'apiChatRestorePlan'
 ];
 
 /**
