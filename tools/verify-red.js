@@ -20857,6 +20857,270 @@ const MUTATIONS = [
     find: "        res.mailNote = '結果通知沒有寄出：'",
     replace: "        res.x = '結果通知沒有寄出：'",
     tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z126_ha_row",
+    why: "合併成一段時只靠換行",
+    file: "src/ChatCommandParse.gs",
+    find: ".replace(row, '\\n$2')",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_head",
+    why: "合併成一段時找不到「#指令」「#完」",
+    file: "src/ChatCommandParse.gs",
+    find: ".replace(/\\s(?=\\\\*[#＃]\\s*(?:指令|完)\\s*[｜|]\\s*[A-Za-z0-9])/g, '\\n')",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_known",
+    why: "原文內「數字｜」當作新一行",
+    file: "src/ChatCommandParse.gs",
+    find: "(?:' + names + ')\\\\s*(?=[｜|]|\\\\s|$))'",
+    replace: "[^｜|]*)'",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_whole",
+    why: "動作名稱不完整亦當作新一行",
+    file: "src/ChatCommandParse.gs",
+    find: "\\\\s*(?=[｜|]|\\\\s|$))', 'g')",
+    replace: ")', 'g')",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_dash",
+    why: "只認得一種橫線",
+    file: "src/ChatCommandParse.gs",
+    find: ".split('－').join('\\\\s*[-－—–−‐‑﹣]\\\\s*')",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_slash",
+    why: "「\\#」看不懂",
+    file: "src/ChatCommandParse.gs",
+    find: ".replace(/^\\\\+(?=[#＃])/, '')",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_samefield",
+    why: "相同內容寫兩次當作不合格",
+    file: "src/ChatCommandParse.gs",
+    find: " && chatKey_(out.fields[name]) !== chatKey_(m[2])) out.error",
+    replace: ") out.error",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_unfinished",
+    why: "欠「#完」當作寫完",
+    file: "src/ChatCommandParse.gs",
+    find: "    if (open && error) open.unfinished = true;\n",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_empty",
+    why: "空白檔案當作寫完",
+    file: "src/ChatInboxSource.gs",
+    find: "  return batches.length === 0 || batches.some(",
+    replace: "  return batches.some(",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_notify",
+    why: "共用時寄出通知",
+    file: "src/ChatInboxSource.gs",
+    find: "{ sendNotificationEmail: false }",
+    replace: "{}",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_viewer",
+    why: "只可查看的人亦可以提交",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (resolveWebAppRole_(file.owner).role !== WEBAPP_ROLE.EDITOR)",
+    replace: "  if (!resolveWebAppRole_(file.owner).role)",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_owner",
+    why: "讀不到擁有人仍然相信",
+    file: "src/ChatInboxSource.gs",
+    find: "    owner: owners.length === 1 ? String(owners[0].emailAddress || '').trim().toLowerCase() : '',",
+    replace: "    owner: owners.length === 1 ? String(owners[0].emailAddress || '').trim().toLowerCase() : 'k@example.invalid',",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_editor",
+    why: "被其他人改過仍然相信",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (file.editor !== file.owner)",
+    replace: "  if (false)",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_noeditor",
+    why: "讀不到最後修改的人仍然相信",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (!file.editor) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_race",
+    why: "讀的期間被改動仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "  return now.modifiedTime === file.modifiedTime && now.editor === file.editor && now.owner === file.owner ? text : null;",
+    replace: "  return text;",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_remove",
+    why: "不在名單的人仍然看得到",
+    file: "src/ChatInboxSource.gs",
+    find: "    Drive.Permissions.remove(folder.id, p.id);\n",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_anyone",
+    why: "開放連結的資料夾仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (open.length > 0) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_shared",
+    why: "共用雲端硬碟內的資料夾仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (folder.driveId) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_mine",
+    why: "別人的資料夾仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (!folder.ownedByMe) return",
+    replace: "  if (false) return",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_beside",
+    why: "主試算表所在的資料夾仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "  if (parents.indexOf(folder.id) !== -1) return true;\n",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_beside2",
+    why: "和主試算表同一個資料夾仍然使用",
+    file: "src/ChatInboxSource.gs",
+    find: "return id !== root && parents.indexOf(id) !== -1;",
+    replace: "return false;",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_reshare",
+    why: "編輯者可以再共用",
+    file: "src/ChatInboxSource.gs",
+    find: ", writersCanShare: false }",
+    replace: " }",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_failshare",
+    why: "一位共用不到就全部停止",
+    file: "src/ChatInboxSource.gs",
+    find: "      log_('WARN', '交收資料夾共用不到給一位可以修改的人：' + err.message);\n",
+    replace: "      throw err;\n",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_auth",
+    why: "沒有核對權限就建立資料夾",
+    file: "src/ChatInboxSource.gs",
+    find: "function apiCreateChatInboxFolder() {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiCreateChatInboxFolder() {",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_query",
+    why: "搜尋整個雲端硬碟",
+    file: "src/ChatInboxSource.gs",
+    find: "\"' in parents and trashed",
+    replace: "\"' in parentz and trashed",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_prefix",
+    why: "不核對檔名",
+    file: "src/ChatInboxSource.gs",
+    find: "name.indexOf(cfg.prefix) === 0 && ",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_statusdoc",
+    why: "現況文件當作指令",
+    file: "src/ChatInboxSource.gs",
+    find: "name.indexOf(CHAT_STATUS_DOC_NAME) !== 0 && ",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_page",
+    why: "只讀第一頁",
+    file: "src/ChatInboxSource.gs",
+    find: "    token = page.nextPageToken || null;",
+    replace: "    token = null;",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_hours",
+    why: "不核對建立時間",
+    file: "src/ChatInboxSource.gs",
+    find: " && f.createdTime > since;",
+    replace: ";",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_kind",
+    why: "不核對檔案種類",
+    file: "src/ChatInboxSource.gs",
+    find: " && kinds.indexOf(f.mimeType) !== -1",
+    replace: "",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_mode",
+    why: "不是 FILES 亦當作開啟",
+    file: "src/ChatInboxSource.gs",
+    find: ".toUpperCase() === CHAT_INBOX_MODE.FILES ?",
+    replace: ".toUpperCase() !== CHAT_INBOX_MODE.OFF ?",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_minutes",
+    why: "用了觸發器不接受的分鐘數",
+    file: "src/ChatInboxSource.gs",
+    find: "    minutes: CHAT_INBOX_MINUTES.filter(function (m) { return m >= wanted; })[0] || 30",
+    replace: "    minutes: wanted",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
+  },
+  {
+    id: "z126_ha_hash",
+    why: "批次編號不同當作相同檔案",
+    file: "src/ChatInboxSource.gs",
+    find: "return [b.id, b.quarterId, b.error, chatBatchHash_(b)];",
+    replace: "return [b.quarterId, b.error, chatBatchHash_(b)];",
+    tests: ["tests/round126_ha_inbox_source.test.js"]
   }
 ];
 

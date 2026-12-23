@@ -957,6 +957,38 @@ function getConfigKeySeeds_() {
         + '沒有就顯示包含今日的那一季；再沒有就顯示選單第一個。網址有 quarter 時照網址。',
       editable: 'TRUE'
     },
+    // 第一百二十六輪批次 HA 組：AI 助手自動收件
+    {
+      key: CONFIG_KEYS.CHAT_INBOX_MODE, type: CONFIG_TYPES.ENUM, group: 'WEBAPP',
+      defaultValue: DEFAULTS.CHAT_INBOX_MODE,
+      description: 'AI 助手自動收件：OFF（預設）＝不會自己檢查；FILES＝定時讀取「職事表交收」資料夾內的新檔案並執行。'
+        + '請在幹事介面「進階與診斷」〔AI 助手自動收件〕開啟或關閉，不用在這裏改。',
+      editable: 'TRUE'
+    },
+    {
+      key: CONFIG_KEYS.CHAT_INBOX_FOLDER_ID, type: CONFIG_TYPES.STR, group: 'WEBAPP',
+      defaultValue: DEFAULTS.CHAT_INBOX_FOLDER_ID,
+      description: '自動收件的交收資料夾 ID。按〔建立交收資料夾〕會自動填上；不可以填主試算表所在的資料夾，亦不可以在共用雲端硬碟內。',
+      editable: 'TRUE'
+    },
+    {
+      key: CONFIG_KEYS.CHAT_INBOX_FILE_PREFIX, type: CONFIG_TYPES.STR, group: 'WEBAPP',
+      defaultValue: DEFAULTS.CHAT_INBOX_FILE_PREFIX,
+      description: '自動收件只處理檔名以這幾個字開頭的 Google 文件或純文字檔（預設「職事表指令」）。',
+      editable: 'TRUE'
+    },
+    {
+      key: CONFIG_KEYS.CHAT_INBOX_LOOKBACK_HOURS, type: CONFIG_TYPES.INT, group: 'WEBAPP',
+      defaultValue: String(DEFAULTS.CHAT_INBOX_LOOKBACK_HOURS),
+      description: '自動收件只處理最近多少小時內建立的檔案（預設 48）。',
+      editable: 'TRUE'
+    },
+    {
+      key: CONFIG_KEYS.CHAT_INBOX_INTERVAL_MINUTES, type: CONFIG_TYPES.INT, group: 'WEBAPP',
+      defaultValue: String(DEFAULTS.CHAT_INBOX_INTERVAL_MINUTES),
+      description: '自動收件每隔多少分鐘檢查一次，只可以是 1、5、10、15 或 30（預設 5）。改了之後要在〔AI 助手自動收件〕關閉再開啟才生效。',
+      editable: 'TRUE'
+    },
     {
       key: CONFIG_KEYS.PREASSIGN_POST_IDS, type: CONFIG_TYPES.LIST, group: 'WEBAPP',
       defaultValue: 'WORSHIP,PIANO',

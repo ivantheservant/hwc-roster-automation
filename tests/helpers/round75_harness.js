@@ -79,6 +79,7 @@ function buildRound75Scene(opts) {
     sleep: function () {}
   };
   gas.log_ = function () {};
+  gas.realAssertWebAppRequestAllowed_ = gas.assertWebAppRequestAllowed_;   // 第一百二十六輪：要測權限的場景用回真的那一支
   gas.assertWebAppRequestAllowed_ = function () {};
   gas.buildSeedNote_ = function (r) { return 'seed=' + r.seed; };
   gas.tryPublishPublicRoster_ = function () { return { failed: false, message: '' }; };

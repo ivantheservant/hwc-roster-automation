@@ -66,7 +66,9 @@ const SHEETS = {
   // 第一百零五輪批次 RD 組：協唱（某人領詩的主日，他的協唱不擔任其他崗位）——協唱不在職事表顯示
   WORSHIP_BACKING_SINGERS: 'WorshipBackingSingers',
   // 第一百二十三輪批次 EB 組：〔貼上指令〕逐行紀錄（結果、改動之前的值；還原及現況要用）——第一次執行時自動建立
-  CHAT_COMMAND_LOG: 'ChatCommandLog'
+  CHAT_COMMAND_LOG: 'ChatCommandLog',
+  // 第一百二十六輪批次 HA 組：自動收件——每個檔案、每一批的處理狀態（第一次處理檔案時自動建立）
+  CHAT_INBOX_LOG: 'ChatInboxLog'
 };
 
 /**
@@ -508,6 +510,22 @@ const COLUMNS = {
     ADDED: 'Added',
     EXECUTED_AT: 'ExecutedAt',
     CONTENT_HASH: 'ContentHash'
+  },
+  // 第一百二十六輪批次 HA 組
+  CHAT_INBOX_LOG: {
+    FILE_ID: 'FileID',
+    FILE_NAME: 'FileName',
+    SUBMITTER: 'Submitter',
+    CREATED_AT: 'FileCreatedAt',
+    SEQ: 'Seq',
+    BATCH_ID: 'BatchID',
+    QUARTER_ID: 'QuarterID',
+    LOG_BATCH_ID: 'LogBatchID',
+    STATUS: 'Status',
+    NOTE: 'Note',
+    CONTENT_HASH: 'ContentHash',
+    FILE_HASH: 'FileHash',
+    UPDATED_AT: 'UpdatedAt'
   },
   // 第一百零五輪批次 RB 組
   UNAVAILABLE_REPLIES: {
@@ -1711,6 +1729,12 @@ const CONFIG_KEYS = {
   WEBAPP_DASHBOARD_PARALLEL: 'WEBAPP_DASHBOARD_PARALLEL',
   // 第九十六輪批次 WC 組：幹事介面打開時（網址沒有 quarter）預設顯示的季度（預設空白＝下一季；程式預設值，不用寫入工作表）
   WEBAPP_DEFAULT_QUARTER: 'WEBAPP_DEFAULT_QUARTER',
+  // 第一百二十六輪批次 HA 組：AI 助手自動收件（ChatInbox.gs、ChatInboxSource.gs）
+  CHAT_INBOX_MODE: 'CHAT_INBOX_MODE',
+  CHAT_INBOX_FOLDER_ID: 'CHAT_INBOX_FOLDER_ID',
+  CHAT_INBOX_FILE_PREFIX: 'CHAT_INBOX_FILE_PREFIX',
+  CHAT_INBOX_LOOKBACK_HOURS: 'CHAT_INBOX_LOOKBACK_HOURS',
+  CHAT_INBOX_INTERVAL_MINUTES: 'CHAT_INBOX_INTERVAL_MINUTES',
   // 第九十八輪批次 YA 組：可以開季前預先安排的崗位（預設 WORSHIP,PIANO；程式預設值）
   PREASSIGN_POST_IDS: 'PREASSIGN_POST_IDS',
   // 第九十八輪批次 YB 組：已有版本之後開季前資料改動 ⇒ 電郵通知幹事（預設 TRUE；程式預設值）
@@ -2076,6 +2100,12 @@ const DEFAULTS = {
   WEBAPP_LOAD_TIMEOUT_SECONDS: 150,
   // 第一百一十七輪批次 YB 組
   WEBAPP_DASHBOARD_PARALLEL: true,
+  // 第一百二十六輪批次 HA 組
+  CHAT_INBOX_MODE: 'OFF',
+  CHAT_INBOX_FOLDER_ID: '',
+  CHAT_INBOX_FILE_PREFIX: '職事表指令',
+  CHAT_INBOX_LOOKBACK_HOURS: 48,
+  CHAT_INBOX_INTERVAL_MINUTES: 5,
   GRID_NOT_APPLICABLE_LABEL: '—',
   GRID_PENDING_LABEL: GRID_LABELS.PENDING,
   GRID_SPECIAL_SKIP_LABEL: '特殊主日',

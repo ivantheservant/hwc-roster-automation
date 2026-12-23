@@ -40,10 +40,20 @@ function chatKey_(text) {
   return normalizeIdInput_(text).replace(/\s+/g, '').toLowerCase();
 }
 
-/** 一行文字：去掉行首行尾的空白、引用記號、粗體及程式碼記號。**純函式。** */
+/** 一行文字：去掉行首行尾的空白、引用記號、粗體及程式碼記號，以及「\#」的反斜線。**純函式。** */
 function cleanChatLine_(line) {
   return String(line === null || line === undefined ? '' : line).replace(/[\u200b\u200c\u200d\ufeff]/g, '')
-    .replace(/^[\s>*`]+/, '').replace(/[\s*`]+$/, '');
+    .replace(/^[\s>*`]+/, '').replace(/[\s*`]+$/, '').replace(/^\\+(?=[#＃])/, '');
+}
+
+/**
+ * 第一百二十六輪批次 HA 組：拆成一行一行。AI 寫入文件時，有時把全部換行合併成一段，各行之間只隔一個空格，所以不可以只靠換行。
+ * 「#指令」「#完」，以及「編號｜已知動作的完整名稱」都是一行的開始；要對到動作名稱，才不會把原文內的「3-10/2」「13 個主日」當作新一行。**純函式。**
+ */
+function splitChatLines_(text) {
+  const names = Object.keys(CHAT_ACTION).map(function (k) { return CHAT_ACTION[k].split('－').join('\\s*[-－—–−‐‑﹣]\\s*'); }).join('|');
+  const row = new RegExp('(\\s)([0-9０-９]+\\s*[.、)）]?\\s*[｜|]\\s*(?:' + names + ')\\s*(?=[｜|]|\\s|$))', 'g');
+  return String(text || '').replace(/\s(?=\\*[#＃]\s*(?:指令|完)\s*[｜|]\s*[A-Za-z0-9])/g, '\n').replace(row, '\n$2').split(/[\r\n\u000b\u2028\u2029]+/);
 }
 
 /** 動作名稱：各種橫線一律當作「－」，去掉空白。**純函式。** */
@@ -66,7 +76,8 @@ function parseChatRow_(no, parts) {
     const m = /^\s*([^=＝]+?)\s*[=＝]([\s\S]*)$/.exec(part);
     const name = m ? m[1].replace(/\s+/g, '') : '';
     if (m && known.indexOf(name) !== -1) {
-      if (Object.prototype.hasOwnProperty.call(out.fields, name)) out.error = out.error || '「' + name + '」寫了兩次';
+      // 第一百二十六輪批次 HA 組：AI 有時把同一項寫兩次；內容相同當作一次
+      if (Object.prototype.hasOwnProperty.call(out.fields, name) && chatKey_(out.fields[name]) !== chatKey_(m[2])) out.error = out.error || '「' + name + '」寫了兩次，而內容不同';
       out.fields[name] = m[2].trim();
       last = name;
       return;
@@ -82,13 +93,14 @@ function parseChatRow_(no, parts) {
  * 由任意文字抽出全部指令批次，並核對每一批是否完整。**純函式。**
  * @param {string} text 使用者貼上的文字
  * @returns {{id: string, quarterId: string, operator: string, rows: Object[], error: string}[]}
- *   error 有字 ⇒ 整批不可以執行
+ *   error 有字 ⇒ 整批不可以執行；unfinished＝欠「#完」（檔案可能仍在寫入）
  */
 function extractChatBatches_(text) {
   const batches = [];
   let open = null;
   const close = function (error) {
     if (open && error && !open.error) open.error = error;
+    if (open && error) open.unfinished = true;
     open = null;
   };
   const start = function (id) {
@@ -96,7 +108,7 @@ function extractChatBatches_(text) {
     batches.push(b);
     return b;
   };
-  String(text || '').split(/\r\n|\r|\n/).forEach(function (raw) {
+  splitChatLines_(text).forEach(function (raw) {
     const line = cleanChatLine_(raw);
     if (line === '') return;
     const parts = line.split(/[｜|]/);
