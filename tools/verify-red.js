@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 // 第三十八輪批次 C 組：**一條未見過紅燈的防線，唔算防線。**
-// 執行方式：node tools/verify-red.js
+// 執行方式：
+//   node tools/verify-red.js　　　　　　　　　全套（推送閘一律用這個）
+//   node tools/verify-red.js <文字> [文字…]　只執行 id 含有該文字的項目（開發時用）
+//
+// 第一百二十二輪批次 DC 組：執行期間會暫時改寫 src/，所以開始之前 src/ 一定要沒有未 commit 的改動；
+// 中途中斷（包括 Ctrl+C）會先還原檔案才停止。被系統強行結束（例如工作管理員）就來不及還原，
+// 下一次開始時會停下來並寫明是哪些檔案。
 //
 // ═════════════════════════════════════════════════════════════════════
 // 點解要有呢個工具
@@ -31,7 +37,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -18318,6 +18324,62 @@ const MUTATIONS = [
     find: "exclusionStateOf_(r.base, exclusionData.today) === state",
     replace: "exclusionStateOf_(r.now, exclusionData.today) === state",
     tests: ["tests/round122_db_exclusion_counts.test.js"]
+  },
+  {
+    id: "z122_dc_contains",
+    why: "參數沒有篩選項目",
+    file: "tools/verify-red.js",
+    find: "words.some(function (w) { ret" + "urn m.id.indexOf(w) !== -1; })",
+    replace: "words.some(function (w) { return !!w; })",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_none",
+    why: "找不到項目仍然當作通過",
+    file: "tools/verify-red.js",
+    find: "if (SELECTED.length ==" + "= 0) {\n  refuseToStart_",
+    replace: "if (false) {\n  refuseToStart_",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_dirty",
+    why: "src/ 有未 commit 的改動仍然開始",
+    file: "tools/verify-red.js",
+    find: "if (dirtySrc.length >" + " 0) {\n  refuseToStart_",
+    replace: "if (false) {\n  refuseToStart_",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_untracked",
+    why: "沒有核對未加入 git 的新檔案",
+    file: "tools/verify-red.js",
+    find: "'--untracke" + "d-files=all'",
+    replace: "'--untracked-files=no'",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_restore",
+    why: "中途中斷沒有還原檔案",
+    file: "tools/verify-red.js",
+    find: "      fs.writeFileSync(cu" + "rrent.abs, current.raw);\n",
+    replace: "",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_signal",
+    why: "中途中斷收不到訊號",
+    file: "tools/verify-red.js",
+    find: "  process.on(signal, function " + "() { onInterrupt_(signal); });\n",
+    replace: "  process.on(signal, function () {});\n",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_partial",
+    why: "只執行一部分卻寫全部通過",
+    file: "tools/verify-red.js",
+    find: "const PARTIAL = SELECTED.l" + "ength !== MUTATIONS.length;",
+    replace: "const PARTIAL = false;",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
   }
 ];
 
@@ -18342,11 +18404,61 @@ function normalizeEol_(text) {
   return String(text).replace(/\r\n/g, '\n');
 }
 
+/* ───────── 第一百二十二輪批次 DC 組：選擇要執行的項目、開始之前的核對 ───────── */
+
+/**
+ * 按命令列參數選擇要執行的項目：id 含有任何一個參數的文字。沒有參數 ⇒ 全部。
+ * 環境變數 VERIFY_RED_ONLY（逗號分隔的 id 前綴）照舊可用。
+ * @param {Object[]} all 註冊表
+ * @param {string[]} args 命令列參數
+ * @param {string} envOnly 環境變數
+ * @returns {Object[]}
+ */
+function selectMutations_(all, args, envOnly) {
+  const words = args.map(function (s) { return s.trim(); }).filter(Boolean);
+  const prefixes = String(envOnly || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  return all.filter(function (m) {
+    return (words.length === 0 || words.some(function (w) { return m.id.indexOf(w) !== -1; }))
+      && (prefixes.length === 0 || prefixes.some(function (p) { return m.id.indexOf(p) === 0; }));
+  });
+}
+
+/** src/ 未 commit 的改動（包括新檔案），每項一行。查不到 ⇒ 拋錯。 */
+function listDirtySrc_() {
+  return execFileSync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all', '--', 'src'],
+    { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
+}
+
+/** 未開始就停止：寫明原因，不改動任何檔案。 */
+function refuseToStart_(lines) {
+  console.log('⛔ 沒有開始，任何檔案都沒有改動。\n' + lines.join('\n'));
+  process.exit(2);
+}
+
+const ARGS = process.argv.slice(2);
+const SELECTED = selectMutations_(MUTATIONS, ARGS, process.env.VERIFY_RED_ONLY);
+const PARTIAL = SELECTED.length !== MUTATIONS.length;
+if (SELECTED.length === 0) {
+  refuseToStart_(['找不到 id 含有「' + (ARGS.join('」「') || process.env.VERIFY_RED_ONLY) + '」的項目。',
+    '請核對 tools/verify-red.js 註冊表的 id；不加參數就會執行全套（' + MUTATIONS.length + ' 條）。']);
+}
+let dirtySrc = [];
+try {
+  dirtySrc = listDirtySrc_();
+} catch (err) {
+  refuseToStart_(['未能用 git 核對 src/ 有沒有未 commit 的改動：' + String(err.message).split('\n')[0]]);
+}
+if (dirtySrc.length > 0) {
+  refuseToStart_(['src/ 有未 commit 的改動。這個工具會暫時改寫 src/，請先 commit（或者還原）再執行：']
+    .concat(dirtySrc.map(function (l) { return '  ' + l; }))
+    .concat(['如果上一次執行時被強行結束，這些改動可能是工具留下的，請先用 git diff 核對。']));
+}
+
 // 開跑之前先記低每個會被改嘅檔案——收工用嚟核對有冇還原乾淨。
 //
 // ⚠️ 記嘅係**原文**（連原本嘅行尾），因為還原要一個字都唔差。
 const ORIGINALS = {};
-MUTATIONS.forEach(function (m) {
+SELECTED.forEach(function (m) {
   if (!ORIGINALS[m.file]) ORIGINALS[m.file] = fs.readFileSync(path.join(ROOT, m.file), 'utf8');
 });
 
@@ -18439,26 +18551,54 @@ function report(ok, label, extra) {
   if (!ok && extra) console.log('          ' + String(extra).split('\n').slice(0, 6).join('\n          '));
 }
 
+/**
+ * 執行一個測試檔。第一百二十二輪批次 DC 組：改為非同步——等候測試期間才收得到 Ctrl+C。
+ * @param {string} rel 測試檔
+ * @returns {Promise<{passed: boolean, output: string}>}
+ */
 function runTest(rel) {
-  try {
-    execFileSync(process.execPath, [rel], { cwd: ROOT, stdio: 'pipe' });
-    return { passed: true, output: '' };
-  } catch (e) {
-    return { passed: false, output: String(e.stdout || '') + String(e.stderr || '') };
-  }
+  return new Promise(function (resolve) {
+    current.child = execFile(process.execPath, [rel], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 }, function (err, stdout, stderr) {
+      current.child = null;
+      resolve({ passed: !err, output: err ? String(stdout || '') + String(stderr || '') : '' });
+    });
+  });
 }
+
+/** 現時改壞了、未還原的檔案（abs、raw），以及正在執行的測試。 */
+const current = { abs: '', raw: '', child: null };
+
+/**
+ * 第一百二十二輪批次 DC 組：中途中斷 ⇒ 先還原檔案，再停止。收尾核對由 exit 鈎執行。
+ * @param {string} signal 收到的訊號
+ * @returns {void}
+ */
+function onInterrupt_(signal) {
+  if (current.child) current.child.kill();
+  if (current.abs) {
+    try {
+      fs.writeFileSync(current.abs, current.raw);
+      current.abs = '';
+    } catch (err) {
+      restoreFailure = { file: path.relative(ROOT, current.abs).split(path.sep).join('/'), mutationId: '（中斷時）', message: err.message };
+    }
+  }
+  console.log('\n⛔ 中途中斷（' + signal + '），已停止。' + (restoreFailure ? '' : '檔案已經還原。') + '這一次的結果不可以當作通過。');
+  process.exit(130);
+}
+['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'].forEach(function (signal) {
+  process.on(signal, function () { onInterrupt_(signal); });
+});
 
 console.log('=== C 組：逐條防線特登整壞，要求佢變紅 ===\n');
 
 // ⚠️ 用 `for` 唔用 `forEach`——還原失敗嗰陣要**即刻停低成支工具**，
 // 而 `forEach` 停唔到。繼續跑落去嘅話，下一條突變會喺一個
 // 已經改壞咗嘅檔案上面再改一次，越搞越亂。
-// 第一百零一輪批次：環境變數 VERIFY_RED_ONLY（逗號分隔的 id 前綴）⇒ 只跑那幾條（開發時用；推送閘一律跑全套）
-const ONLY_PREFIXES = String(process.env.VERIFY_RED_ONLY || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-for (let mi = 0; mi < MUTATIONS.length; mi++) {
+async function runAll_() {
+for (let mi = 0; mi < SELECTED.length; mi++) {
   if (restoreFailure) break;
-  const m = MUTATIONS[mi];
-  if (ONLY_PREFIXES.length > 0 && !ONLY_PREFIXES.some(function (p) { return m.id.indexOf(p) === 0; })) continue;
+  const m = SELECTED[mi];
   const abs = path.join(ROOT, m.file);
 
   // ⚠️ `raw` 係還原用（一個字都唔差）；`before` 係比對同突變用
@@ -18482,9 +18622,12 @@ for (let mi = 0; mi < MUTATIONS.length; mi++) {
 
   let mutated = false;
   try {
+    current.raw = raw;
+    current.abs = abs;
     fs.writeFileSync(abs, before.split(m.find).join(m.replace));
     mutated = true;
-    const results = m.tests.map(function (t) { return { t: t, r: runTest(t) }; });
+    const results = [];
+    for (let ti = 0; ti < m.tests.length; ti++) results.push({ t: m.tests[ti], r: await runTest(m.tests[ti]) });
     const stillGreen = results.filter(function (x) { return x.r.passed; });
     report(stillGreen.length === 0, `[${mutationId}] ${m.why}`,
       stillGreen.length > 0
@@ -18501,6 +18644,7 @@ for (let mi = 0; mi < MUTATIONS.length; mi++) {
     if (mutated) {
       try {
         fs.writeFileSync(abs, raw);
+        current.abs = '';
       } catch (err) {
         restoreFailure = {
           file: m.file, mutationId: mutationId, message: err.message
@@ -18528,9 +18672,15 @@ if (restoreFailure) {
   console.log('\n⛔ 因為還原失敗，已經停低，冇跑晒 ' + MUTATIONS.length + ' 條突變。');
 } else {
   console.log('\n' + (fail === 0
-    ? ('ALL RED OK（' + MUTATIONS.length + ' 條突變）')
+    ? (PARTIAL
+      ? ('指定的 ' + SELECTED.length + ' 條 RED OK（全套共 ' + MUTATIONS.length + ' 條；推送之前仍然要執行全套）')
+      : ('ALL RED OK（' + MUTATIONS.length + ' 條突變）'))
     : (fail + ' 條唔合格——唔可以 commit')));
 }
 process.exitCode = fail === 0 ? 0 : 1;
+}
+
+if (PARTIAL) console.log('只執行 ' + SELECTED.length + ' 條（全套共 ' + MUTATIONS.length + ' 條）\n');
+runAll_();
 
 

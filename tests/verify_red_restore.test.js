@@ -25,13 +25,13 @@
 // ⚠️ 呢個測試會真係整污糟 src/，所以佢自己一定要收拾乾淨
 // ─────────────────────────────────────────────────────────────────────
 //
-// 開跑之前影低第一條突變嗰個檔案，跑完**無論結果點都**寫返去，
-// 最後再斷言一次真係一個字都唔差。
-// 收拾唔到嘅話，呢個測試本身就變成佢要防嗰件事。
+// 第一百二十二輪批次 DC 組（刻意改動）：改為在暫存資料夾的 git 複本執行（tests/helpers/verify_red_sandbox.js），
+// 不再改寫真正的 src/——工具現在要求 src/ 沒有未 commit 的改動，而且並行執行測試時不會互相影響。
+// 最後仍然核對真正的 src/ 一個字都沒有變。
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync, execFileSync: _e } = require('child_process');
+const { createVerifyRedSandbox } = require('./helpers/verify_red_sandbox.js');
 
 let fail = 0;
 function check(label, condition, extra) {
@@ -54,6 +54,9 @@ const MUTATIONS = eval(
 const FIRST_FILE = MUTATIONS[0].file;
 const FIRST_ABS = path.join(ROOT, FIRST_FILE);
 const SNAPSHOT = fs.readFileSync(FIRST_ABS, 'utf8');
+const BOX = createVerifyRedSandbox();
+process.on('exit', function () { BOX.dispose(); });
+const BOX_ABS = path.join(BOX.dir, FIRST_FILE);
 
 /**
  * 跑一次 `verify-red`，`fs.writeFileSync` 喺第二次寫 `src/` 嗰陣拋錯。
@@ -61,22 +64,7 @@ const SNAPSHOT = fs.readFileSync(FIRST_ABS, 'utf8');
  * @returns {{status: number, out: string}}
  */
 function runWithBrokenWrite(failAt) {
-  const env = Object.assign({}, process.env);
-  if (failAt) env.FAIL_SRC_WRITE_AT = String(failAt);
-  try {
-    const out = execFileSync(process.execPath,
-      // ⚠️ `--require` 要用絕對路徑。傳相對路徑嘅話 Node 當佢係
-      // 一個模組名去解析 ⇒ `Cannot find module 'tests\helpers\…'`。
-      ['--require', path.join(__dirname, 'helpers', 'fail_restore_write.js'),
-        path.join('tools', 'verify-red.js')],
-      { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', env: env });
-    return { status: 0, out: out };
-  } catch (e) {
-    return {
-      status: e.status === undefined ? -1 : e.status,
-      out: String(e.stdout || '') + String(e.stderr || '')
-    };
-  }
+  return BOX.run([], { preload: 'fail_restore_write.js', env: failAt ? { FAIL_SRC_WRITE_AT: String(failAt) } : {} });
 }
 
 function runWithBrokenRestore() { return runWithBrokenWrite(2); }
@@ -86,11 +74,7 @@ try {
   box = runWithBrokenRestore();
 } finally {
   // ⚠️ 無論上面點，都寫返原文。呢一句唔可以有任何條件。
-  try { fs.writeFileSync(FIRST_ABS, SNAPSHOT); } catch (err) {
-    console.log('⛔ 收拾唔到 ' + FIRST_FILE + '：' + err.message);
-    console.log('   請自己跑：git checkout -- ' + FIRST_FILE);
-    fail++;
-  }
+  fs.writeFileSync(BOX_ABS, SNAPSHOT);
 }
 
 // =====================================================================
@@ -179,15 +163,12 @@ console.log('\n=== A1【核心】就算係冇人接嘅 crash，收尾鈎一樣�
   try {
     crash = runWithBrokenWrite(1);
   } finally {
-    try { fs.writeFileSync(FIRST_ABS, SNAPSHOT); } catch (err) {
-      console.log('⛔ 收拾唔到 ' + FIRST_FILE + '：' + err.message);
-      fail++;
-    }
+    fs.writeFileSync(BOX_ABS, SNAPSHOT);
   }
 
   check('★★★★★★ 的確係一個冇人接嘅 crash（stack 印咗出嚟）',
     /UNKNOWN: unknown error/.test(crash.out)
-      && /at Object\.<anonymous>|throw err;/.test(crash.out),
+      && /at runAll_|throw err;/.test(crash.out),
     crash.out.slice(-800));
   check('★★★★★★ **而「src/ 有冇殘留」照樣行咗一次**'
     + '——舊寫法嗰道檢查排喺最尾，crash 之下由頭到尾唔會跑，'
