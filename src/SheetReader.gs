@@ -44,6 +44,18 @@ function endSheetReadMemo_() {
 }
 
 /**
+ * 第一百二十五輪批次 GA 組：在快取期間呼叫另一支自己會開關快取的函式——做完把原來的快取放回去。
+ * 原本沒有開快取 ⇒ 完全沒有分別。
+ * @param {function(): *} fn 只讀的函式
+ * @returns {*} fn 的結果
+ */
+function withSheetReadMemoKept_(fn) {
+  const memo = SHEET_READ_MEMO_;
+  const ms = SHEET_READ_MS_;
+  try { return fn(); } finally { if (memo) { SHEET_READ_MEMO_ = memo; SHEET_READ_MS_ = ms; } }
+}
+
+/**
  * 第一百一十五輪批次 WB-0：這一次快取期間讀得最慢的幾張工作表（頁底計時用）。**只讀量度。**
  * @param {number} n 最多幾張
  * @returns {Array<{name: string, ms: number}>}

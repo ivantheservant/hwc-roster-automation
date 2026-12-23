@@ -19662,7 +19662,7 @@ const MUTATIONS = [
     id: "z124_fb_waiting",
     why: "第一次當作已執行",
     file: "src/ChatFlow.gs",
-    find: "(res.waiting ? CHAT_LOG_STATUS.WAITING : CHAT_LOG_STATUS.DONE)",
+    find: "(res.waiting ? CHAT_LOG_STATUS.WAITING : (res.running ? CHAT_LOG_STATUS.PARTIAL : CHAT_LOG_STATUS.DONE))",
     replace: "CHAT_LOG_STATUS.DONE",
     tests: ["tests/round124_fb_flow.test.js"]
   },
@@ -20153,6 +20153,302 @@ const MUTATIONS = [
     find: "const nodes = [para(text)].concat(((row && row.lines) || [])",
     replace: "const nodes = [para(text)].concat(([])",
     tests: ["tests/round124_fd_restore.test.js"]
+  },
+  {
+    id: "z125_ga_twostep",
+    why: "寄出不用確認碼",
+    file: "src/ChatFlow.gs",
+    find: "A.PUBLISH].concat(Object.keys(chatSendModes_()));",
+    replace: "A.PUBLISH];",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_publishstep",
+    why: "發佈公開連結不用確認碼",
+    file: "src/ChatFlow.gs",
+    find: "A.RESTORE, A.PUBLISH]",
+    replace: "A.RESTORE]",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_recipienthash",
+    why: "收件人改變而確認碼仍然有效",
+    file: "src/ChatSend.gs",
+    find: "dry, redirect, to.emails],",
+    replace: "dry, redirect],",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_secrethash",
+    why: "確認碼沒有連同收件人核對",
+    file: "src/ChatFlow.gs",
+    find: "impact.lines, impact.secret || '',",
+    replace: "impact.lines, '',",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_dryhash",
+    why: "沒有寫明是否測試模式",
+    file: "src/ChatSend.gs",
+    find: "(dry ? '現時是測試模式：",
+    replace: "(true ? '現時是測試模式：",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_redirect",
+    why: "有轉寄而沒有寫明",
+    file: "src/ChatSend.gs",
+    find: "(redirect ? '。全部信件",
+    replace: "(false ? '。全部信件",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_pending",
+    why: "上一次未寄完仍然另開一批",
+    file: "src/ChatSend.gs",
+    find: "  if (pending) return { bad: '上一次寄出還未完成",
+    replace: "  if (false) return { bad: '上一次寄出還未完成",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_email",
+    why: "可以寫電郵地址",
+    file: "src/ChatSend.gs",
+    find: "  if (names.some(function (n) { return n.indexOf('@') !== -1; }))",
+    replace: "  if (false)",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_names",
+    why: "其他寄出動作寫了姓名而沒有提示",
+    file: "src/ChatSend.gs",
+    find: "    return names.length ? { error:",
+    replace: "    return false ? { error:",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_dup",
+    why: "同名的收件人任選一個",
+    file: "src/ChatSend.gs",
+    find: "    if (hits.length > 1) {",
+    replace: "    if (false) {",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_notpool",
+    why: "找不到的人被略過而照樣寄",
+    file: "src/ChatSend.gs",
+    find: "  if (errors.length > 0) return { bad:",
+    replace: "  if (false) return { bad:",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_noemail",
+    why: "沒有寫明寄不到的人",
+    file: "src/ChatSend.gs",
+    find: "  const missingLine = to.noEmailNames.length ?",
+    replace: "  const missingLine = false ?",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_nobody",
+    why: "一位也寄不到仍然繼續",
+    file: "src/ChatSend.gs",
+    find: "  if (to.pickedKeys.length + to.extraEmails.length === 0)",
+    replace: "  if (false)",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_link",
+    why: "沒有公開連結仍然可以寄",
+    file: "src/ChatSend.gs",
+    find: "    try { assertPublicLinkReady_(quarterId); } catch",
+    replace: "    try { } catch",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_missingpdf",
+    why: "欠個人 PDF 仍然可以寄",
+    file: "src/ChatSend.gs",
+    find: "    if (missing.blocked) return",
+    replace: "    if (false) return",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_self",
+    why: "名單沒有包括自己",
+    file: "src/ChatSend.gs",
+    find: "extraEmails.map(function () { return '你自己'; })",
+    replace: "[]",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_selfmail",
+    why: "自己沒有收到",
+    file: "src/ChatSend.gs",
+    find: "pickedKeys: to.pickedKeys, extraEmails: to.extraEmails };",
+    replace: "pickedKeys: to.pickedKeys, extraEmails: [] };",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_mode",
+    why: "寄送方式和按鈕不同",
+    file: "src/ChatSend.gs",
+    find: "sendMode: mode, attachType:",
+    replace: "sendMode: SEND_MODE.PICK, attachType:",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_ics",
+    why: "日曆檔和按鈕不同",
+    file: "src/ChatSend.gs",
+    find: "includeIcs: !!defaults.includeIcs,",
+    replace: "includeIcs: false,",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_expire",
+    why: "確認之後太久仍然寄出",
+    file: "src/ChatSend.gs",
+    find: "    if (new Date().getTime() > job.expiresAt) return",
+    replace: "    if (false) return",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_version",
+    why: "確認之後改了版本仍然寄出",
+    file: "src/ChatSend.gs",
+    find: "    if (findLatestVersionNo_(quarterId) !== job.versionNo) return",
+    replace: "    if (false) return",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_pdffirst",
+    why: "重發之前沒有產生 PDF",
+    file: "src/ChatSend.gs",
+    find: "  if (job.kind === SEND_KIND.RESEND && !job.pdfDone) {",
+    replace: "  if (false) {",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_pdffail",
+    why: "有 PDF 失敗仍然寄出",
+    file: "src/ChatSend.gs",
+    find: "    if (made.failedCount > 0) {",
+    replace: "    if (false) {",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_resend",
+    why: "中斷之後由頭再寄",
+    file: "src/ChatSend.gs",
+    find: "    if (!left || left.quarterId !== quarterId) return",
+    replace: "    if (false) return",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_failed",
+    why: "有人失敗而說成完成",
+    file: "src/ChatSend.gs",
+    find: "  return { done: true, ok: failed === 0,",
+    replace: "  return { done: true, ok: true,",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_logfrom",
+    why: "結果列出了以前寄過的人",
+    file: "src/ChatSend.gs",
+    find: ".slice(job.logFrom).filter(",
+    replace: ".filter(",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_mailleak",
+    why: "結果寫出電郵",
+    file: "src/ChatSend.gs",
+    find: "(name && name.indexOf('@') === -1 ? name\n",
+    replace: "(name ? name\n",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_publishfail",
+    why: "發佈失敗而說成完成",
+    file: "src/ChatSend.gs",
+    find: "    return { ok: false, reply: '發佈公開連結失敗：",
+    replace: "    return { ok: true, reply: '發佈公開連結失敗：",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_busy",
+    why: "有未完成的工作仍然另開",
+    file: "src/ChatJob.gs",
+    find: "  if (old) return { ok: false,",
+    replace: "  if (false) return { ok: false,",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_joblog",
+    why: "結果沒有寫回紀錄",
+    file: "src/ChatJob.gs",
+    find: "    writeChatLogResult_(quarterId, row);\n    if (step.done) {",
+    replace: "    if (step.done) {",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_jobclear",
+    why: "做完的工作沒有除去",
+    file: "src/ChatJob.gs",
+    find: "    if (step.done) writeChatJobs_(quarterId, readChatJobs_(quarterId).slice(1));",
+    replace: "    if (step.done) { }",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_partial",
+    why: "還未寄完就寫已執行",
+    file: "src/ChatFlow.gs",
+    find: "(res.running ? CHAT_LOG_STATUS.PARTIAL : CHAT_LOG_STATUS.DONE)",
+    replace: "CHAT_LOG_STATUS.DONE",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_restore",
+    why: "還原批次沒有寫明不可以收回",
+    file: "src/ChatRestore.gs",
+    find: "      skip(r, '已經寄出或發佈，不可以收回');\n",
+    replace: "",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_planjob",
+    why: "核對之後沒有未完成的提示",
+    file: "src/ChatCommandRun.gs",
+    find: "{ job: describeChatJob_(q) }",
+    replace: "{ job: null }",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_recentjob",
+    why: "重新打開之後不可以繼續",
+    file: "src/ChatRestore.gs",
+    find: "{ job: describeChatJob_(String(quarterId || '').trim()), batches:",
+    replace: "{ job: null, batches:",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_uiloop",
+    why: "畫面沒有逐段做完",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "      await runChatJobs_(res);\n      await finishChatExecute_(res);\n      renderChatExecuted_(res);\n    });\n  }\n\n  /** 執行之後",
+    replace: "      await finishChatExecute_(res);\n      renderChatExecuted_(res);\n    });\n  }\n\n  /** 執行之後",
+    tests: ["tests/round125_ga_send.test.js"]
+  },
+  {
+    id: "z125_ga_uierr",
+    why: "中途出錯沒有〔繼續〕",
+    file: "src/ui/ScriptChatCommand.html",
+    find: ".concat(chatJobNodes_(res.job), chatResultNodes_(res))",
+    replace: ".concat(chatResultNodes_(res))",
+    tests: ["tests/round125_ga_send.test.js"]
   }
 ];
 

@@ -9,7 +9,7 @@
  *   會建立新一版的動作（儲存、接受調整），前面有任何一行不合格或有矛盾就不執行。
  *
  * ── 兩步確認 ──────────────────────────────────────────────────────
- *   會清除資料的動作，第一次只回覆影響和 4 位確認碼；第二次寫「內容=確認碼 1234」才執行。
+ *   會清除資料、寄出或發佈的動作，第一次只回覆影響和 4 位確認碼；第二次寫「內容=確認碼 1234」才執行。
  *   確認碼 30 分鐘後失效；期間資料有任何改變，亦失效。
  */
 
@@ -23,7 +23,10 @@ function chatFlowActions_() {
 }
 
 /** 要兩步確認的動作。 */
-function chatTwoStepActions_() { return [CHAT_ACTION.DISCARD, CHAT_ACTION.START_POINT, CHAT_ACTION.RESET, CHAT_ACTION.RESTORE]; }
+function chatTwoStepActions_() {
+  const A = CHAT_ACTION;
+  return [A.DISCARD, A.START_POINT, A.RESET, A.RESTORE, A.PUBLISH].concat(Object.keys(chatSendModes_()));
+}
 
 /** 這一行是不是輸入資料或改職事表（其餘是生成初稿、第 2 步的動作及查詢）。**純函式。** */
 function isChatDataRow_(row) {
@@ -55,10 +58,12 @@ function resolveChatFlowRow_(state, out, bad) {
 
 function resolveChatTwoStep_(state, out, content, bad) {
   const key = chatKey_(content);
+  const to = chatSendModes_()[out.action] ? String(out.fields[CHAT_FIELDS.NAME] || '').trim() : '';
   out.confirmCode = '';
   if (key.indexOf('確認碼') !== -1) {
     const m = /^確認碼\D*(\d{4})$/.exec(key);
     if (!m) return bad('看不懂「' + content + '」；要寫成「內容=確認碼 1234」');
+    if (to) return bad('寫確認碼的一次不用再寫姓名；收件人以取得確認碼時的為準');
     out.confirmCode = m[1];
     return out;
   }
@@ -75,6 +80,11 @@ function resolveChatTwoStep_(state, out, content, bad) {
     return out;
   }
   if (content) return bad('看不懂「' + content + '」；「' + out.action + '」第一次不用寫內容，第二次要寫「內容=確認碼 1234」');
+  if (chatSendModes_()[out.action]) {
+    const who = readChatSendNames_(out.action, to);
+    if (who.error) return bad(who.error);
+    out.param = who.names;
+  }
   return out;
 }
 
@@ -248,12 +258,14 @@ function planChatAccept_(state, r, done, ready, say, bad) {
 // 兩步確認
 // ─────────────────────────────────────────────────────────────────────
 
-/** 兩步動作的影響。回傳 {bad} 不可以做；{same} 沒有東西要做；否則 {what, lines}。**只讀。** */
+/** 兩步動作的影響。回傳 {bad} 不可以做；{same} 沒有東西要做；否則 {what, lines}，另可以有 secret（只用來計算確認碼的摘要）、data（執行時要用）。**只讀。** */
 function describeChatImpact_(state, action, param) {
   const A = CHAT_ACTION;
   if (action === A.DISCARD) return describeChatDiscard_(state);
   if (action === A.START_POINT) return describeChatStartPoint_(state, param);
   if (action === A.RESTORE) return describeChatRestore_(state, param);
+  if (action === A.PUBLISH) return describeChatPublish_(state);
+  if (chatSendModes_()[action]) return withSheetReadMemoKept_(function () { return describeChatSend_(state, action, param); });
   return describeChatReset_(state);
 }
 
@@ -318,7 +330,9 @@ function planChatTwoStep_(state, r, say, bad) {
   }
   const impact = describeChatImpact_(state, r.action, r.param);
   if (impact.bad) { bad(impact.bad, impact.lines); return; }
-  if (impact.same) { say(CHAT_STATUS.SAME, impact.same); return; }
+  if (impact.same) { say(CHAT_STATUS.SAME, impact.same, impact.lines); return; }
+  r.jobData = impact.data;
+  r.what = impact.what;
   r.dataHash = chatDataHash_(state, impact);
   if (pending && pending.dataHash !== r.dataHash) { bad('取得確認碼之後，資料有改變，確認碼已經失效；請由第一步再做一次'); return; }
   say(CHAT_STATUS.READY, pending ? '確認碼正確。執行之後會' + impact.what
@@ -330,7 +344,7 @@ function chatDataHash_(state, impact) {
   const has = state.versionNo >= 0;
   const context = has ? chatPlainContext_(state) : null;
   const sheet = has && findChatSuggestionSheet_(state.quarterId, state.versionNo);
-  return chatHash_(JSON.stringify([state.quarterId, state.versionNo, impact.what, impact.lines, getQuarterStage_(state.quarterId),
+  return chatHash_(JSON.stringify([state.quarterId, state.versionNo, impact.what, impact.lines, impact.secret || '', getQuarterStage_(state.quarterId),
     has ? [context.gridValues, context.gridTypeValues] : '',
     sheet ? readGridTextFromSheet_(sheet.getName(), state.timezone) : '',
     state.eligibility, state.roleRows, state.exclusionRows, state.unavailable, state.combined, state.choir, state.preAssign, state.weightRows]));
@@ -375,7 +389,7 @@ function runChatFlow_(quarterId, plan, log, failed) {
     }
     let res;
     try { res = runChatFlowRow_(quarterId, r); } catch (err) { res = { ok: false, reply: err.message }; }
-    r.done = res.ok ? (res.waiting ? CHAT_LOG_STATUS.WAITING : CHAT_LOG_STATUS.DONE) : CHAT_LOG_STATUS.FAILED;
+    r.done = res.ok ? (res.waiting ? CHAT_LOG_STATUS.WAITING : (res.running ? CHAT_LOG_STATUS.PARTIAL : CHAT_LOG_STATUS.DONE)) : CHAT_LOG_STATUS.FAILED;
     r.reply = chatOneLine_(res.reply);
     r.lines = res.lines || [];
     if (res.before) { r.before = res.before; r.added = res.added; }
@@ -387,19 +401,21 @@ function runChatFlow_(quarterId, plan, log, failed) {
   return stop;
 }
 
-/** 一個動作。回傳 {ok, reply, lines, versionNo（新一版）, waiting（等候確認）}。 */
+/** 一個動作。回傳 {ok, reply, lines, versionNo（新一版）, waiting（等候確認）, running（已登記，之後分段做）}。 */
 function runChatFlowRow_(quarterId, r) {
   const A = CHAT_ACTION;
   if (chatTwoStepActions_().indexOf(r.action) !== -1) {
     if (!r.confirmed) {
       const code = issueChatConfirm_(quarterId, r);
-      return { ok: true, waiting: true, lines: r.lines, reply: '仍未執行，甚麼都沒有改動。確認碼是 ' + code + '（30 分鐘內有效）。看過影響，確定要做，就用新的一批寫：'
+      return { ok: true, waiting: true, lines: r.lines, reply: '仍未執行，甚麼都沒有改動。影響：' + r.what + '。確認碼是 ' + code + '（30 分鐘內有效）。看過影響，確定要做，就用新的一批寫：'
         + r.action + '｜內容=確認碼 ' + code };
     }
     CacheService.getScriptCache().remove(chatConfirmCacheKey_(quarterId, r.action));   // 一個確認碼只可以用一次
     if (r.action === A.DISCARD) return { ok: true, reply: discardSuggestion_(quarterId).message };
     if (r.action === A.START_POINT) return runChatStartPoint_(quarterId, r.param);
     if (r.action === A.RESTORE) return runChatRestore_(quarterId, r.param);
+    if (r.action === A.PUBLISH) return runChatPublish_(quarterId);
+    if (chatSendModes_()[r.action]) return startChatJob_(quarterId, r, r.jobData, '已確認，開始寄出');
     const res = quarterResetExecute_locked_(quarterId, QUARTER_RESET_CONFIRM_TEXT);
     return res.ok ? { ok: true, reply: '整季重設已經完成，這一季回到未生成初稿' } : { ok: false, reply: '整季重設失敗：' + res.error };
   }

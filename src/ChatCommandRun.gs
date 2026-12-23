@@ -15,7 +15,7 @@ const CHAT_LOG_TITLES_TC = ['批次', '季度', '編號', '動作', '姓名', '�
   '狀態', '系統回覆', '改動之前的值', '新增紀錄的編號', '時間', '內容摘要（核對重複用）'];
 
 /** 紀錄的狀態。不合格、有矛盾、不用改和核對結果的用字相同（`CHAT_STATUS_TEXT`）。 */
-const CHAT_LOG_STATUS = { RUNNING: '執行中', DONE: '已執行', FAILED: '失敗', STOPPED: '未執行', WAITING: '等候確認' };
+const CHAT_LOG_STATUS = { RUNNING: '執行中', DONE: '已執行', FAILED: '失敗', STOPPED: '未執行', WAITING: '等候確認', PARTIAL: '未完成' };
 
 /** 一格最多 50,000 字；超過就放不下，還原時亦不可以靠它。 */
 const CHAT_LOG_CELL_LIMIT = 45000;
@@ -292,7 +292,7 @@ function describeChatPlan_(quarterId, plan) {
 function apiChatCommandPlan(quarterId, text) {
   assertWebAppRequestAllowed_('apiChatCommandPlan');
   const q = String(quarterId || '').trim();
-  return describeChatPlan_(q, buildChatPlan_(q, text).plan);
+  return Object.assign(describeChatPlan_(q, buildChatPlan_(q, text).plan), { job: describeChatJob_(q) });
 }
 
 /**
@@ -301,7 +301,7 @@ function apiChatCommandPlan(quarterId, text) {
  * @param {string} text 使用者貼上的文字（和核對時相同）
  * @param {string} fingerprint 核對結果的指紋
  * @param {{generateAnyway: boolean}} options generateAnyway＝仍有未處理的指令，使用者選擇照樣生成
- * @returns {Object} `describeChatPlan_()` 的內容，加 ok、executed、message；生成初稿時加 generate（`apiGenerateDraftExecute()` 的結果）
+ * @returns {Object} `describeChatPlan_()` 的內容，加 ok、executed、message、job（未完成的工作，要再呼叫 `apiChatJobContinue()`）；生成初稿時加 generate（`apiGenerateDraftExecute()` 的結果）
  */
 function apiChatCommandExecute(quarterId, text, fingerprint, options) {
   assertWebAppRequestAllowed_();
@@ -316,7 +316,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   const built = buildChatPlan_(quarterId, text);
   const plan = built.plan;
   const answer = function (ok, executed, message, extra) {
-    return Object.assign(describeChatPlan_(quarterId, plan), { ok: ok, executed: executed, message: message }, extra || {});
+    return Object.assign(describeChatPlan_(quarterId, plan), { ok: ok, executed: executed, message: message, job: describeChatJob_(quarterId) }, extra || {});
   };
   const refuse = function (what, actions) { return answer(false, false, buildThreePartMessage_(what, '甚麼都沒有執行。', actions)); };
   if (!fingerprint || plan.fingerprint !== fingerprint) return refuse('核對之後，指令或系統的資料有改動。', ['請重新按〔核對〕，看過結果再執行']);
@@ -341,7 +341,8 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
       notes: failed ? '在「' + failed.label + '」停止：' + failed.what : '' });
     const waiting = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.WAITING; }).length;
     if (waiting > 0) return answer(true, true, '仍未執行，甚麼都沒有改動。請看清楚下面的影響；確定要做，就按結果寫的方法，用確認碼再貼一次。');
-    if (!failed) return answer(true, true, '已執行 ' + done + ' 項。');
+    const partial = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.PARTIAL; }).length;
+    if (!failed) return answer(true, true, '已執行 ' + done + ' 項。' + (partial ? '另有 ' + partial + ' 項要分段做，還未完成。' : ''));
     return answer(false, true, buildThreePartMessage_('「' + failed.label + '」執行失敗：' + failed.what,
       done > 0 ? '已完成 ' + done + ' 項，其餘 ' + (ready.length - done) + ' 項沒有執行。' : '沒有任何一項完成。',
       ['看清楚下面每一行的狀態', '未做的，請 AI 用新的批次編號再寫一次']));

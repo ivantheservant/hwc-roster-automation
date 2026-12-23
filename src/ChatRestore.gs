@@ -67,6 +67,10 @@ function planChatRestore_(state, batchId) {
       skip(r, '這個動作不可以還原');
       return;
     }
+    if ([CHAT_LOG_STATUS.DONE, CHAT_LOG_STATUS.PARTIAL].indexOf(r.status) !== -1 && (chatSendModes_()[r.action] || r.action === CHAT_ACTION.PUBLISH)) {
+      skip(r, '已經寄出或發佈，不可以收回');
+      return;
+    }
     if (!r.before && !r.added) return;
     let changed;
     try {
@@ -230,7 +234,7 @@ function buildChatRestoreText_(state, batchId) {
 /**
  * 最近的批次（最新在前）。**只讀。**
  * @param {string} quarterId 季度 ID
- * @returns {{batches: {id: string, executedAt: string, summary: string, canRestore: boolean, note: string}[]}}
+ * @returns {{job: ?Object, batches: {id: string, executedAt: string, summary: string, canRestore: boolean, note: string}[]}}
  */
 function apiListChatBatches(quarterId) {
   assertWebAppRequestAllowed_('apiListChatBatches');
@@ -241,7 +245,7 @@ function apiListChatBatches(quarterId) {
     const m = r.status === CHAT_LOG_STATUS.DONE && r.action === CHAT_ACTION.RESTORE ? /^已還原批次 ([^：]+)/.exec(r.reply) : null;
     if (m) restored[m[1]] = r.executedAt;
   });
-  return { batches: Object.keys(all).slice(-CHAT_STATE_RECENT_BATCHES).reverse().map(function (id) {
+  return { job: describeChatJob_(String(quarterId || '').trim()), batches: Object.keys(all).slice(-CHAT_STATE_RECENT_BATCHES).reverse().map(function (id) {
     const b = all[id];
     const by = {};
     b.rows.forEach(function (r) { by[r.status] = (by[r.status] || 0) + 1; });

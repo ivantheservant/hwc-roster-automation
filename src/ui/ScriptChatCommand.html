@@ -6,6 +6,7 @@
    * 同工在 Gemini 和 AI 助手對話，把 AI 寫好的指令貼到這裏；系統先核對（只讀），按〔執行 N 項〕才寫入。
    *   ・〔複製現況〕：給 AI 看的現況資料（伺服器產生，沒有電郵、連結及編號）
    *   ・改動了文字 ⇒ 一定要重新核對（伺服器另外用指紋再核對一次）
+   *   ・寄出、產生 PDF ⇒ 要分段做：伺服器登記工作，這裏逐段呼叫直至完成；中途關了頁面，再打開可以繼續
    *   ・「生成初稿」⇒ 沿用第 1 步〔生成〕的確認窗、進度窗及結果窗（見 ScriptZone1.html 的 `generateRunner_`）
    */
 
@@ -59,11 +60,50 @@
     runAction('讀取最近的批次', async () => {
       const r = await callServer('apiListChatBatches', currentQuarterId);
       clear(box);
+      chatJobNodes_(r.job).forEach((x) => box.appendChild(x));
       if (r.batches.length === 0) box.appendChild(para('這一季未執行過指令。'));
       r.batches.forEach((b) => box.appendChild(make('div', { className: 'vio-row' }, [
         make('span', { text: b.id + '｜' + b.executedAt + '｜' + b.summary + (b.note ? '｜' + b.note : '') + '　' }),
         b.canRestore ? button('還原', () => askChatRestore_(b.id), 'secondary') : null])));
     });
+  }
+
+  /** 有未完成的工作 ⇒ 提示及〔繼續未完成的指令〕。 */
+  function chatJobNodes_(job) {
+    if (!job) return [];
+    return [make('div', { className: 'warnbox' }, [
+      make('div', { text: '批次 ' + job.batch + ' 的「' + job.action + '」還未完成' + (job.progress ? '：' + job.progress : '。') }),
+      button('繼續未完成的指令', () => resumeChatJobs_(job), 'secondary')])];
+  }
+
+  function resumeChatJobs_(job) {
+    const quarterId = currentQuarterId;
+    runAction('繼續未完成的指令', async () => {
+      const res = { quarterId: quarterId, executed: true, ok: true, message: '', rows: [], batches: [], missing: [], job: job };
+      await runChatJobs_(res);
+      await finishChatExecute_(res);
+      renderChatExecuted_(res);
+    });
+  }
+
+  /** 逐段做到完成；每段的結果寫回 res.rows。中途出錯 ⇒ 照樣顯示已完成的部分，之後可以繼續。 */
+  async function runChatJobs_(res) {
+    if (!res.job) return;
+    let step = { done: false, message: res.job.progress };
+    while (!step.done) {
+      busyShow('執行「' + res.job.action + '」', step.message || '要分段做，請不要關閉這一頁。');
+      try { step = await callServerMutating('apiChatJobContinue', res.quarterId); } catch (err) {
+        res.ok = false;
+        res.message = '中途停止：' + ((err && err.message) || err) + '\n已完成的部分有紀錄；可以按〔繼續未完成的指令〕再做。';
+        return;
+      }
+      const at = res.rows.filter((r) => r.batch === step.row.batch && r.no === step.row.no)[0];
+      if (at) Object.assign(at, step.row); else res.rows.push(Object.assign({ status: 'READY', nameTC: '' }, step.row));
+    }
+    res.job = null;
+    const done = res.rows.filter((r) => r.statusText === '已執行').length;
+    res.ok = res.rows.every((r) => r.statusText !== '失敗' && r.statusText !== '未執行');
+    res.message = res.ok ? '已執行 ' + done + ' 項。' : '有指令未能完成，請看清楚下面每一行的狀態。';
   }
 
   /** 〔還原〕：先列出會還原和不會還原的項目，確認之後才執行。 */
@@ -142,6 +182,7 @@
     const n = chatNodes_;
     const plan = chat_.plan;
     clear(n.result);
+    chatJobNodes_(plan && plan.job).forEach((x) => n.result.appendChild(x));
     const ready = plan ? plan.count.READY : 0;
     n.run.textContent = ready > 0 ? '執行 ' + ready + ' 項' : '執行';
     n.run.disabled = ready === 0;
@@ -230,6 +271,7 @@
     if (plan.isGenerate) { askChatGenerate_(plan); return; }
     runAction('執行指令', async () => {
       const res = await callServerMutating('apiChatCommandExecute', plan.quarterId, chat_.text, plan.fingerprint, {});
+      await runChatJobs_(res);
       await finishChatExecute_(res);
       renderChatExecuted_(res);
     });
@@ -247,7 +289,7 @@
     const note = make('div');
     openModal(res.ok ? '指令已經執行' : (res.executed ? '有指令未能完成' : '沒有執行'), [
       make('div', { text: res.message, className: res.ok ? 'ok-head' : 'warnbox' })
-    ].concat(chatResultNodes_(res)).concat([
+    ].concat(chatJobNodes_(res.job), chatResultNodes_(res)).concat([
       res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
       note
     ]), [buildChatCopyResultButton_(res, note), button('知道了', () => refreshLikeButton(), 'secondary')]);

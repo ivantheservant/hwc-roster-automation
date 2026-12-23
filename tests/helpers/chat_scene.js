@@ -9,7 +9,7 @@ const { buildUnavailableScene } = require('./unavailable_scene.js');
 const { seedSheet } = require('./mock_sheets_realistic.js');
 
 const CHAT_FILES = ['WebAppExclusions.gs', 'WebAppRoles.gs', 'WebAppEligibility.gs', 'EligibilitySheetEditor.gs', 'WebAppWeightEdit.gs',
-  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs'];
+  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs', 'ChatSend.gs', 'ChatJob.gs'];
 
 function buildChatScene(opts) {
   opts = opts || {};
@@ -22,6 +22,10 @@ function buildChatScene(opts) {
   g.Utilities.DigestAlgorithm = { SHA_256: 'SHA_256' };
   g.Utilities.Charset = { UTF_8: 'UTF_8' };
   g.Utilities.computeDigest = (algo, input) => Array.from(require('crypto').createHash('sha256').update(Buffer.from(String(input), 'utf8')).digest());
+  // 未完成的工作記在 Script Properties：真的存取
+  sc.props = {};
+  g.PropertiesService = { getScriptProperties: () => ({
+    getProperty: (k) => (sc.props[k] === undefined ? null : sc.props[k]), setProperty: (k, v) => { sc.props[k] = String(v); }, deleteProperty: (k) => { delete sc.props[k]; } }) };
   const headerOf = (name) => { const sh = sc.ss.getSheetByName(name); return sh.getRange(2, 1, 1, sh.getLastColumn()).getValues()[0]; };
   const append = (name, rows) => sc.appendRows(sc.ss, name, headerOf(name), rows);
   const N = C.NAME_MAPPING;
