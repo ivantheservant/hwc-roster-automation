@@ -41,7 +41,7 @@ const open = async (sc, opts) => { const e = makeUi(sc, opts); e.q('openChatInbo
     check('★★★★★★ 預設是關閉，寫明未檢查過', e.title() === 'AI 助手自動收件' && /狀態：關閉，系統不會自動讀取交收資料夾/.test(e.body()) && /最後檢查時間：未檢查過/.test(e.body()) && /現況文件：\n未建立/.test(e.body()), e.body());
     sc.drop(sc.batch([ADD, '名單－加入｜姓名=沒有這個人｜崗位=領詩']), { name: '職事表指令 甲' });
     await e.press('現在檢查一次');
-    check('★★★★★★〔現在檢查一次〕：同一個視窗顯示結果，關閉時亦可以用', /處理了 1 項。「職事表現況」已更新。/.test(e.body()) && /狀態：關閉/.test(e.body()) && /職事表指令 甲\nB1|職事表指令 甲\n批次 B1\n2099T1\n需要處理/.test(e.body()), e.body());
+    check('★★★★★★〔現在檢查一次〕：同一個視窗顯示結果，關閉時亦可以用', /處理了 1 項。「職事表現況」已更新。/.test(e.body()) && /狀態：關閉/.test(e.body()) && /｜批次 B1｜2099T1｜需要處理\n檔案：職事表指令 甲。已執行 1 項；不合格 1 項/.test(e.body()), e.body());
     const links = e.node('modalBody').flatten().filter((n) => n.tagName === 'A').map((a) => a.textContent + '|' + a.href);
     same('★★★★★★ 交收資料夾及現況文件的連結', [links.length, links[1]], [2, '開啟「職事表現況」|https://docs.google.com/document/d/' + sc.props.CHAT_STATUS_DOC_ID + '/edit']);
     check('★★★★★ 最後檢查時間及所用秒數', /最後檢查時間：\d{4}-\d\d-\d\d \d\d:\d\d:\d\d（用了 [\d.]+ 秒）　處理了 1 項/.test(e.body()), e.body());

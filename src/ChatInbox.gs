@@ -362,6 +362,9 @@ function finishChatInboxBatch_(rec, error) {
   else if (has([L.WAITING])) rec.status = S.WAITING;
   else rec.status = has([CHAT_STATUS_TEXT.BAD, CHAT_STATUS_TEXT.CONFLICT]) ? S.OPEN : S.DONE;
   if (error) rec.note = error;
+  const bad = [CHAT_STATUS_TEXT.BAD, CHAT_STATUS_TEXT.CONFLICT].map(function (s) { return { name: s, count: rows.filter(function (r) { return r.status === s; }).length }; })
+    .filter(function (x) { return x.count > 0; }).map(function (x) { return x.name + ' ' + x.count + ' 項'; }).join('、');
+  if (bad && rec.note.indexOf(bad) === -1) rec.note = rec.note.replace(/。$/, '') + '；' + bad;
   writeChatInboxLog_(rec);
   const source = '指令來自檔案「' + rec.fileName + '」' + (rec.logBatch === rec.batch ? '' : '；檔案內的批次編號是 ' + rec.batch + '，這一季已經用過，所以紀錄寫作 ' + rec.logBatch);
   let failed = '';

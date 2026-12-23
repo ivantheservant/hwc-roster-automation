@@ -419,13 +419,9 @@
 
     nodes.push(sectionTitle('最近 10 個批次的結果'));
     if (v.recent.length === 0) nodes.push(para('（沒有）', 'muted'));
-    else {
-      const table = make('table', { className: 'mine z5-table' });
-      const row = (tag, cells) => { const tr = make('tr'); cells.forEach((c) => tr.appendChild(make(tag, { text: c }))); table.appendChild(tr); };
-      row('th', ['時間', '檔案', '批次', '季度', '結果', '說明']);
-      v.recent.forEach((r) => row('td', [r.at, r.file, r.batch, r.quarterId, r.status, r.note]));
-      nodes.push(table);
-    }
+    v.recent.forEach((r) => nodes.push(make('div', { className: 'vio-row' }, [
+      make('div', { text: [r.at, r.batch, r.quarterId, r.status].filter(Boolean).join('｜'), className: 'strong' }),
+      make('div', { text: '檔案：' + r.file + (r.note ? '。' + r.note : ''), className: 'muted' })])));
     openModal('AI 助手自動收件', nodes, [button('返回', () => closeModal(), 'secondary')]);
   }
 

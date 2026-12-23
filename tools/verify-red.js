@@ -21494,16 +21494,16 @@ const MUTATIONS = [
     id: "z126_hc_scrub",
     why: "整份沒有清走電郵、長編號",
     file: "src/ChatStatusDoc.gs",
-    find: "    return scrubChatText_([\n",
-    replace: "    return String([\n",
+    find: "text: scrubChatText_([\n",
+    replace: "text: String([\n",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
   {
     id: "z126_hc_warn",
     why: "沒有寫「不要修改」",
     file: "src/ChatStatusDoc.gs",
-    find: "'最後更新時間｜' + nowTimestamp_(), CHAT_STATUS_WARNING_TEXT,",
-    replace: "'最後更新時間｜' + nowTimestamp_(),",
+    find: "'yyyy-MM-dd HH:mm:ss'), CHAT_STATUS_WARNING_TEXT,",
+    replace: "'yyyy-MM-dd HH:mm:ss'),",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
   {
@@ -21913,6 +21913,38 @@ const MUTATIONS = [
     find: "          if (res.mailNote) el('modalBody')",
     replace: "          if (false) el('modalBody')",
     tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z126_he_dirty",
+    why: "欠了的季度下次沒有補上",
+    file: "src/ChatStatusDoc.gs",
+    find: "    if (built.skipped.length) store.setProperty(CHAT_STATUS_DIRTY_PROP, '1');\n",
+    replace: "",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_he_until",
+    why: "時間上限沒有由整次執行開始計",
+    file: "src/ChatStatusDoc.gs",
+    find: "(runStarted || started) + CHAT_STATUS_FILL_MS",
+    replace: "started + CHAT_STATUS_FILL_MS",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_he_time",
+    why: "文件寫完成時間，令人以為之前的改動都包括在內",
+    file: "src/ChatStatusDoc.gs",
+    find: "Utilities.formatDate(new Date(started), timezone, 'yyyy-MM-dd HH:mm:ss')",
+    replace: "nowTimestamp_()",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z126_he_bad",
+    why: "結果沒有寫有多少項不合格",
+    file: "src/ChatInbox.gs",
+    find: "  if (bad && rec.note.indexOf(bad) === -1) rec.note",
+    replace: "  if (false) rec.note",
+    tests: ["tests/round126_hd_screen.test.js"]
   }
 ];
 
