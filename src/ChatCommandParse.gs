@@ -1,0 +1,193 @@
+/**
+ * 第一百二十三輪批次 EA 組：〔貼上指令〕第一步——由任意文字抽出指令，並核對是否完整。
+ *
+ * 同工用 Gemini 等 AI 把要做的事寫成固定格式的指令，連同整個 AI 回覆一併貼上：
+ *
+ *   #指令｜B1｜2030T1｜操作者=某同工
+ *   1｜名單－加入｜姓名=李乙｜崗位=錄影｜原文=乙可以幫手錄影
+ *   #完｜B1｜最後編號 1
+ *
+ * ⚠️ AI 會漏行、寫錯行數，所以完整性一定由這裏核對；有任何一項不對，整批不可以執行，不可以只做讀得到的行。
+ * 這個檔案只處理文字，不讀試算表；內容是否正確由 `ChatCommand.gs` 核對。
+ */
+
+/** 指令一行可以有的項目。其他名稱一律當作看不懂，不可以猜。 */
+const CHAT_FIELDS = { NAME: '姓名', POST: '崗位', DATE: '日期', WAS: '原本', CONTENT: '內容', SOURCE_TEXT: '原文' };
+
+const CHAT_ACTION = {
+  LIST_ADD: '名單－加入', LIST_REMOVE: '名單－移除',
+  UNAV_ADD: '不能服侍－加入', UNAV_CANCEL: '不能服侍－取消',
+  EXCL_ADD: '暫時不做－加入', EXCL_LIFT: '暫時不做－解除',
+  ROLE_ADD: '身分－加入', ROLE_LIFT: '身分－解除',
+  PREASSIGN: '預先安排', CHOIR: '詩班獻詩', COMBINED: '合堂主日', WEIGHT: '排表偏好', GENERATE: '生成初稿'
+};
+
+/** 這些字眼出現在動作名稱裏，就是想改規則或系統設定。 */
+const CHAT_FORBIDDEN_ACTION_WORDS = ['規則', '設定', '權限', '系統', '觸發', '測試模式', '範本', 'config', 'setting', 'rule'];
+
+const CHAT_FORBIDDEN_ACTION_TEXT = '指令不可以更改規則或系統設定，請聯絡系統管理員';
+const CHAT_UNSUPPORTED_ACTION_TEXT = '這個動作仍未支援，請在幹事介面做';
+const CHAT_COPY_AGAIN_TEXT = '請回到 AI 的回覆，由「#指令」複製到「#完」，再貼一次；仍然不對，就請 AI 重新寫一次這一批';
+
+/** 比較用：全形轉半形、去掉零闊度字元及所有空白、英文轉小寫。**純函式。** */
+function chatKey_(text) {
+  return normalizeIdInput_(text).replace(/\s+/g, '').toLowerCase();
+}
+
+/** 一行文字：去掉行首行尾的空白、引用記號、粗體及程式碼記號。**純函式。** */
+function cleanChatLine_(line) {
+  return String(line === null || line === undefined ? '' : line).replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+    .replace(/^[\s>*`]+/, '').replace(/[\s*`]+$/, '');
+}
+
+/** 動作名稱：各種橫線一律當作「－」，去掉空白。**純函式。** */
+function normalizeChatAction_(text) {
+  return String(text || '').replace(/[-－—–−‐‑﹣]/g, '－').replace(/\s+/g, '');
+}
+
+/**
+ * 一行指令的內容（編號之後的部分）。**純函式。**
+ * @param {number} no 編號
+ * @param {string[]} parts 以「｜」分開的各段（第一段是動作）
+ * @returns {{no: number, action: string, fields: Object.<string, string>, error: string}}
+ */
+function parseChatRow_(no, parts) {
+  const out = { no: no, action: normalizeChatAction_(parts[0]), fields: {}, error: '' };
+  const known = Object.keys(CHAT_FIELDS).map(function (k) { return CHAT_FIELDS[k]; });
+  let last = '';
+  parts.slice(1).forEach(function (part) {
+    if (part.trim() === '') return;
+    const m = /^\s*([^=＝]+?)\s*[=＝]([\s\S]*)$/.exec(part);
+    const name = m ? m[1].replace(/\s+/g, '') : '';
+    if (m && known.indexOf(name) !== -1) {
+      if (Object.prototype.hasOwnProperty.call(out.fields, name)) out.error = out.error || '「' + name + '」寫了兩次';
+      out.fields[name] = m[2].trim();
+      last = name;
+      return;
+    }
+    // 原文是照抄別人的說話，裏面可以有「｜」；其他項目不可以
+    if (last === CHAT_FIELDS.SOURCE_TEXT) { out.fields[last] += '｜' + part.trim(); return; }
+    out.error = out.error || '看不懂「' + part.trim() + '」這一段';
+  });
+  return out;
+}
+
+/**
+ * 由任意文字抽出全部指令批次，並核對每一批是否完整。**純函式。**
+ * @param {string} text 使用者貼上的文字
+ * @returns {{id: string, quarterId: string, operator: string, rows: Object[], error: string}[]}
+ *   error 有字 ⇒ 整批不可以執行
+ */
+function extractChatBatches_(text) {
+  const batches = [];
+  let open = null;
+  const close = function (error) {
+    if (open && error && !open.error) open.error = error;
+    open = null;
+  };
+  const start = function (id) {
+    const b = { id: id, quarterId: '', operator: '', rows: [], error: '' };
+    batches.push(b);
+    return b;
+  };
+  String(text || '').split(/\r\n|\r|\n/).forEach(function (raw) {
+    const line = cleanChatLine_(raw);
+    if (line === '') return;
+    const parts = line.split(/[｜|]/);
+    const head = parts[0].replace(/\s+/g, '').replace(/^＃/, '#');
+    if (head === '#指令') {
+      close('欠「#完」這一行，可能未複製完整');
+      open = start(normalizeIdInput_(parts[1]).toUpperCase());
+      open.quarterId = normalizeIdInput_(parts[2]).toUpperCase();
+      const op = /[=＝]([\s\S]*)$/.exec(parts.slice(3).join('｜'));
+      open.operator = op ? op[1].trim() : '';
+      if (!open.id) open.error = '「#指令」這一行沒有批次編號';
+      else if (!open.quarterId) open.error = '「#指令」這一行沒有季度';
+      return;
+    }
+    if (head === '#完') {
+      const id = normalizeIdInput_(parts[1]).toUpperCase();
+      if (!open) { start(id).error = '欠「#指令」這一行，可能未複製完整'; return; }
+      if (!open.error) open.error = checkChatBatchEnd_(open, id, normalizeIdInput_(parts.slice(2).join(' ')));
+      close('');
+      return;
+    }
+    if (!open) return;   // 指令以外的文字不理會
+    const no = /^\s*(\d+)\s*[.、)]?\s*$/.exec(normalizeIdInput_(parts[0]));
+    if (!no || parts.length < 2) {
+      if (!open.error) open.error = '中間有一行看不懂：「' + line.slice(0, 40) + '」';
+      return;
+    }
+    open.rows.push(parseChatRow_(Number(no[1]), parts.slice(1)));
+  });
+  close('欠「#完」這一行，可能未複製完整');
+
+  const seen = {};
+  batches.forEach(function (b) {
+    if (b.error || !b.id) return;
+    if (seen[b.id]) b.error = '批次編號 ' + b.id + ' 在貼上的文字中出現多過一次，只處理第一次';
+    seen[b.id] = true;
+  });
+  return batches;
+}
+
+/**
+ * 「#完」這一行和前面的行是否吻合。**純函式。**
+ * @param {Object} batch 批次
+ * @param {string} endId 「#完」寫的批次編號
+ * @param {string} endText 「最後編號 4」（已轉半形）
+ * @returns {string} 不對的地方；空字串＝完整
+ */
+function checkChatBatchEnd_(batch, endId, endText) {
+  if (endId !== batch.id) {
+    return '批次編號前後不同：「#指令」是 ' + batch.id + '，「#完」是 ' + (endId || '（沒有寫）');
+  }
+  const m = /最後編號\D*(\d+)/.exec(endText);
+  if (!m) return '「#完」這一行沒有寫最後編號';
+  const last = Number(m[1]);
+  const count = {};
+  let max = last;
+  batch.rows.forEach(function (r) { count[r.no] = (count[r.no] || 0) + 1; max = Math.max(max, r.no); });
+  const missing = [];
+  for (let n = 1; n <= Math.min(max, 500); n++) if (!count[n]) missing.push(n);
+  if (missing.length > 0) return '欠第 ' + missing.join('、') + ' 行';
+  const twice = Object.keys(count).filter(function (n) { return count[n] > 1 || Number(n) === 0; });
+  if (twice.length > 0) return '編號 ' + twice.join('、') + ' 重複或不正確';
+  if (last !== batch.rows.length) return '最後編號寫 ' + last + '，但實際有 ' + batch.rows.length + ' 行';
+  if (last === 0) return '這一批沒有任何指令';
+  batch.rows.sort(function (a, b) { return a.no - b.no; });
+  return '';
+}
+
+/**
+ * 日期項目。只收 yyyy-MM-dd，不猜其他寫法。**純函式。**
+ * @param {string} text 「2030-02-03」「2030-02-03至2030-02-10」「2030-02-03起」，幾段用「、」分開
+ * @param {string} timezone 時區
+ * @returns {{error: string, spans: {from: string, to: string, open: boolean, single: boolean}[]}}
+ *   open＝寫了「起」（沒有結束日）；single＝只寫了一日
+ */
+function parseChatDates_(text, timezone) {
+  const spans = [];
+  let error = '';
+  const day = function (s) {
+    const p = parseOfficerDateInput_(s.trim(), timezone);
+    const real = p.ok && new Date(p.dateStr + 'T00:00:00Z');
+    if (!real || isNaN(real.getTime()) || real.toISOString().slice(0, 10) !== p.dateStr) {
+      error = error || '日期「' + s.trim() + '」看不懂，要寫成 2030-02-03 這種格式';
+      return '';
+    }
+    return p.dateStr;
+  };
+  normalizeIdInput_(text).split(/[、,;；]/).forEach(function (piece) {
+    if (piece.trim() === '') return;
+    const ends = piece.split(/至|到|~/);
+    if (ends.length > 2) { error = error || '日期「' + piece.trim() + '」看不懂'; return; }
+    const open = ends.length === 1 && /起$/.test(ends[0].trim());
+    const from = day(ends[0].trim().replace(/起$/, ''));
+    const to = ends.length === 2 ? day(ends[1]) : (open ? '' : from);
+    if (error) return;
+    if (to && from > to) { error = '日期「' + piece.trim() + '」的開始比結束遲'; return; }
+    spans.push({ from: from, to: to, open: open, single: ends.length === 1 && !open });
+  });
+  return { error: error, spans: error ? [] : spans };
+}

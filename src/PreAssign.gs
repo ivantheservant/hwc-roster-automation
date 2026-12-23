@@ -119,6 +119,16 @@ function buildPreAssignBlockedLookup_(quarterId, timezone) {
   } catch (err) {
     log_('WARN', 'buildPreAssignBlockedLookup_ 讀不到合堂設定，當作沒有合堂：' + err.message);
   }
+  return buildPreAssignBlockedOf_(combinedByDate, specialByDate);
+}
+
+/**
+ * 第一百二十三輪批次 EA 組：由 `buildPreAssignBlockedLookup_()` 抽出——〔貼上指令〕要用「執行之後」的合堂設定判斷。**純函式。**
+ * @param {Object.<string, string>} combinedByDate 主日 → 合堂種類
+ * @param {Object.<string, Object>} specialByDate `buildSpecialSundayByDate_()` 的結果
+ * @returns {function(string, string): string}
+ */
+function buildPreAssignBlockedOf_(combinedByDate, specialByDate) {
   return function (serviceDate, postId) {
     if (combinedByDate[serviceDate]) return '合堂';
     const sp = specialByDate[serviceDate];
@@ -192,13 +202,17 @@ function apiSavePreAssignments(quarterId, cells) {
   });
 }
 
-function savePreAssignments_locked_(quarterId, cells) {
-  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
-  const posts = readPreAssignPosts_();
-  const postIds = posts.map(function (p) { return p.postId; });
-  const dates = readServiceDatesNormalized_(quarterId, timezone).map(function (d) { return d.serviceDate; });
-  const blockedOf = buildPreAssignBlockedLookup_(quarterId, timezone);
-  const people = readPersonNameIndex_();
+/**
+ * 核對要儲存的格。**純函式。**〔預先安排領詩、司琴〕的儲存及〔貼上指令〕共用（第一百二十三輪批次 EA 組抽出）。
+ * @param {Object[]} cells 每項 {serviceDate, postId, slotIndex, personId, freeText}
+ * @param {{postIds: string[], dates: string[], people: Object.<string, string>, blockedOf: function(string, string): string}} known
+ * @returns {{wanted: Object[], bad: string[]}} wanted＝整理好而合格的格；bad＝不合格的說明
+ */
+function checkPreAssignCells_(cells, known) {
+  const postIds = known.postIds;
+  const dates = known.dates;
+  const people = known.people;
+  const blockedOf = known.blockedOf;
   const bad = [];
   const wanted = (Array.isArray(cells) ? cells : []).map(function (c) {
     return {
@@ -218,6 +232,18 @@ function savePreAssignments_locked_(quarterId, cells) {
     }
     return true;
   });
+  return { wanted: wanted, bad: bad };
+}
+
+function savePreAssignments_locked_(quarterId, cells) {
+  const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
+  const posts = readPreAssignPosts_();
+  const postIds = posts.map(function (p) { return p.postId; });
+  const dates = readServiceDatesNormalized_(quarterId, timezone).map(function (d) { return d.serviceDate; });
+  const blockedOf = buildPreAssignBlockedLookup_(quarterId, timezone);
+  const checked = checkPreAssignCells_(cells, { postIds: postIds, dates: dates, people: readPersonNameIndex_(), blockedOf: blockedOf });
+  const bad = checked.bad;
+  const wanted = checked.wanted;
   if (bad.length > 0) {
     return { ok: false, changed: 0, message: buildThreePartMessage_('有 ' + bad.length + ' 格不可以填：' + bad.join('、'),
       '甚麼都沒有寫入。', ['按〔重新整理〕再開一次這個畫面']) };

@@ -18441,6 +18441,334 @@ const MUTATIONS = [
     find: "}, limitMs);",
     replace: "}, 2147483647);",
     tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z123_ea_missing",
+    why: "欠一行仍然當作完整",
+    file: "src/ChatCommandParse.gs",
+    find: "if (missing.length > 0) return '欠第 '",
+    replace: "if (false) return '欠第 '",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_noend",
+    why: "欠「#完」仍然當作完整",
+    file: "src/ChatCommandParse.gs",
+    find: "  close('欠「#完」這一行，可能未複製完整');\n\n",
+    replace: "  close('');\n\n",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_nostart",
+    why: "欠「#指令」不理會",
+    file: "src/ChatCommandParse.gs",
+    find: "if (!open) { start(id).error",
+    replace: "if (!open) { return; start(id).error",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_count",
+    why: "最後編號和行數不同仍然接受",
+    file: "src/ChatCommandParse.gs",
+    find: "if (last !== batch.rows.length)",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_endid",
+    why: "批次編號前後不同仍然接受",
+    file: "src/ChatCommandParse.gs",
+    find: "if (endId !== batch.id)",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_dupno",
+    why: "編號重複仍然接受",
+    file: "src/ChatCommandParse.gs",
+    find: "if (twice.length > 0)",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_garbage",
+    why: "中間看不懂的一行靜靜略過",
+    file: "src/ChatCommandParse.gs",
+    find: "if (!open.error) open.error = '中間有一行看不懂",
+    replace: "if (false) open.error = '中間有一行看不懂",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_dupbatch",
+    why: "同一批次編號出現兩次，兩次都執行",
+    file: "src/ChatCommandParse.gs",
+    find: "if (seen[b.id]) b.error",
+    replace: "if (false) b.error",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_half",
+    why: "不認得半形分隔符號",
+    file: "src/ChatCommandParse.gs",
+    find: "line.split(/[｜|]/)",
+    replace: "line.split(/[｜]/)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_realdate",
+    why: "不存在的日期（2 月 30 日）照樣接受",
+    file: "src/ChatCommandParse.gs",
+    find: "|| real.toISOString().slice(0, 10) !== p.dateStr",
+    replace: "",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_twicefield",
+    why: "同一項目寫兩次，用最後一個",
+    file: "src/ChatCommandParse.gs",
+    find: "out.error = out.error || '「' + name",
+    replace: "out.error = '' && '「' + name",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_quarter",
+    why: "季度不同仍然處理",
+    file: "src/ChatCommand.gs",
+    find: "if (!b.error && b.quarterId !== String(state.quarterId).toUpperCase())",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_dupname",
+    why: "同名就選第一個",
+    file: "src/ChatCommand.gs",
+    find: "if (hits.length === 1) return { personId",
+    replace: "if (hits.length >= 1) return { personId",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_aliaspair",
+    why: "兩個人同一別名，只看到後一個",
+    file: "src/ChatCommand.gs",
+    find: "aliases.filter(function (a) { return a.personId === id; })",
+    replace: "aliases.filter(function (a, i, all) { return a.personId === id && all.map(function (x) { return x.alias; }).lastIndexOf(a.alias) === i; })",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_forbid",
+    why: "改規則當作一般未支援",
+    file: "src/ChatCommand.gs",
+    find: "return bad(CHAT_FORBIDDEN_ACTION_TEXT)",
+    replace: "return bad(CHAT_UNSUPPORTED_ACTION_TEXT)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_unsupported",
+    why: "未支援的動作沒有擋",
+    file: "src/ChatCommand.gs",
+    find: "    return bad(CHAT_UNSUPPORTED_ACTION_TEXT);\n",
+    replace: "    out.action = CHAT_ACTION.CHOIR;\n",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_sunday",
+    why: "非主日當作沒有問題",
+    file: "src/ChatCommand.gs",
+    find: "out.error = chatNotSundayText_(state, s.from);",
+    replace: "out.dates.push(state.dates[0]);",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_nospan",
+    why: "段落內沒有主日仍然接受",
+    file: "src/ChatCommand.gs",
+    find: "if (inside.length === 0) {",
+    replace: "if (false) {",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_cross",
+    why: "段落包括其他季度的主日，靜靜略過",
+    file: "src/ChatCommand.gs",
+    find: "(s.to > state.end && dateRangeHasSunday_(shiftDateString_(state.end, 1), s.to))",
+    replace: "false",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_clashboth",
+    why: "同批「不能服侍」和「預先安排」沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (assignRows.length > 0 && offRows.length > 0) {",
+    replace: "if (assignRows.length > 0 && offRows.length > 0) { return;",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_clashold1",
+    why: "現有的不能服侍沒有擋住新的預先安排",
+    file: "src/ChatCommand.gs",
+    find: "    assignRows.forEach(function (r) {\n",
+    replace: "    [].forEach(function (r) {\n",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_clashold2",
+    why: "現有的預先安排沒有擋住新的不能服侍",
+    file: "src/ChatCommand.gs",
+    find: "    offRows.forEach(function (r) {\n",
+    replace: "    [].forEach(function (r) {\n",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_twopeople",
+    why: "同一格兩個人沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (people.length > slots) {",
+    replace: "if (false) {",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_replaceText",
+    why: "改由另一人時沒有寫明原本是誰",
+    file: "src/ChatCommand.gs",
+    find: "current[slot] ? cellName + '會由'",
+    replace: "false ? cellName + '會由'",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_combinedAfter",
+    why: "合堂只看現有設定，不看這一批",
+    file: "src/ChatCommand.gs",
+    find: "kinds[d] = combined[d] ? combined[d].kind :",
+    replace: "kinds[d] = false ? '' :",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_roster",
+    why: "不在名單上亦可以預先安排",
+    file: "src/ChatCommand.gs",
+    find: "if ((sim.after.eligibleByPost[postId] || []).indexOf(r.personId) === -1 || !active[r.personId]) {",
+    replace: "if (!active[r.personId]) {",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_addremove",
+    why: "同一人又加又減沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (adds.length > 0 && adds.length < by[k].length) {",
+    replace: "if (false) {",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_unavboth",
+    why: "同一日又加又取消沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (against.length > 0) refuseChatTogether_",
+    replace: "if (false) refuseChatTogether_",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_weightdiff",
+    why: "偏好不同沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (by[k].some(function (r) { return r.content.label !== by[k][0].content.label; }))",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_datediff",
+    why: "合堂設定不同沒有當作矛盾",
+    file: "src/ChatCommand.gs",
+    find: "if (by[d].some(function (r) { return sameOf(r) !== sameOf(by[d][0]); }))",
+    replace: "if (false)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_settle",
+    why: "剔除不合格的行之後沒有再核對一次",
+    file: "src/ChatCommand.gs",
+    find: "    const refused = Object.keys(sim.refused);\n",
+    replace: "    const refused = rows.some(function (r) { return r.looped; }) ? [] : Object.keys(sim.refused);\n    rows.forEach(function (r) { r.looped = true; });\n",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_samelist",
+    why: "已在名單上仍然再寫一次",
+    file: "src/ChatCommand.gs",
+    find: "if (isOn(r.personId, postId) === want || done[k]) return false;",
+    replace: "if (done[k]) return false;",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_period",
+    why: "已有身分仍然再加一行",
+    file: "src/ChatCommand.gs",
+    find: "    if (have || taken[k])",
+    replace: "    if (taken[k])",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_notyet",
+    why: "限制未開始就說成已經解除",
+    file: "src/ChatCommand.gs",
+    find: "notYet: todo.length === 0 && open.length > 0 ?",
+    replace: "notYet: false ?",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_genmix",
+    why: "生成初稿可以和其他行同一批",
+    file: "src/ChatCommand.gs",
+    find: "if (rows.length > 1) { r.status",
+    replace: "if (false) { r.status",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_genver",
+    why: "已有版本仍然可以生成",
+    file: "src/ChatCommand.gs",
+    find: "if (state.versionNo >= 0) { r.status",
+    replace: "if (false) { r.status",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_missingpre",
+    why: "仍然欠甚麼沒有計算執行之後的預先安排",
+    file: "src/ChatCommand.gs",
+    find: "return after.preAssign[k].serviceDate === d && after.preAssign[k].postId === p.postId;",
+    replace: "return !!state.preAssign[k] && after.preAssign[k].serviceDate === d && after.preAssign[k].postId === p.postId;",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_missingstaff",
+    why: "仍然欠甚麼沒有用執行之後的名單",
+    file: "src/ChatCommand.gs",
+    find: "{ byPost: after.eligibleByPost }",
+    replace: "{ byPost: state.staffing.eligibility.byPost }",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_missingunav",
+    why: "仍然欠甚麼沒有用執行之後的不能服侍",
+    file: "src/ChatCommand.gs",
+    find: "    unavailable: after.unavailable,\n",
+    replace: "",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_allchoir",
+    why: "「全部崗位」包括詩班",
+    file: "src/ChatCommand.gs",
+    find: "state.posts.forEach(function (p) { if (out.postIds.indexOf(p.postId) === -1)",
+    replace: "state.listPosts.forEach(function (p) { if (out.postIds.indexOf(p.postId) === -1)",
+    tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_ea_mergeposts",
+    why: "加一個崗位時蓋過原有的崗位",
+    file: "src/ChatCommand.gs",
+    find: "else if (!now.all) r.postIds.forEach(",
+    replace: "else if (!now.all) now.postIds = [], r.postIds.forEach(",
+    tests: ["tests/round123_ea_chat_command.test.js"]
   }
 ];
 

@@ -588,6 +588,60 @@ function apiSavePersonPostWeightBatch(changes, options) {
   return withMutationLock_('儲存排表偏好', function () { return savePersonPostWeightBatchLocked_(changes, options); });
 }
 
+/**
+ * 核對要儲存的偏好（原因、數值範圍）。**純函式。**〔排表偏好〕的儲存及〔貼上指令〕共用（第一百二十三輪批次 EA 組抽出）。
+ * @param {Object[]} list 每項 {personId, postId, adjust, targetCount, reason}
+ * @returns {?{what: string, actions: string[]}} null＝合格
+ */
+function checkPersonPostWeightChanges_(list) {
+  // 每一筆改動都要有原因——冇原因嘅偏好，三個月後冇人記得點解。
+  const missingReason = list.filter(function (c) {
+    return String(c.reason || '').trim() === '';
+  });
+  if (missingReason.length > 0) {
+    return { what: '有 ' + missingReason.length + ' 項改動沒有填原因。',
+      actions: ['每一項偏好都要填原因（例如「堂委 2026-08 決議」）', '三個月之後，沒有原因的偏好沒有人記得為甚麼要這樣改'] };
+  }
+
+  const outOfRange = list.filter(function (c) {
+    const fixed = readWeightTargetCount_(c.targetCount);
+    if (fixed.given) return fixed.value === null;
+    const a = Math.round(Number(c.adjust));
+    return isNaN(a) || a < PERSON_POST_WEIGHT_MIN || a > PERSON_POST_WEIGHT_MAX;
+  });
+  if (outOfRange.length > 0) {
+    return { what: '有 ' + outOfRange.length + ' 項的數值超出範圍。',
+      actions: ['偏好只可以是「多兩次」到「少兩次」之間，或者「固定約 N 次」（N 是 ' + PERSON_POST_TARGET_MIN + ' 到 ' + PERSON_POST_TARGET_MAX + '）'] };
+  }
+  return null;
+}
+
+/**
+ * 現有的偏好行，連同真正的列號。**只讀。**
+ * @param {string} timezone 時區
+ * @returns {Object[]} 格式見 `planPersonPostWeightWrites_()`
+ */
+function readPersonPostWeightRows_(timezone) {
+  const W = COLUMNS.PERSON_POST_WEIGHT;
+  // 第一百二十輪批次 BA 組：列號用來寫回，所以直接由工作表讀
+  return readSheetWithRowNumbers_(SHEETS.PERSON_POST_WEIGHT).map(function (item, i) {
+    const row = item.record;
+    return {
+      sheetRow: item.sheetRow,
+      index: i,
+      weightId: String(row[W.WEIGHT_ID] || '').trim(),
+      personId: String(row[W.PERSON_ID] || '').trim(),
+      postId: String(row[W.POST_ID] || '').trim(),
+      adjust: Math.round(Number(row[W.ADJUST])) || 0,
+      targetCount: readWeightTargetCount_(row[W.TARGET_COUNT]).value,
+      effectiveFrom: toDateString_(row[W.EFFECTIVE_FROM], timezone),
+      effectiveTo: toDateString_(row[W.EFFECTIVE_TO], timezone),
+      active: isTrueValue_(row[W.ACTIVE]),
+      createdAt: normalizeSheetTimestamp_(row[W.CREATED_AT], timezone) || ''
+    };
+  });
+}
+
 /** `apiSavePersonPostWeightBatch()` 的內容（在鎖之內執行）。 */
 function savePersonPostWeightBatchLocked_(changes, options) {
   const list = changes || [];
@@ -613,38 +667,8 @@ function savePersonPostWeightBatchLocked_(changes, options) {
     ? '由 ' + scope.label + ' 開始，之後各季都用'
     : '只限 ' + scope.label;
 
-  // 每一筆改動都要有原因——冇原因嘅偏好，三個月後冇人記得點解。
-  const missingReason = list.filter(function (c) {
-    return String(c.reason || '').trim() === '';
-  });
-  if (missingReason.length > 0) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '有 ' + missingReason.length + ' 項改動沒有填原因。',
-        '甚麼都沒有儲存。',
-        [
-          '每一項偏好都要填原因（例如「堂委 2026-08 決議」）',
-          '三個月之後，沒有原因的偏好沒有人記得為甚麼要這樣改'
-        ])
-    };
-  }
-
-  const outOfRange = list.filter(function (c) {
-    const fixed = readWeightTargetCount_(c.targetCount);
-    if (fixed.given) return fixed.value === null;
-    const a = Math.round(Number(c.adjust));
-    return isNaN(a) || a < PERSON_POST_WEIGHT_MIN || a > PERSON_POST_WEIGHT_MAX;
-  });
-  if (outOfRange.length > 0) {
-    return {
-      ok: false,
-      message: buildThreePartMessage_(
-        '有 ' + outOfRange.length + ' 項的數值超出範圍。',
-        '甚麼都沒有儲存。',
-        ['偏好只可以是「多兩次」到「少兩次」之間，或者「固定約 N 次」（N 是 ' + PERSON_POST_TARGET_MIN + ' 到 ' + PERSON_POST_TARGET_MAX + '）'])
-    };
-  }
+  const refused = checkPersonPostWeightChanges_(list);
+  if (refused) return { ok: false, message: buildThreePartMessage_(refused.what, '甚麼都沒有儲存。', refused.actions) };
 
   // 第一百一十八輪批次 ZD 組：要寫固定次數而工作表未有這一欄 ⇒ 先補上，不可以靜靜寫不到
   if (list.some(function (c) { return readWeightTargetCount_(c.targetCount).given; })) ensureWeightTargetColumn_();
@@ -656,23 +680,7 @@ function savePersonPostWeightBatchLocked_(changes, options) {
       String(row[COLUMNS.POSTS.POST_NAME_TC] || '').trim();
   });
 
-  // 第一百二十輪批次 BA 組：列號用來寫回，所以直接由工作表讀
-  const existingRows = readSheetWithRowNumbers_(SHEETS.PERSON_POST_WEIGHT).map(function (item, i) {
-    const row = item.record;
-    return {
-      sheetRow: item.sheetRow,
-      index: i,
-      weightId: String(row[W.WEIGHT_ID] || '').trim(),
-      personId: String(row[W.PERSON_ID] || '').trim(),
-      postId: String(row[W.POST_ID] || '').trim(),
-      adjust: Math.round(Number(row[W.ADJUST])) || 0,
-      targetCount: readWeightTargetCount_(row[W.TARGET_COUNT]).value,
-      effectiveFrom: toDateString_(row[W.EFFECTIVE_FROM], timezone),
-      effectiveTo: toDateString_(row[W.EFFECTIVE_TO], timezone),
-      active: isTrueValue_(row[W.ACTIVE]),
-      createdAt: normalizeSheetTimestamp_(row[W.CREATED_AT], timezone) || ''
-    };
-  });
+  const existingRows = readPersonPostWeightRows_(timezone);
   const plan = planPersonPostWeightWrites_(list, existingRows, scope, applyToFuture);
 
   const actor = Session.getActiveUser().getEmail();

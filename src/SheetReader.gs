@@ -655,6 +655,18 @@ function readUnavailableNormalized_(timezone) {
 }
 
 /**
+ * 第一百二十三輪批次 EA 組：全部有效別名，逐行一項。`readNameAlias_()` 以別名為鍵，兩個人同一個別名時只留下一個，
+ * 不可以用來判斷「是否剛好一個人」。
+ * @returns {{alias: string, personId: string}[]}
+ */
+function readNameAliasPairs_() {
+  const A = COLUMNS.NAME_ALIAS;
+  return readSheet_(SHEETS.NAME_ALIAS).filter(function (row) {
+    return isTrueValue_(row[A.ACTIVE]) && row[A.ALIAS] && row[A.PERSON_ID];
+  }).map(function (row) { return { alias: String(row[A.ALIAS]).trim(), personId: String(row[A.PERSON_ID]).trim() }; });
+}
+
+/**
  * 讀取 NameAlias 工作表，建立 Alias 到 PersonID 的對照。只計入 Active=TRUE 的紀錄。
  * @returns {Object.<string, string>} {alias: personId}
  */

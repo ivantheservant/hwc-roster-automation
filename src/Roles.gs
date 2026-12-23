@@ -318,6 +318,24 @@ function buildRoleAugmentedEligibleByPost_(eligibility, posts, roles) {
  */
 function buildRoleContext_(eligibility, posts, timezone) {
   const roles = readRolesSafe_(timezone);
+  const expanded = expandRoleContext_(eligibility, posts, roles);
+  return {
+    roles: roles,
+    exclusions: readPersonPostExclusionsSafe_(timezone),
+    eligibleByPost: expanded.eligibleByPost,
+    roleOnlyByPost: expanded.roleOnlyByPost
+  };
+}
+
+/**
+ * 由名單及身分計算每個崗位可以排的人（候選池超集）。只計算，不讀表；會就地補上 `eligibility.roleOnlyByPost` 及歷史次數。
+ * 第一百二十三輪批次 EA 組由 `buildRoleContext_()` 抽出：〔貼上指令〕要計算「執行之後」的名單。
+ * @param {Object} eligibility `readEligibility_()` 的結果
+ * @param {Object[]} posts 崗位
+ * @param {Object[]} roles `readRolesSafe_()` 的形狀
+ * @returns {{eligibleByPost: Object.<string, string[]>, roleOnlyByPost: Object}}
+ */
+function expandRoleContext_(eligibility, posts, roles) {
   const eligibleByPost = buildRoleAugmentedEligibleByPost_(eligibility, posts, roles);
   // 第八十五輪批次 LC 組：崗位名單上的「堂委」「執事」——候選池加入（超集），
   // 並就地補上 `eligibility.roleOnlyByPost`（逐格逐日檢查用）和沿用的歷史次數。
@@ -333,12 +351,7 @@ function buildRoleContext_(eligibility, posts, timezone) {
   });
   eligibility.roleOnlyByPost = expansion.roleOnlyByPost;
   carryHistoricalCountForRoleExpansion_(eligibility, expansion.roleOnlyByPost);
-  return {
-    roles: roles,
-    exclusions: readPersonPostExclusionsSafe_(timezone),
-    eligibleByPost: eligibleByPost,
-    roleOnlyByPost: expansion.roleOnlyByPost
-  };
+  return { eligibleByPost: eligibleByPost, roleOnlyByPost: expansion.roleOnlyByPost };
 }
 
 /**
