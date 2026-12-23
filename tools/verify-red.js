@@ -19449,6 +19449,334 @@ const MUTATIONS = [
     find: "    if (twin) {",
     replace: "    if (false) {",
     tests: ["tests/round124_fa_edit_roster.test.js"]
+  },
+  {
+    id: "z124_fb_release",
+    why: "儲存寫了內容仍然執行",
+    file: "src/ChatFlow.gs",
+    find: "  if (content) return bad('「' + out.action + '」不用寫內容；",
+    replace: "  if (false) return bad('「' + out.action + '」不用寫內容；",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_noversion",
+    why: "未有版本仍然核對",
+    file: "src/ChatFlow.gs",
+    find: "if (state.versionNo < 0 && out.action !== A.RESET) return bad(",
+    replace: "if (false) return bad(",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_alone",
+    why: "兩步動作可以和其他指令一起執行",
+    file: "src/ChatFlow.gs",
+    find: "if (total > 1) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_late",
+    why: "改職事表寫在儲存之後仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "if (late.length > 0) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_broken",
+    why: "前面不合格仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "if (broken.length > 0 || batches.some(",
+    replace: "if (batches.some(",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_brokenbatch",
+    why: "另一批讀不完整仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "if (broken.length > 0 || batches.some(function (b) { return b.error; })) {",
+    replace: "if (broken.length > 0) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_adjustsave",
+    why: "調整之後直接儲存",
+    file: "src/ChatFlow.gs",
+    find: "    if (ready(A.ADJUST)) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再寫",
+    replace: "    if (false) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再寫",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_adjustaccept",
+    why: "未看過建議就接受",
+    file: "src/ChatFlow.gs",
+    find: "  if (ready(A.ADJUST)) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再分開",
+    replace: "  if (false) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再分開",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_editaccept",
+    why: "改了職事表仍然接受舊的建議",
+    file: "src/ChatFlow.gs",
+    find: "if (done.payload.roster.cells.length > 0) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_hard",
+    why: "違反一定遵守仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "return v.mustFollow && !v.checked && !v.released; });",
+    replace: "return false; });",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_kept",
+    why: "同工選擇了保留仍然不可以儲存",
+    file: "src/ChatFlow.gs",
+    find: "return v.mustFollow && !v.checked && !v.released; });",
+    replace: "return v.mustFollow; });",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_names",
+    why: "未決定的名字仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "const names = items.names.filter(function (n) { return !n.checked; });",
+    replace: "const names = [];",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_after",
+    why: "儲存核對沒有計算同一批登記的不能服侍",
+    file: "src/ChatFlow.gs",
+    find: "chatRosterStateOf_(chatRosterContext_(state, done.payload, done.after), texts);",
+    replace: "chatRosterStateOf_(chatPlainContext_(state), texts);",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_acceptwrong",
+    why: "接受沒有建議的格",
+    file: "src/ChatFlow.gs",
+    find: "  if (wrong.length > 0) {",
+    replace: "  if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_accepthard",
+    why: "接受之後違反一定遵守仍然執行",
+    file: "src/ChatFlow.gs",
+    find: "  if (check.problems.length > 0) { bad('不可以接受",
+    replace: "  if (false) { bad('不可以接受",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_revert",
+    why: "不接受的格仍然寫入",
+    file: "src/ChatFlow.gs",
+    find: "if (cells.left.length > 0) revertChat",
+    replace: "if (false) revertChat",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_acceptcount",
+    why: "版本來源包括不接受的格",
+    file: "src/ChatFlow.gs",
+    find: "system: cells.taken });",
+    replace: "system: fp.counts.system });",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codewrong",
+    why: "確認碼不對仍然執行",
+    file: "src/ChatFlow.gs",
+    find: "if (pending.code !== r.confirmCode) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codeexpire",
+    why: "確認碼過期仍然執行",
+    file: "src/ChatFlow.gs",
+    find: "saved && saved.expiresAt > new Date().getTime() ? saved : null;",
+    replace: "saved;",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codetime",
+    why: "確認碼有效期不是 30 分鐘",
+    file: "src/ChatFlow.gs",
+    find: "const CHAT_CONFIRM_SECONDS = 30 * 60;",
+    replace: "const CHAT_CONFIRM_SECONDS = 60 * 60;",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codestale",
+    why: "資料有改變，確認碼仍然有效",
+    file: "src/ChatFlow.gs",
+    find: "if (pending && pending.dataHash !== r.dataHash) {",
+    replace: "if (false) {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codegrid",
+    why: "職事表改了，確認碼仍然有效",
+    file: "src/ChatFlow.gs",
+    find: "has ? [context.gridValues, context.gridTypeValues] : '',",
+    replace: "'',",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codedata",
+    why: "不能服侍改了，確認碼仍然有效",
+    file: "src/ChatFlow.gs",
+    find: "state.exclusionRows, state.unavailable, state.combined,",
+    replace: "state.exclusionRows, state.combined,",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codeonce",
+    why: "確認碼可以重複使用",
+    file: "src/ChatFlow.gs",
+    find: "    CacheService.getScriptCache().remove(chatConfirmCacheKey_(quarterId, r.action));",
+    replace: "    ",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_codeaction",
+    why: "確認碼可以用於另一個動作",
+    file: "src/ChatFlow.gs",
+    find: "chatHash_(quarterId + '|' + action); }",
+    replace: "chatHash_(quarterId); }",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_firststep",
+    why: "第一次就執行",
+    file: "src/ChatFlow.gs",
+    find: "    if (!r.confirmCode) {\n",
+    replace: "    if (false) {\n",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_waiting",
+    why: "第一次當作已執行",
+    file: "src/ChatFlow.gs",
+    find: "(res.waiting ? CHAT_LOG_STATUS.WAITING : CHAT_LOG_STATUS.DONE)",
+    replace: "CHAT_LOG_STATUS.DONE",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_param",
+    why: "第二次沒有用第一次指定的版本",
+    file: "src/ChatFlow.gs",
+    find: "    r.param = pending.param;",
+    replace: "    r.param = 0;",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_blocked",
+    why: "受保護的季度可以重設",
+    file: "src/ChatFlow.gs",
+    find: "  if (p.blocked) return { bad: p.blockedReason };\n",
+    replace: "",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_reason",
+    why: "重設清單有不能服侍的原因",
+    file: "src/ChatFlow.gs",
+    find: "p.keptLines.filter(function (l) { return !/^[\\s　]/.test(l); })",
+    replace: "p.keptLines",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_stop",
+    why: "改職事表失敗仍然儲存",
+    file: "src/ChatFlow.gs",
+    find: "  let stop = failed;",
+    replace: "  let stop = null;",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_stopflow",
+    why: "前一個動作失敗仍然繼續",
+    file: "src/ChatFlow.gs",
+    find: "    if (!res.ok) stop = {",
+    replace: "    if (false) stop = {",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_choice",
+    why: "兩張表都改過，照樣調整",
+    file: "src/ChatFlow.gs",
+    find: "apiBuildSuggestion_locked_(quarterId, '', []);",
+    replace: "apiBuildSuggestion_locked_(quarterId, 'GRID', []);",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_publish",
+    why: "儲存之後沒有更新公開連結",
+    file: "src/ChatFlow.gs",
+    find: "const publish = publishPublicRosterAfterSave_(quarterId);",
+    replace: "const publish = { ok: true };",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_people",
+    why: "沒有列出有變動的人",
+    file: "src/ChatFlow.gs",
+    find: "people.indexOf(n) === -1) people.push(n);",
+    replace: "false) people.push(n);",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_added",
+    why: "沒有記錄新一版",
+    file: "src/ChatFlow.gs",
+    find: "if (res.versionNo !== undefined) r.added",
+    replace: "if (false) r.added",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_loglines",
+    why: "紀錄沒有明細",
+    file: "src/ChatCommandRun.gs",
+    find: "[r.reply || r.reason].concat(r.lines || [])",
+    replace: "[r.reply || r.reason]",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_uilines",
+    why: "畫面沒有列出逐項明細",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "      .concat(all.slice(1).map((x) =>",
+    replace: "      .concat([].map((x) =>",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_copylines",
+    why: "複製給 AI 的文字沒有逐項明細",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "      (r.lines || []).forEach((x) => lines.push('　' + x));\n",
+    replace: "",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_refresh",
+    why: "關閉之後第 1 至 4 步仍顯示舊資料",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "button('知道了', () => refreshLikeButton(), 'secondary')]);",
+    replace: "button('知道了', () => closeModalAndRefresh(), 'secondary')]);",
+    tests: ["tests/round124_fb_flow.test.js"]
+  },
+  {
+    id: "z124_fb_order",
+    why: "第 2 步的動作當作資料核對",
+    file: "src/ChatCommand.gs",
+    find: "    if (r.status || !isChatDataRow_(r)) return;",
+    replace: "    if (r.status) return;",
+    tests: ["tests/round124_fb_flow.test.js"]
   }
 ];
 

@@ -284,6 +284,7 @@ function resolveChatRow_(state, row) {
   if (row.error) return bad(row.error);
   if (row.action === A.GENERATE) return out;
   if (row.action === A.EDIT) return resolveChatEditRow_(state, out, bad);
+  if (!isChatDataRow_(row)) return resolveChatFlowRow_(state, out, bad);
 
   const needsPerson = row.action !== A.CHOIR && row.action !== A.COMBINED
     && !(row.action === A.PREASSIGN && !f[F.NAME] && isChatClearWord_(f[F.CONTENT]));
@@ -371,7 +372,7 @@ function resolveChatCombined_(state, out, content, bad) {
 function evaluateChatRows_(state, rows) {
   let sim = null;
   for (;;) {
-    const live = rows.filter(function (r) { return !r.status && r.action !== CHAT_ACTION.GENERATE; });
+    const live = rows.filter(function (r) { return !r.status && isChatDataRow_(r); });
     sim = simulateChatRows_(state, live);
     const refused = Object.keys(sim.refused);
     if (refused.length === 0) break;
@@ -382,7 +383,7 @@ function evaluateChatRows_(state, rows) {
     });
   }
   rows.forEach(function (r) {
-    if (r.status || r.action === CHAT_ACTION.GENERATE) return;
+    if (r.status || !isChatDataRow_(r)) return;
     const v = sim.verdict[r.key];
     r.status = v.same ? CHAT_STATUS.SAME : CHAT_STATUS.READY;
     r.reason = (v.same ? '已經是這樣，不用改：' : '') + v.reason;
@@ -965,6 +966,7 @@ function planChatCommands_(state, text) {
     r.reason = '生成 ' + state.quarterId + ' 的初稿';
   });
   const done = evaluateChatRows_(state, rows);
+  planChatFlow_(state, rows, done, batches, others);
   return { batches: batches, rows: rows, missing: listChatMissing_(state, done.after), payload: done.payload, after: done.after,
     generate: generate.filter(function (r) { return r.status === CHAT_STATUS.READY; })[0] || null };
 }

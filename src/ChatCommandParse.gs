@@ -20,7 +20,9 @@ const CHAT_ACTION = {
   EXCL_ADD: '暫時不做－加入', EXCL_LIFT: '暫時不做－解除',
   ROLE_ADD: '身分－加入', ROLE_LIFT: '身分－解除',
   PREASSIGN: '預先安排', CHOIR: '詩班獻詩', COMBINED: '合堂主日', WEIGHT: '排表偏好', GENERATE: '生成初稿',
-  EDIT: '改職事表'
+  EDIT: '改職事表',
+  CHECK: '檢查我的改動', ADJUST: '請系統幫我調整', ACCEPT: '接受調整', DISCARD: '放棄調整', SAVE: '儲存',
+  START_POINT: '用舊版本作起點', RESET: '整季重設'
 };
 
 /** 這些字眼出現在動作名稱裏，就是想改規則或系統設定。 */

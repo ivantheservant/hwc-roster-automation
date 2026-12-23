@@ -26,7 +26,7 @@ function buildChatRosterScene(opts) {
   opts = opts || {};
   const sc = buildChatScene(Object.assign({}, opts, {
     config: Object.assign({ PREASSIGN_POST_IDS: ['WORSHIP', 'STR'] }, opts.config || {}),
-    extraFiles: ['StateSource.gs'].concat(opts.extraFiles || [])
+    extraFiles: ['StateSource.gs', 'QuarterReset.gs', 'Menu.gs', 'WebAppQuarterReset.gs'].concat(opts.extraFiles || [])
   }));
   const C = sc.C; const S = sc.S; const P = C.POSTS; const Q = C.RULE_SETTINGS; const O = C.ROLES; const E = C.ELIGIBILITY;
   const headerOf = (name) => { const sh = sc.ss.getSheetByName(name); return sh.getRange(2, 1, 1, sh.getLastColumn()).getValues()[0]; };
@@ -51,6 +51,11 @@ function buildChatRosterScene(opts) {
     { [Q.RULE_ID]: 'HARD_DISTINCT_SLOT', [Q.LEVEL]: 'HARD', [Q.ENABLED]: true, [Q.PRIORITY]: 1 },
     { [Q.RULE_ID]: 'SOFT_CHAIR_EQ_ANNOUNCE', [Q.LEVEL]: 'SOFT', [Q.ENABLED]: true, [Q.SCOPE_POST_IDS]: 'CHAIR,ANNOUNCE', [Q.PRIORITY]: 3 }]);
 
+  // 確認碼：真的存取，時鐘由測試控制
+  sc.cache = {};
+  sc.gas.CacheService = { getScriptCache: () => ({ get: (k) => (sc.cache[k] === undefined ? null : sc.cache[k]), put: (k, v) => { sc.cache[k] = v; }, remove: (k) => { delete sc.cache[k]; } }) };
+  // 整季重設：雲端硬碟的檔案用空清單
+  ['listRosterPdfFilesForQuarter_', 'listEditableCopyFilesForQuarter_', 'listEmptyVersionFoldersForReset_'].forEach((f) => { sc.gas[f] = () => []; });
   if (opts.noVersion) return sc;
   const gen = sc.gas.apiGenerateDraftExecute(sc.Q);
   if (gen.ok === false) throw new Error('場景生成不到初稿：' + gen.message);

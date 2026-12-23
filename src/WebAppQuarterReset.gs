@@ -51,6 +51,11 @@ function describeQuarterResetAvailability_(quarterId) {
  */
 function apiQuarterResetPlan(quarterId) {
   assertWebAppRequestAllowed_('apiQuarterResetPlan');
+  return quarterResetPlanView_(quarterId);
+}
+
+/** `apiQuarterResetPlan()` 的內容；〔貼上指令〕的「整季重設」第一步亦用這一支。**只讀。** */
+function quarterResetPlanView_(quarterId) {
   const id = String(quarterId || '').trim().toUpperCase();
   const avail = describeQuarterResetAvailability_(id);
   const base = { quarterId: id, quarterLabel: id ? buildQuarterLabel_(id) : '', blocked: avail.blocked,

@@ -88,6 +88,11 @@ function buildSuggestionSheetName_(quarterId, versionNo) {
  */
 function apiCheckMyChanges(quarterId) {
   assertWebAppRequestAllowed_('apiCheckMyChanges');
+  return checkMyChanges_(quarterId);
+}
+
+/** `apiCheckMyChanges()` 的內容；〔貼上指令〕的「檢查我的改動」亦用這一支。**只讀。** */
+function checkMyChanges_(quarterId) {
   beginSheetReadMemo_();
   try {
     const versionNo = findLatestVersionNo_(quarterId);
@@ -1376,6 +1381,11 @@ function apiAcceptSuggestion_locked_(quarterId) {
  */
 function apiDiscardSuggestion(quarterId) {
   assertWebAppRequestAllowed_();
+  return discardSuggestion_(quarterId);
+}
+
+/** `apiDiscardSuggestion()` 的內容；〔貼上指令〕的「放棄調整」亦用這一支。 */
+function discardSuggestion_(quarterId) {
   const versionNo = findLatestVersionNo_(quarterId);
   const removed = discardSuggestionSheet_(quarterId, versionNo);
   return {

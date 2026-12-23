@@ -152,7 +152,7 @@ function listChatBatchLines_(state) {
     b.rows.forEach(function (r) { (by[r.status] = by[r.status] || []).push(r.no); });
     out.push(b.id + '｜' + b.executedAt + '｜' + Object.keys(by).map(function (s) { return s + '：第 ' + by[s].join('、') + ' 行'; }).join('；'));
     b.rows.filter(function (r) { return quiet.indexOf(r.status) === -1; }).forEach(function (r) {
-      out.push(b.id + ' 第 ' + r.no + ' 行｜' + r.status + '｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + r.reply);
+      out.push(b.id + ' 第 ' + r.no + ' 行｜' + r.status + '｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + String(r.reply).split('\n')[0]);
     });
   });
   if (all.length > 0) out.push('這一季已用過的批次編號｜' + all.map(function (b) { return b.id; }).join('、') + '（新的一批要用另一個編號）');

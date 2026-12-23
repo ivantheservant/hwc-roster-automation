@@ -15,7 +15,7 @@ const CHAT_LOG_TITLES_TC = ['批次', '季度', '編號', '動作', '姓名', '�
   '狀態', '系統回覆', '改動之前的值', '新增紀錄的編號', '時間', '內容摘要（核對重複用）'];
 
 /** 紀錄的狀態。不合格、有矛盾、不用改和核對結果的用字相同（`CHAT_STATUS_TEXT`）。 */
-const CHAT_LOG_STATUS = { RUNNING: '執行中', DONE: '已執行', FAILED: '失敗', STOPPED: '未執行' };
+const CHAT_LOG_STATUS = { RUNNING: '執行中', DONE: '已執行', FAILED: '失敗', STOPPED: '未執行', WAITING: '等候確認' };
 
 /** 一格最多 50,000 字；超過就放不下，還原時亦不可以靠它。 */
 const CHAT_LOG_CELL_LIMIT = 45000;
@@ -133,7 +133,7 @@ function openChatLog_(state, plan) {
       v[L.OPERATOR] = batches[r.batch].operator;
       v[L.EXECUTED_BY] = actor;
       v[L.STATUS] = r.done || CHAT_STATUS_TEXT[r.status];
-      v[L.REPLY] = r.reply || r.reason;
+      v[L.REPLY] = fit([r.reply || r.reason].concat(r.lines || []).join('\n'));
       v[L.BEFORE] = r.before && r.before.length ? fit(JSON.stringify(r.before)) : '';
       v[L.ADDED] = r.added && r.added.length ? fit(JSON.stringify(r.added)) : '';
       v[L.EXECUTED_AT] = now;
@@ -251,7 +251,7 @@ function describeChatPlan_(quarterId, plan) {
   const F = CHAT_FIELDS;
   const rows = plan.rows.map(function (r) {
     return { batch: r.batch, no: r.no, action: r.action, nameTC: r.nameTC || r.fields[F.NAME] || '', status: r.status, statusText: r.done || CHAT_STATUS_TEXT[r.status],
-      reason: r.reply || r.reason, sourceText: r.fields[F.SOURCE_TEXT] || '' };
+      reason: r.reply || r.reason, lines: r.lines || [], sourceText: r.fields[F.SOURCE_TEXT] || '' };
   });
   const count = {};
   Object.keys(CHAT_STATUS).forEach(function (k) { count[k] = rows.filter(function (r) { return r.status === k; }).length; });
@@ -311,11 +311,13 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   log.save();   // 寫不到紀錄就不可以開始：之後不知道做過甚麼，也還原不到
   return withAuditSourcePrefix_('指令 ' + ids.join('、') + '：', function () {
     if (plan.generate) return executeChatGenerate_(quarterId, plan, log, answer);
-    const failed = runChatSteps_(built.state, plan, log);
+    const failed = runChatFlow_(quarterId, plan, log, runChatSteps_(built.state, plan, log));
     const done = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.DONE; }).length;
     writeAuditLog_({ action: 'CHAT_COMMAND_EXECUTED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + ids.join('、'),
       oldValue: '', newValue: '執行 ' + done + ' 項／可以執行 ' + ready.length + ' 項', source: 'apiChatCommandExecute',
       notes: failed ? '在「' + failed.label + '」停止：' + failed.what : '' });
+    const waiting = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.WAITING; }).length;
+    if (waiting > 0) return answer(true, true, '仍未執行，甚麼都沒有改動。請看清楚下面的影響；確定要做，就按結果寫的方法，用確認碼再貼一次。');
     if (!failed) return answer(true, true, '已執行 ' + done + ' 項。');
     return answer(false, true, buildThreePartMessage_('「' + failed.label + '」執行失敗：' + failed.what,
       done > 0 ? '已完成 ' + done + ' 項，其餘 ' + (ready.length - done) + ' 項沒有執行。' : '沒有任何一項完成。',

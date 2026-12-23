@@ -132,27 +132,37 @@
     const list = (title, rows, className) => {
       if (rows.length === 0) return;
       out.push(make('div', { className: 'sec' + (className ? ' ' + className : '') }, [sectionTitle(title + '（' + rows.length + ' 項）')]
-        .concat(rows.map((t) => make('div', { text: t, className: 'vio-row' })))));
+        .concat(rows.map((t) => chatRowNode_(t)))));
     };
     plan.batches.forEach((b) => {
       if (b.error) out.push(make('div', { text: '批次 ' + b.id + '：' + b.error, className: 'warnbox' }));
       if (b.repeated) {
         out.push(make('div', { text: '批次 ' + b.id + ' 已經在 ' + b.repeated.executedAt + ' 執行過，這次不會重複執行。', className: 'warnbox' }));
-        list('批次 ' + b.id + ' 上次的結果', b.repeated.rows.map((r) => chatRowText_(Object.assign({ batch: b.id, statusText: r.status, reason: r.reply }, r), true)));
+        list('批次 ' + b.id + ' 上次的結果', b.repeated.rows.map((r) => {
+          const reply = String(r.reply || '').split('\n');   // 第一行是回覆，其餘是逐項明細
+          return [chatRowText_(Object.assign({}, r, { batch: b.id, statusText: r.status, reason: reply[0] }), true)].concat(reply.slice(1));
+        }));
       }
     });
     CHAT_GROUPS.forEach((g) => {
       const rows = plan.rows.filter((r) => r.status === g.status);
       const warn = g.status === 'BAD' || g.status === 'CONFLICT' ? 'warnbox' : '';
-      if (!plan.executed || g.status !== 'READY') { list(g.title, rows.map((r) => chatRowText_(r)), warn); return; }
+      if (!plan.executed || g.status !== 'READY') { list(g.title, rows.map((r) => [chatRowText_(r)].concat(r.lines || [])), warn); return; }
       // 執行之後：未完成的（失敗、未執行）排在已完成之前
       const titles = [];
       rows.forEach((r) => { if (titles.indexOf(r.statusText) === -1) titles.push(r.statusText); });
       titles.sort((a, b) => (a === '已執行' ? 1 : 0) - (b === '已執行' ? 1 : 0)).forEach((t) =>
-        list(t, rows.filter((r) => r.statusText === t).map((r) => chatRowText_(r)), t === '已執行' ? '' : 'warnbox'));
+        list(t, rows.filter((r) => r.statusText === t).map((r) => [chatRowText_(r)].concat(r.lines || [])), t === '已執行' ? '' : 'warnbox'));
     });
     list('仍然欠', plan.missing);
     return out;
+  }
+
+  /** 一行指令；t 是陣列 ⇒ 第一項是指令，其餘是逐項明細。 */
+  function chatRowNode_(t) {
+    const all = [].concat(t);
+    return make('div', { className: 'vio-row' }, [make('div', { text: all[0] })]
+      .concat(all.slice(1).map((x) => make('div', { text: '・' + x, className: 'muted' }))));
   }
 
   function chatRowText_(r, withStatus) {
@@ -167,7 +177,10 @@
       if (b.repeated) lines.push('批次 ' + b.id + '｜已經在 ' + b.repeated.executedAt + ' 執行過，沒有重複執行');
     });
     if (plan.message) lines.push(String(plan.message).replace(/\s*\n\s*/g, ' '));
-    plan.rows.forEach((r) => lines.push(chatRowText_(r, true)));
+    plan.rows.forEach((r) => {
+      lines.push(chatRowText_(r, true));
+      (r.lines || []).forEach((x) => lines.push('　' + x));
+    });
     plan.missing.forEach((m) => lines.push('仍然欠｜' + m));
     return lines.join('\n');
   }
@@ -198,7 +211,7 @@
     ].concat(chatResultNodes_(res)).concat([
       res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
       note
-    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => closeModalAndRefresh(), 'secondary')]);
+    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => refreshLikeButton(), 'secondary')]);
   }
 
   function buildChatCopyResultButton_(res, note) {
