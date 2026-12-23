@@ -312,6 +312,7 @@
    * 而幹事會以為生成失敗了。
    */
   function openGenerateForTarget(t) {
+    generateRunner_ = t.runner || null;   // 第一百二十三輪批次 EC 組：見 ScriptZone1.html
     const go = () => {
       if (t.quarterId !== currentQuarterId) {
         const sel = el('quarter');

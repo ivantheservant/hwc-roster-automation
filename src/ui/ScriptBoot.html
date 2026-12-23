@@ -74,6 +74,7 @@
     deepLink_ = parseDeepLink_(await readDeepLinkParams_());
     // 第九十四輪批次 UB 組：只是確認者 ⇒ 只顯示「事奉人員申報，確認」，不載入其他資料
     if (myRole_ === 'CONFIRMER') { await renderConfirmerOnly_(); return; }
+    renderChatEntry_();
     // 第一百一十五輪批次 WC 組：季度清單或狀態卡載入太久／失敗 ⇒ 頁頂寫明，〔再試一次〕只重做唯讀的讀取（不再建立未來季度）
     try {
       await loadQuarters(deepLink_.quarter);

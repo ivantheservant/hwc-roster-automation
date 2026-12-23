@@ -1,0 +1,246 @@
+<script>
+  /* ============================================================
+   * 第一百二十三輪批次 EC 組：〔貼上指令（AI 助手）〕
+   * ============================================================
+   *
+   * 同工在 Gemini 和 AI 助手對話，把 AI 寫好的指令貼到這裏；系統先核對（只讀），按〔執行 N 項〕才寫入。
+   *   ・〔複製現況〕：給 AI 看的現況資料（伺服器產生，沒有電郵、連結及編號）
+   *   ・改動了文字 ⇒ 一定要重新核對（伺服器另外用指紋再核對一次）
+   *   ・「生成初稿」⇒ 沿用第 1 步〔生成〕的確認窗、進度窗及結果窗（見 ScriptZone1.html 的 `generateRunner_`）
+   */
+
+  /** 視窗狀態：{quarterId, text, plan}。plan＝最近一次核對結果；文字一改就變回 null。 */
+  let chat_ = { quarterId: '', text: '', plan: null };
+  /** 視窗內的節點（重畫時換新）。 */
+  let chatNodes_ = {};
+
+  const CHAT_COPY_FAILED_TEXT = '未能自動複製。下面的文字已經全選，請按 Ctrl+C 複製，然後貼到 Gemini。';
+  /** 顯示次序：要處理的在最上。 */
+  const CHAT_GROUPS = [
+    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' },
+    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' }];
+
+  /** 幹事介面最上方的入口。只可以查看的人不顯示。 */
+  function renderChatEntry_() {
+    const box = clear(el('chatEntry'));
+    box.hidden = viewOnly_;
+    if (!viewOnly_) box.appendChild(button('貼上指令（AI 助手）', () => openChatCommand(), 'secondary'));
+  }
+
+  function openChatCommand() {
+    if (!currentQuarterId) { setStatus('請先選擇季度。', true); return; }
+    // 同一季重新打開時保留文字（例如中途出現錯誤）；核對結果一定要重新取得
+    chat_ = { quarterId: currentQuarterId, text: chat_.quarterId === currentQuarterId ? chat_.text : '', plan: null };
+    const n = chatNodes_ = {};
+    n.input = document.createElement('textarea');
+    n.input.rows = 10;
+    n.input.value = chat_.text;
+    n.input.placeholder = '把 AI 寫好的指令貼到這裏';
+    n.input.addEventListener('input', () => onChatTextChanged_());
+    n.copyNote = make('div');
+    n.result = make('div');
+    n.run = button('執行', () => executeChat_(), '');
+    n.why = make('span', { className: 'muted' });
+    openModal('貼上指令（AI 助手）', [
+      para('在 Gemini 和 AI 助手對話，把它寫好的指令貼到這裏。系統核對之後才會執行。'),
+      make('div', { className: 'sec' }, [button('複製現況', () => copyChatSituation_(), 'secondary'), n.copyNote]),
+      n.input,
+      make('div', { className: 'sec' }, [button('核對', () => checkChat_(), '')]),
+      n.result
+    ], [n.run, n.why, button('關閉', () => requestCloseModal(), 'secondary')]);
+    renderChatPlan_();
+  }
+
+  function onChatTextChanged_() {
+    if (chatNodes_.input.value === chat_.text) return;
+    const had = !!chat_.plan;
+    chat_.text = chatNodes_.input.value;
+    chat_.plan = null;
+    renderChatPlan_(had ? '文字已經改動，請重新按〔核對〕。' : '');
+  }
+
+  function copyChatSituation_() {
+    runAction('讀取現況', async () => {
+      const r = await callServer('apiGetChatSituation', currentQuarterId);
+      await copyChatText_(r.text, chatNodes_.copyNote);
+    });
+  }
+
+  /** 複製；瀏覽器不准複製 ⇒ 在 note 顯示已全選的文字框。 */
+  async function copyChatText_(text, note) {
+    clear(note);
+    if (await copyTextToClipboardAsync_(text)) {
+      note.appendChild(make('div', { text: '已複製，請貼到 Gemini', className: 'ok-line' }));
+      return true;
+    }
+    note.appendChild(make('div', { text: CHAT_COPY_FAILED_TEXT, className: 'err-text' }));
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.readOnly = true;
+    ta.rows = 7;
+    ta.addEventListener('focus', () => ta.select());
+    note.appendChild(ta);
+    ta.focus();
+    if (ta.select) ta.select();
+    return false;
+  }
+
+  function checkChat_() {
+    chat_.text = chatNodes_.input.value;
+    runAction('核對指令', async () => {
+      const text = chat_.text;
+      chat_.plan = null;
+      const plan = await callServer('apiChatCommandPlan', currentQuarterId, text);
+      // 等候期間又改了文字 ⇒ 這份結果不是現在的文字，不可以用
+      if (chatNodes_.input.value !== text) { renderChatPlan_('文字已經改動，請重新按〔核對〕。'); return; }
+      chat_.plan = plan;
+      renderChatPlan_();
+    });
+  }
+
+  /** 畫核對結果及〔執行 N 項〕。 */
+  function renderChatPlan_(note) {
+    const n = chatNodes_;
+    const plan = chat_.plan;
+    clear(n.result);
+    const ready = plan ? plan.count.READY : 0;
+    n.run.textContent = ready > 0 ? '執行 ' + ready + ' 項' : '執行';
+    n.run.disabled = ready === 0;
+    n.why.textContent = ready > 0 ? '' : (plan ? '沒有可以執行的指令' : '要先核對，才可以執行');
+    n.run.title = n.why.textContent;
+    if (!plan) {
+      if (note) n.result.appendChild(make('div', { text: note, className: 'warnbox' }));
+      return;
+    }
+    const c = plan.count;
+    n.result.appendChild(make('div', { className: 'sec' }, [
+      sectionTitle('核對結果'),
+      make('div', { className: 'lines', text: '可以執行 ' + c.READY + ' 項、不用改 ' + c.SAME + ' 項、不合格 ' + c.BAD + ' 項、有矛盾 '
+        + c.CONFLICT + ' 項、仍然欠 ' + plan.missing.length + ' 項' })]));
+    chatResultNodes_(plan).forEach((x) => n.result.appendChild(x));
+    if (plan.rows.length === 0 && !plan.batches.some((b) => b.repeated || b.error)) {
+      n.result.appendChild(make('div', { text: '找不到任何指令。請把 AI 寫的整段文字（由「#指令」至「#完」）一次貼上。', className: 'warnbox' }));
+    }
+    const copied = make('div');
+    n.result.appendChild(make('div', { className: 'sec' }, [
+      button('複製核對結果', () => copyChatText_(chatResultText_('核對結果', plan), copied), 'secondary'), copied]));
+  }
+
+  /** 批次問題、逐類的行、仍然欠。核對及執行之後共用。 */
+  function chatResultNodes_(plan) {
+    const out = [];
+    const list = (title, rows, className) => {
+      if (rows.length === 0) return;
+      out.push(make('div', { className: 'sec' + (className ? ' ' + className : '') }, [sectionTitle(title + '（' + rows.length + ' 項）')]
+        .concat(rows.map((t) => make('div', { text: t, className: 'vio-row' })))));
+    };
+    plan.batches.forEach((b) => {
+      if (b.error) out.push(make('div', { text: '批次 ' + b.id + '：' + b.error, className: 'warnbox' }));
+      if (b.repeated) {
+        out.push(make('div', { text: '批次 ' + b.id + ' 已經在 ' + b.repeated.executedAt + ' 執行過，這次不會重複執行。', className: 'warnbox' }));
+        list('批次 ' + b.id + ' 上次的結果', b.repeated.rows.map((r) => chatRowText_(Object.assign({ batch: b.id, statusText: r.status, reason: r.reply }, r), true)));
+      }
+    });
+    CHAT_GROUPS.forEach((g) => {
+      const rows = plan.rows.filter((r) => r.status === g.status);
+      const warn = g.status === 'BAD' || g.status === 'CONFLICT' ? 'warnbox' : '';
+      if (!plan.executed || g.status !== 'READY') { list(g.title, rows.map((r) => chatRowText_(r)), warn); return; }
+      // 執行之後：未完成的（失敗、未執行）排在已完成之前
+      const titles = [];
+      rows.forEach((r) => { if (titles.indexOf(r.statusText) === -1) titles.push(r.statusText); });
+      titles.sort((a, b) => (a === '已執行' ? 1 : 0) - (b === '已執行' ? 1 : 0)).forEach((t) =>
+        list(t, rows.filter((r) => r.statusText === t).map((r) => chatRowText_(r)), t === '已執行' ? '' : 'warnbox'));
+    });
+    list('仍然欠', plan.missing);
+    return out;
+  }
+
+  function chatRowText_(r, withStatus) {
+    return [r.batch + ' 第 ' + r.no + ' 行', withStatus ? r.statusText : '', r.action, r.nameTC, r.reason].filter(Boolean).join('｜');
+  }
+
+  /** 給 AI 看的結果文字，每行一項。 */
+  function chatResultText_(title, plan) {
+    const lines = ['【' + title + '】'];
+    plan.batches.forEach((b) => {
+      if (b.error) lines.push('批次 ' + b.id + '｜' + b.error);
+      if (b.repeated) lines.push('批次 ' + b.id + '｜已經在 ' + b.repeated.executedAt + ' 執行過，沒有重複執行');
+    });
+    if (plan.message) lines.push(String(plan.message).replace(/\s*\n\s*/g, ' '));
+    plan.rows.forEach((r) => lines.push(chatRowText_(r, true)));
+    plan.missing.forEach((m) => lines.push('仍然欠｜' + m));
+    return lines.join('\n');
+  }
+
+  function executeChat_() {
+    const plan = chat_.plan;
+    if (!plan || plan.count.READY === 0) return;
+    if (plan.isGenerate) { askChatGenerate_(plan); return; }
+    runAction('執行指令', async () => {
+      const res = await callServerMutating('apiChatCommandExecute', plan.quarterId, chat_.text, plan.fingerprint, {});
+      await finishChatExecute_(res);
+      renderChatExecuted_(res);
+    });
+  }
+
+  /** 執行之後：重新執行要重新核對；先取最新現況，〔複製結果〕才可以按一下就複製。 */
+  async function finishChatExecute_(res) {
+    chat_.plan = null;
+    if (res.executed) chat_.text = '';
+    res.situation = '';
+    try { res.situation = (await callServer('apiGetChatSituation', res.quarterId)).text; } catch (err) { res.situationError = true; }
+  }
+
+  function renderChatExecuted_(res) {
+    const note = make('div');
+    openModal(res.ok ? '指令已經執行' : (res.executed ? '有指令未能完成' : '沒有執行'), [
+      make('div', { text: res.message, className: res.ok ? 'ok-head' : 'warnbox' })
+    ].concat(chatResultNodes_(res)).concat([
+      res.situationError ? make('div', { text: '暫時讀不到最新現況，〔複製結果〕只有執行結果。請稍後再按〔複製現況〕。', className: 'warnbox' }) : null,
+      note
+    ]), [buildChatCopyResultButton_(res, note), button('知道了', () => closeModalAndRefresh(), 'secondary')]);
+  }
+
+  function buildChatCopyResultButton_(res, note) {
+    return button('複製結果', () => copyChatText_(chatResultText_('執行結果', res) + (res.situation ? '\n\n' + res.situation : ''), note), '');
+  }
+
+  /** 指令是「生成初稿」：仍有未處理的指令 ⇒ 先問；之後和第 1 步〔生成〕同一個流程。 */
+  function askChatGenerate_(plan) {
+    if (plan.unresolved.length === 0) { startChatGenerate_(plan, false); return; }
+    openConfirm({
+      title: '仍有未處理的指令',
+      bodyNodes: [
+        para('這一季還有 ' + plan.unresolved.length + ' 項不合格或有矛盾的指令未處理。現在生成，初稿就不會包括這些資料。'),
+        make('div', { className: 'warnbox' }, plan.unresolved.map((r) => make('div', {
+          text: chatRowText_(Object.assign({ statusText: r.status, reason: r.reply }, r), true), className: 'vio-row' })))],
+      confirmLabel: '照樣生成',
+      cancelLabel: '返回',
+      onConfirm: () => startChatGenerate_(plan, true),
+      onCancel: () => openChatCommand()
+    });
+  }
+
+  function startChatGenerate_(plan, generateAnyway) {
+    const text = chat_.text;
+    let res = null;
+    runAction('讀取資料', async () => {
+      const flow = await getMainFlowState();
+      const t = flow && flow.generateTarget;
+      const runner = {
+        run: async () => {
+          res = await callServerMutating('apiChatCommandExecute', plan.quarterId, text, plan.fingerprint, { generateAnyway: generateAnyway });
+          if (!res.generate) throw new Error(res.message);
+          await finishChatExecute_(res);
+          return res.generate;
+        },
+        after: () => {
+          const note = make('div');
+          el('modalBody').appendChild(note);
+          el('modalActions').appendChild(buildChatCopyResultButton_(res, note));
+        }
+      };
+      openGenerateForTarget(Object.assign({ quarterId: plan.quarterId, label: plan.quarterId }, t && t.quarterId === plan.quarterId ? t : {}, { runner: runner }));
+    });
+  }
+</script>

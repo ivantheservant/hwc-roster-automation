@@ -40,7 +40,7 @@
         enabled: g.enabled !== false,
         buttonLabel: '生成',
         danger: false,
-        onClick: openGenerateDraft
+        onClick: () => { generateRunner_ = null; openGenerateDraft(); }
       }));
       return;
     }
@@ -176,7 +176,11 @@
     });
   }
 
+  /** 第一百二十三輪批次 EC 組：由〔貼上指令〕開始生成時的伺服器呼叫 {run, after}；null＝第 1 步的按鈕。畫面兩者相同。 */
+  let generateRunner_ = null;
+
   function executeGenerateDraft() {
+    const runner = generateRunner_;
     // 執行中：整頁掣停用（runAction 嘅 setBusy 已經做咗），
     // 再加一個明確嘅「已經開始」訊息——生成要跑幾分鐘，冇呢句嘅話
     // 幹事會以為撳咗冇反應，而去撳多次或者重新整理。
@@ -186,8 +190,9 @@
     ], []);
 
     runAction('生成初稿', async () => {
-      const res = await callServerMutating('apiGenerateDraftExecute', currentQuarterId);
+      const res = runner ? await runner.run() : await callServerMutating('apiGenerateDraftExecute', currentQuarterId);
       renderGenerateResult(res);
+      if (runner) runner.after();
     });
   }
 

@@ -18953,6 +18953,222 @@ const MUTATIONS = [
     find: "if (ready.length === 0) return refuse(",
     replace: "if (false) return refuse(",
     tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_ec_mail",
+    why: "現況資料沒有清走電郵",
+    file: "src/ChatCommandState.gs",
+    find: ".replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, hidden)",
+    replace: "",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_url",
+    why: "現況資料沒有清走網址",
+    file: "src/ChatCommandState.gs",
+    find: "String(text).replace(/https?:\\/\\/[^\\s｜、）]+/gi, hidden)",
+    replace: "String(text)",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_phone",
+    why: "現況資料沒有清走電話",
+    file: "src/ChatCommandState.gs",
+    find: "'$1' + hidden);",
+    replace: "'$1$2');",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_phonedate",
+    why: "略去電話時連日期編號也略去",
+    file: "src/ChatCommandState.gs",
+    find: "0\\d{1,2}[ -]?\\d{3}[ -]?\\d{3,5})(?![\\d-])",
+    replace: "\\d[\\d -]{6,}\\d)(?![\\d-])",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_token",
+    why: "現況資料沒有清走長編號",
+    file: "src/ChatCommandState.gs",
+    find: ".replace(/[A-Za-z0-9_-]{25,}/g, hidden)",
+    replace: "",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_term",
+    why: "卸任的堂委仍然列出",
+    file: "src/ChatCommandState.gs",
+    find: "return (!v.effectiveFrom || v.effectiveFrom <= state.end) && (!v.effectiveTo || v.effectiveTo >= state.start);",
+    replace: "return true;",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_save",
+    why: "有未儲存的改動仍然寫已完成",
+    file: "src/ChatCommandState.gs",
+    find: "const save = (dash.buttons || {}).save || {};",
+    replace: "const save = { hasWork: true };",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_pre",
+    why: "第 0 步不跟介面的數字",
+    file: "src/ChatCommandState.gs",
+    find: "mark(pre.undoneItemCount === 0)",
+    replace: "mark(true)",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_cell",
+    why: "職事表的空格沒有標明",
+    file: "src/ChatCommandState.gs",
+    find: "'（留空）' : '（未填）');",
+    replace: "'（留空）' : '');",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_partial",
+    why: "部分崗位不能服侍寫成全部",
+    file: "src/ChatCommandState.gs",
+    find: "(cells[id][d] === 'ALL' || !some ?",
+    replace: "(true ?",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_weight",
+    why: "排表偏好寫成內部格式",
+    file: "src/ChatCommandState.gs",
+    find: "return hit ? hit.label : describeWeightPreference_(w);",
+    replace: "return weightSettingText_(w);",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_quiet",
+    why: "已執行的行也詳細列出",
+    file: "src/ChatCommandState.gs",
+    find: "return quiet.indexOf(r.status) === -1; }",
+    replace: "return true; }",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_recent",
+    why: "沒有限制只列最近的批次",
+    file: "src/ChatCommandState.gs",
+    find: "all.slice(-CHAT_STATE_RECENT_BATCHES)",
+    replace: "all.slice()",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_admin",
+    why: "系統管理員寫成其他人",
+    file: "src/ChatCommandState.gs",
+    find: "return admin && effectivePersonEmail_(row).toLowerCase() === admin;",
+    replace: "return !!admin;",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_entry",
+    why: "只可查看的人也見到入口",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    if (!viewOnly_) box.appendChild(button('貼上指令（AI 助手）'",
+    replace: "    if (true) box.appendChild(button('貼上指令（AI 助手）'",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_recheck",
+    why: "改了文字不用重新核對",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    chat_.text = chatNodes_.input.value;\n    chat_.plan = null;\n    renderChatPlan_(had",
+    replace: "    chat_.text = chatNodes_.input.value;\n    renderChatPlan_(had",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_disabled",
+    why: "沒有可執行的行，按鈕仍然可以按",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "n.run.disabled = ready === 0;",
+    replace: "n.run.disabled = false;",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_groups",
+    why: "不合格排在最後",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "    { status: 'BAD', title: '不合格' }, { status: 'CONFLICT', title: '有矛盾' },\n    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' }];",
+    replace: "    { status: 'READY', title: '可以執行' }, { status: 'SAME', title: '不用改' },\n    { status: 'CONFLICT', title: '有矛盾' }, { status: 'BAD', title: '不合格' }];",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_copyfail",
+    why: "瀏覽器不准複製仍然說已複製",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "if (await copyTextToClipboardAsync_(text)) {",
+    replace: "if ((await copyTextToClipboardAsync_(text)) || true) {",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_situation",
+    why: "〔複製結果〕沒有最新現況",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "+ (res.situation ? '\\n\\n' + res.situation : '')",
+    replace: "",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_title",
+    why: "中途失敗仍然寫指令已經執行",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "res.ok ? '指令已經執行' :",
+    replace: "res.executed ? '指令已經執行' :",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_ask",
+    why: "仍有未處理的指令，不問就生成",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "if (plan.unresolved.length === 0) { startChatGenerate_(plan, false); return; }",
+    replace: "{ startChatGenerate_(plan, true); return; }",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_keep",
+    why: "沒有執行也清走文字",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "if (res.executed) chat_.text = '';",
+    replace: "chat_.text = '';",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_quarter",
+    why: "換了季度仍然帶上一季的文字",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "text: chat_.quarterId === currentQuarterId ? chat_.text : ''",
+    replace: "text: chat_.text",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_stale",
+    why: "第 1 步的生成沿用上一次指令的執行函式",
+    file: "src/ui/ScriptMainFlow.html",
+    find: "generateRunner_ = t.runner || null;",
+    replace: "generateRunner_ = t.runner || generateRunner_;",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_runner",
+    why: "由指令生成時沒有經指令函式，沒有紀錄",
+    file: "src/ui/ScriptZone1.html",
+    find: "runner ? await runner.run() :",
+    replace: "false ? await runner.run() :",
+    tests: ["tests/round123_ec_chat_window.test.js"]
+  },
+  {
+    id: "z123_ec_perm",
+    why: "〔複製現況〕不在唯讀清單",
+    file: "src/WebApp.gs",
+    find: "  'apiGetChatSituation'\n",
+    replace: "",
+    tests: ["tests/round123_ec_chat_window.test.js","tests/round87_nb_api_permission.test.js"]
   }
 ];
 

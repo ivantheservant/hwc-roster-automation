@@ -52,6 +52,8 @@ const SRC = path.join(__dirname, '..', 'src');
 console.log('\n=== E 組：呼叫點清單（加咗新嘅一定要更新呢一份）===');
 
 const KNOWN_CALL_SITES = {
+  // 第一百二十三輪批次 EC 組：〔複製現況〕的職事表。輸入由 readChatRosterCells_() 組成，下面「逐個轉換」有驗。
+  'ChatCommandState.gs': 1,
   'DraftReviewReport.gs': 1,   // 初稿檢視報告嘅圖例計數
   'Generator.gs': 1,           // 生成完成畫面嘅統計
   // 第一百零二輪批次 OA 組：寄出／公開職事表共用版面（classifyRosterOutputCell_()）。
@@ -119,6 +121,12 @@ checkEqual('★★★★★ 而且渲染出嚟真係個名（唔係「未能安�
 console.log('\n=== E 組：逐個「長表 → 分類輸入」嘅轉換 ===');
 
 const CONVERTERS = [
+  {
+    name: 'ChatCommandState.gs `readChatRosterCells_()`（〔複製現況〕）',
+    file: 'ChatCommandState.gs',
+    from: 'function readChatRosterCells_(',
+    to: '\n}'
+  },
   {
     name: 'RosterWriter.gs `readVersionAssignmentsForGrid_()`'
       + '（餵 grid 文字同 grid 底色兩個呼叫點）',

@@ -100,7 +100,9 @@ const WEBAPP_READ_ONLY_APIS = [
   // 第一百一十二輪批次 UD 組：〔影音組合及協唱〕畫面（只可查看的人可以打開，全部唯讀；儲存要可以修改）
   'apiGetRuleExtrasEditor',
   // 第一百二十三輪批次 EB 組：〔貼上指令〕核對（只讀；執行要可以修改）
-  'apiChatCommandPlan'
+  'apiChatCommandPlan',
+  // 第一百二十三輪批次 EC 組：〔複製現況〕（只讀）
+  'apiGetChatSituation'
 ];
 
 /**

@@ -72,6 +72,9 @@
     <div id="statusWarnings" hidden></div>
   </section>
 
+  <!-- 第一百二十三輪批次 EC 組：〔貼上指令（AI 助手）〕（只可以查看的人不顯示） -->
+  <div class="sec" id="chatEntry" hidden></div>
+
 
   <!--
     第三十九輪批次 A 組：主流程（第四十一輪起五步）。
@@ -197,6 +200,7 @@
   <?!= includeHtml('ui/ScriptSendPaper') ?>
   <?!= includeHtml('ui/ScriptSuggestion') ?>
   <?!= includeHtml('ui/ScriptRollback') ?>
+  <?!= includeHtml('ui/ScriptChatCommand') ?>
   <?!= includeHtml('ui/ScriptBoot') ?>
 </body>
 </html>

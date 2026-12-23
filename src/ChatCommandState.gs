@@ -1,0 +1,272 @@
+/**
+ * 第一百二十三輪批次 EC 組：〔複製現況〕——給 AI 看的現況資料（純文字）。**只讀。**
+ *
+ * 每項一行，欄與欄之間用「｜」分隔，各部分標題用【　】。AI 靠它知道現時的名單、日期、職事表，才寫得出正確的指令。
+ *
+ * ⚠️ 不可以包括：電郵、電話、個人連結、token、試算表或資料夾編號、不能服侍的原因、人員編號。
+ *   做法有兩重：各部分只取姓名、崗位、日期；最後再由 `scrubChatText_()` 清走任何漏網的電郵、網址及長編號
+ *   （合堂名稱、別人寫的文字可能含有這些東西）。
+ *
+ * ⚠️ 各項狀態用介面同一個來源計算，不可以另寫一套——否則 AI 看到的和同工看到的會不同。
+ */
+
+const CHAT_RULE_LEVEL_TEXT = { HARD: '一定遵守', SEMI_HARD: '除非人手不足，否則遵守', SOFT: '盡量' };
+
+/** 只列最近多少批指令。 */
+const CHAT_STATE_RECENT_BATCHES = 5;
+
+/**
+ * 〔複製現況〕的文字。**只讀。**
+ * @param {string} quarterId 介面現時選擇的季度
+ * @returns {{text: string, length: number}}
+ */
+function apiGetChatSituation(quarterId) {
+  assertWebAppRequestAllowed_('apiGetChatSituation');
+  beginSheetReadMemo_();
+  try {
+    const text = buildChatSituation_(String(quarterId || '').trim());
+    return { text: text, length: text.length };
+  } finally {
+    endSheetReadMemo_();
+  }
+}
+
+/** 全部部分合成一段文字。某一部分讀不到就照實寫明，不可以當作沒有。 */
+function buildChatSituation_(quarterId) {
+  const state = readChatState_(quarterId);
+  const cells = readChatRosterCells_(state);
+  const part = function (title, fn) {
+    let lines;
+    try { lines = fn(); } catch (err) {
+      log_('WARN', '〔複製現況〕' + title + '讀不到：' + err.message);
+      lines = ['（這一部分暫時讀不到，請在幹事介面查看）'];
+    }
+    return ['【' + title + '】'].concat(lines.length ? lines : ['（沒有）']).join('\n');
+  };
+  return scrubChatText_([
+    part('現況', function () { return listChatStatusLines_(state, cells); }),
+    part('指令', function () { return listChatBatchLines_(state); }),
+    part('現時職事表', function () { return listChatRosterLines_(state, cells); }),
+    part('每人事奉', function () { return listChatPersonLines_(state, cells); }),
+    part('參考資料', function () { return listChatReferenceLines_(state); }),
+    part('現時資料', function () { return listChatDataLines_(state); }),
+    part('規則', function () { return listChatRuleLines_(state.timezone); })
+  ].join('\n\n'));
+}
+
+/** 清走不可以交給 AI 的東西：電郵、網址、長編號（試算表、資料夾、token）、電話。**純函式。** */
+function scrubChatText_(text) {
+  const hidden = '（已略去）';
+  return String(text).replace(/https?:\/\/[^\s｜、）]+/gi, hidden).replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, hidden)
+    .replace(/[A-Za-z0-9_-]{25,}/g, hidden)
+    .replace(/(^|[^A-Za-z0-9-])(\+\d[\d -]{6,}\d|0\d{1,2}[ -]?\d{3}[ -]?\d{3,5})(?![\d-])/g, '$1' + hidden);
+}
+
+/** 最新一版每一格；未有版本 ⇒ 空白。**只讀。** */
+function readChatRosterCells_(state) {
+  if (state.versionNo < 0) return [];
+  const C = COLUMNS.ROSTER_ASSIGNMENTS;
+  return readSheet_(SHEETS.ROSTER_ASSIGNMENTS).filter(function (row) {
+    return row[C.QUARTER_ID] === state.quarterId && Number(row[C.VERSION_NO]) === state.versionNo;
+  }).map(function (row) {
+    const cell = { serviceDate: toDateString_(row[C.SERVICE_DATE], state.timezone), postId: String(row[C.POST_ID] || '').trim(), slotIndex: Number(row[C.SLOT_INDEX]) || 1,
+      personId: String(row[C.PERSON_ID] || '').trim(), personName: row[C.PERSON_NAME_SNAPSHOT] || '',
+      assignSource: row[C.ASSIGN_SOURCE], ruleFlags: splitList_(row[C.RULE_FLAGS]) };
+    const kind = classifyGridCell_(cell);
+    cell.text = kind === GRID_CELL_CLASS.ASSIGNED ? (state.nameIndex[cell.personId] || String(cell.personName).trim())
+      : (kind === GRID_CELL_CLASS.STRUCTURAL_NA || kind === GRID_CELL_CLASS.SPECIAL_SKIP ? '（留空）' : '（未填）');
+    return cell;
+  }).sort(function (a, b) { return a.slotIndex - b.slotIndex; });
+}
+
+/** 【現況】 */
+function listChatStatusLines_(state, cells) {
+  const q = state.quarterId;
+  const tz = state.timezone;
+  const dash = buildDashboardPartA_(q);
+  const mark = function (ok) { return ok ? '✅' : '⬜'; };
+  const out = ['更新時間｜' + nowTimestamp_(),
+    '模式｜' + (getConfig_(CONFIG_KEYS.DRY_RUN, true) !== false ? '測試模式（不會真正寄出電郵）' : '正式模式')];
+
+  const quarters = listQuarterRowsForSelect_(tz).filter(function (x) { return x.quarterId; })
+    .sort(function (a, b) { return a.startDate < b.startDate ? -1 : 1; });
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const at = quarters.map(function (x) { return x.quarterId; }).indexOf(q);
+  // 最近一季＝已經開始的季度之中最後一季
+  const recent = quarters.filter(function (x) { return x.startDate && x.startDate <= today; }).pop();
+  const wanted = [recent, quarters[at], quarters[at + 1]].filter(Boolean);
+  wanted.filter(function (x, i) { return wanted.indexOf(x) === i; }).forEach(function (x) {
+    const has = x.latestVersionNo >= 0;
+    const p = readDashboardPrelude_(x.quarterId);
+    out.push('季度｜' + x.quarterId + '（' + x.label + '）｜' + buildDashboardStatusText_(p.stage, has, p.generateOnText,
+      readDashboardStatusExtras_(x.quarterId, x.latestVersionNo, p.stage, has)).replace(/\s*\n\s*/g, '；')
+      + (has ? '｜最新是第 ' + x.latestVersionNo + ' 版' : '｜未生成') + (x.quarterId === q ? '｜介面現時選擇' : ''));
+  });
+
+  const pre = dash.preQuarter || {};
+  const undone = (pre.items || []).filter(function (i) { return i.count > 0; }).map(function (i) {
+    return i.label + ' ' + i.count + (!pre.generated && i.phase === PRE_QUARTER_PHASE.AFTER ? '（生成之後才填）' : '');
+  });
+  out.push('第 0 步 開季前準備｜' + (pre.undoneItemCount === -1 ? '暫時查不到' : mark(pre.undoneItemCount === 0)
+    + (undone.length ? '｜' + undone.join('、') : '')));
+  const hasVersion = state.versionNo >= 0;
+  const save = (dash.buttons || {}).save || {};
+  const noEmail = hasVersion ? listPeopleNeedingPaper_(q, state.versionNo).map(function (p) { return p.nameTC; })
+    : readPeople_().filter(function (row) { return !effectivePersonEmail_(row); }).map(function (row) { return String(row[COLUMNS.NAME_MAPPING.NAME_TC] || '').trim(); });
+  out.push('第 1 步 生成職事表｜' + mark(hasVersion));
+  out.push('第 2 步 檢查、調整、儲存｜' + mark(hasVersion && !save.hasWork) + (hasVersion ? '｜' + (save.hasWork ? '職事表有未儲存的改動' : '沒有未儲存的改動') : ''));
+  out.push('第 3 步 寄出職事表｜' + mark(dash.officialSentOnce) + '｜' + (dash.officialSentOnce ? '已正式發出' : '未正式發出'));
+  out.push('第 4 步 紙本｜' + (hasVersion ? mark(noEmail.length === 0) + '｜' + noEmail.length + ' 位要紙本' : '⬜'));
+
+  if (hasVersion) {
+    const follow = readRosterFollowUpSafe_(q, state.versionNo);
+    if (follow.error) out.push('排不到人的格｜暫時查不到');
+    else if ((follow.gaps || []).length === 0) out.push('排不到人的格｜沒有');
+    else follow.gaps.forEach(function (g) { out.push('排不到人的格｜' + g.label.replace('　', ' ') + '｜' + g.reason); });
+  }
+  const roles = chatLiveBatchRows_(state, state.roleSpec, state.roleRows).filter(function (v) { return chatOverlapsQuarter_(state, v); });
+  Object.keys(ROLE_LABELS_TC).forEach(function (code) {
+    const names = roles.filter(function (v) { return v.roleCode === code; }).map(function (v) { return state.nameIndex[v.personId]; }).filter(Boolean);
+    out.push(ROLE_LABELS_TC[code] + '｜' + (names.filter(function (n, i) { return names.indexOf(n) === i; }).join('、') || '（沒有）'));
+  });
+  out.push('沒有電郵的人' + (hasVersion ? '（這一季有事奉的）' : '') + '｜' + (noEmail.join('、') || '（沒有）'));
+  const admin = String(getConfig_(CONFIG_KEYS.SCRIPT_ACCOUNT_EMAIL, '') || '').trim().toLowerCase();
+  const admins = readPeople_().filter(function (row) { return admin && effectivePersonEmail_(row).toLowerCase() === admin; })
+    .map(function (row) { return String(row[COLUMNS.NAME_MAPPING.NAME_TC] || '').trim(); });
+  out.push('系統管理員｜' + (admins.join('、') || '（人員名單上找不到，請問同工）'));
+  return out;
+}
+
+/** 身分、暫時不做的一行是否和這一季有重疊。**純函式。** */
+function chatOverlapsQuarter_(state, v) {
+  return (!v.effectiveFrom || v.effectiveFrom <= state.end) && (!v.effectiveTo || v.effectiveTo >= state.start);
+}
+
+/** 【指令】最近幾批：每行狀態；只詳細列出不合格、有矛盾及未完成的行。 */
+function listChatBatchLines_(state) {
+  const all = Object.keys(state.executed).map(function (id) { return state.executed[id]; });
+  const quiet = [CHAT_LOG_STATUS.DONE, CHAT_STATUS_TEXT.SAME];
+  const out = [];
+  all.slice(-CHAT_STATE_RECENT_BATCHES).reverse().forEach(function (b) {
+    const by = {};
+    b.rows.forEach(function (r) { (by[r.status] = by[r.status] || []).push(r.no); });
+    out.push(b.id + '｜' + b.executedAt + '｜' + Object.keys(by).map(function (s) { return s + '：第 ' + by[s].join('、') + ' 行'; }).join('；'));
+    b.rows.filter(function (r) { return quiet.indexOf(r.status) === -1; }).forEach(function (r) {
+      out.push(b.id + ' 第 ' + r.no + ' 行｜' + r.status + '｜' + r.action + (r.nameTC ? '｜' + r.nameTC : '') + '｜' + r.reply);
+    });
+  });
+  if (all.length > 0) out.push('這一季已用過的批次編號｜' + all.map(function (b) { return b.id; }).join('、') + '（新的一批要用另一個編號）');
+  return out;
+}
+
+/** 【現時職事表】每個主日一行。 */
+function listChatRosterLines_(state, cells) {
+  if (state.versionNo < 0) return ['未生成'];
+  return state.dates.map(function (d) {
+    return d + '｜' + state.posts.map(function (p) {
+      const here = cells.filter(function (c) { return c.serviceDate === d && c.postId === p.postId; }).map(function (c) { return c.text; });
+      return p.postNameTC + '=' + (here.length ? here.join('／') : '（未填）');
+    }).join('｜');
+  });
+}
+
+/** 【每人事奉】一人一行：月-日及崗位。 */
+function listChatPersonLines_(state, cells) {
+  if (state.versionNo < 0) return ['未生成'];
+  const by = {};
+  cells.slice().sort(function (a, b) { return a.serviceDate < b.serviceDate ? -1 : (a.serviceDate > b.serviceDate ? 1 : 0); }).forEach(function (c) {
+    if (c.text.charAt(0) === '（') return;
+    (by[c.text] = by[c.text] || []).push(c.serviceDate.slice(5) + ' ' + chatPostNames_(state, [c.postId]).slice(1, -1));
+  });
+  return Object.keys(by).sort().map(function (name) { return name + '｜' + by[name].join('、'); });
+}
+
+/** 【參考資料】寫指令時要用的正確寫法。 */
+function listChatReferenceLines_(state) {
+  const first = {};
+  state.dates.forEach(function (d) { first[d.slice(0, 7)] = first[d.slice(0, 7)] || d; });
+  const A = CHAT_ACTION;
+  return ['人員（中文名 英文名）｜' + state.people.map(function (p) { return p.nameTC + (p.nameEN ? ' ' + p.nameEN : ''); }).join('、'),
+    '崗位｜' + state.posts.map(function (p) { return p.postNameTC; }).join('、'),
+    '只在名單使用的組別｜' + (state.listPosts.filter(function (p) { return !state.posts.some(function (x) { return x.postId === p.postId; }); })
+      .map(function (p) { return p.postNameTC; }).join('、') || '（沒有）'),
+    '可以預先安排的崗位｜' + (state.preAssignPosts.map(function (p) { return p.postNameTC; }).join('、') || '（沒有）'),
+    '合堂的種類｜' + state.combinedKinds.map(function (k) { return k.label; }).join('、'),
+    '排表偏好的內容｜' + PERSON_POST_WEIGHT_CHOICES.map(function (c) { return c.label; }).join('、'),
+    '主日｜' + state.dates.map(function (d) {
+      const kind = state.combined[d] && state.combined[d].kind;
+      return d + (readChatCommunion_(state, d) ? '（聖餐）' : '') + (kind ? '（' + describeCombinedService_(state.combined[d]) + '）' : '');
+    }).join('、'),
+    '可用的動作｜' + Object.keys(A).map(function (k) { return A[k]; }).join('、')];
+}
+
+/** 這一日是不是聖餐主日（每月第一個主日，和生成時同一欄）。 */
+function readChatCommunion_(state, date) {
+  if (!state.communion) {
+    state.communion = {};
+    readServiceDatesNormalized_(state.quarterId, state.timezone).forEach(function (d) { state.communion[d.serviceDate] = !!d.isFirstSundayOfMonth; });
+  }
+  return state.communion[date];
+}
+
+/** 【現時資料】指令可以改動的全部資料。不能服侍、暫時不做、偏好都不寫原因。 */
+function listChatDataLines_(state) {
+  const nameOf = function (id) { return state.nameIndex[id] || ''; };
+  const none = function (list) { return list.length ? list.join('、') : '（沒有）'; };
+  const out = [];
+  const rolesByPost = state.eligibility.rolesByPost || {};
+  state.listPosts.forEach(function (p) {
+    const names = (state.eligibility.byPost[p.postId] || []).map(nameOf).filter(Boolean);
+    out.push('名單｜' + p.postNameTC + '｜' + none((rolesByPost[p.postId] || []).map(function (c) { return ROLE_LABELS_TC[c] || c; }).concat(names)));
+  });
+  const when = function (v) { return (v.effectiveFrom || '一直以來') + '至' + (v.effectiveTo || '沒有結束日'); };
+  const rows = function (label, list, textOf) {
+    if (list.length === 0) { out.push(label + '｜（沒有）'); return; }
+    list.forEach(function (x) { out.push(label + '｜' + textOf(x)); });
+  };
+  rows('身分', chatLiveBatchRows_(state, state.roleSpec, state.roleRows).filter(function (v) { return nameOf(v.personId) && chatOverlapsQuarter_(state, v); }), function (v) {
+    return nameOf(v.personId) + '｜' + (ROLE_LABELS_TC[v.roleCode] || v.roleCode) + '｜' + when(v);
+  });
+  const cells = buildUnavailableGridCells_(state.dates, state.unavailable);
+  const posts = buildUnavailableGridPosts_(state.dates, state.unavailable);
+  rows('不能服侍', Object.keys(cells).filter(function (id) { return nameOf(id) && Object.keys(cells[id]).length > 0; }), function (id) {
+    return nameOf(id) + '｜' + Object.keys(cells[id]).sort().map(function (d) {
+      const some = (posts[id] || {})[d];
+      return d + (cells[id][d] === 'ALL' || !some ? ' 全部' : ' ' + some.map(function (p) { return chatPostNames_(state, [p]).slice(1, -1); }).join('／'));
+    }).join('、');
+  });
+  rows('暫時不做', chatLiveBatchRows_(state, state.exclusionSpec, state.exclusionRows).filter(function (v) { return nameOf(v.personId) && chatOverlapsQuarter_(state, v); }), function (v) {
+    return nameOf(v.personId) + '｜' + chatPostNames_(state, [v.postId]).slice(1, -1) + '｜' + when(v);
+  });
+  rows('預先安排', Object.keys(state.preAssign).sort().map(function (k) { return state.preAssign[k]; }), function (c) {
+    return c.serviceDate + '｜' + chatPostNames_(state, [c.postId]).slice(1, -1) + '｜' + (nameOf(c.personId) || c.freeText);
+  });
+  out.push('詩班獻詩｜' + none(state.dates.filter(function (d) { return state.choir[d]; })));
+  out.push('合堂主日｜' + none(state.dates.filter(function (d) { return state.combined[d] && state.combined[d].kind; }).map(function (d) {
+    return d + ' ' + describeCombinedService_(state.combined[d]);
+  })));
+  const byPair = {};
+  state.weightRows.filter(function (r) { return r.active && nameOf(r.personId); }).forEach(function (r) {
+    (byPair[r.personId + '|' + r.postId] = byPair[r.personId + '|' + r.postId] || []).push(r);
+  });
+  rows('排表偏好', Object.keys(byPair).map(function (k) { return pickEffectiveWeightRow_(byPair[k], state.start); })
+    .filter(function (r) { return r && hasWeightPreference_(r); }), function (r) {
+    return nameOf(r.personId) + '｜' + chatPostNames_(state, [r.postId]).slice(1, -1) + '｜' + chatWeightText_(r);
+  });
+  return out;
+}
+
+/** 排表偏好寫成指令「內容」用的選項；畫面沒有的舊數值照實寫次數。**純函式。** */
+function chatWeightText_(w) {
+  const hit = PERSON_POST_WEIGHT_CHOICES.filter(function (c) { return isSameWeightSetting_(c, w); })[0];
+  return hit ? hit.label : describeWeightPreference_(w);
+}
+
+/** 【規則】由規則審閱表的資料產生，不另外人手維護。 */
+function listChatRuleLines_(timezone) {
+  const weeks = resolveRuleReviewWeeks_(timezone);
+  const built = buildRuleReviewSheetRows_(readSheet_(SHEETS.RULE_SETTINGS), weeks ? weeks.weeks : null, buildRuleReviewContext_());
+  return built.meta.filter(Boolean).map(function (m) {
+    return CHAT_RULE_LEVEL_TEXT[m.level] + '｜' + String(m.ruleText).replace(/\s*\n\s*/g, ' ') + '｜' + String(m.currentText || '').replace(/\s*\n\s*/g, '；');
+  });
+}
