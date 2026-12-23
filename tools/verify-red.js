@@ -21054,8 +21054,8 @@ const MUTATIONS = [
     id: "z126_ha_query",
     why: "搜尋整個雲端硬碟",
     file: "src/ChatInboxSource.gs",
-    find: "\"' in parents and trashed",
-    replace: "\"' in parentz and trashed",
+    find: "\"' in parents\", \"'root'",
+    replace: "\"' in parentz\", \"'root'",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   },
   {
@@ -21870,8 +21870,8 @@ const MUTATIONS = [
     id: "z126_hd_until",
     why: "沒有寫有效至幾時",
     file: "src/ChatCommandState.gs",
-    find: "  return first.replace('（30 分鐘內有效）', ",
-    replace: "  return first.replace('（不會有）', ",
+    find: "內，有效至 ' + Utilities.formatDate(",
+    replace: "內，有效 ' + Utilities.formatDate(",
     tests: ["tests/round126_hd_screen.test.js"]
   },
   {
@@ -21977,6 +21977,54 @@ const MUTATIONS = [
     find: ".split('\\n現在的情況：')[0]",
     replace: "",
     tests: ["tests/round126_hb_inbox_run.test.js"]
+  },
+  {
+    id: "z127_root",
+    why: "不讀系統帳戶最外層的檔案",
+    file: "src/ChatInboxSource.gs",
+    find: ", \"'root' in parents and 'me' in owners\"]",
+    replace: "]",
+    tests: ["tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z127_owner",
+    why: "別人放在最外層的檔案亦會讀",
+    file: "src/ChatInboxSource.gs",
+    find: " and 'me' in owners\"",
+    replace: "\"",
+    tests: ["tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z127_sort",
+    why: "兩個位置的檔案沒有按時間排好",
+    file: "src/ChatInboxSource.gs",
+    find: "  files.sort(function (a, b) { return a.createdTime < b.createdTime ? -1 : a.createdTime > b.createdTime ? 1 : 0; });\n",
+    replace: "",
+    tests: ["tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z127_page",
+    why: "第二個位置只讀第一頁",
+    file: "src/ChatInboxSource.gs",
+    find: "      token = page.nextPageToken || null;\n",
+    replace: "      token = place.indexOf(\"'root'\") === 0 ? null : page.nextPageToken || null;\n",
+    tests: ["tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z127_docnote",
+    why: "現況文件未更新而沒有提示",
+    file: "src/ChatInbox.gs",
+    find: "hasFolder ? '這次用時較長",
+    replace: "false ? '這次用時較長",
+    tests: ["tests/round127_owner_root.test.js"]
+  },
+  {
+    id: "z127_code",
+    why: "現況列出確認碼，AI 可以自己填上",
+    file: "src/ChatCommandState.gs",
+    find: "  return first.slice(0, m.index) + '。確認碼在結果電郵",
+    replace: "  return first + '。確認碼在結果電郵",
+    tests: ["tests/round126_hd_screen.test.js", "tests/round127_owner_root.test.js"]
   }
 ];
 

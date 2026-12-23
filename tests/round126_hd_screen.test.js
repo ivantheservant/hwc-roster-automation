@@ -63,7 +63,7 @@ const open = async (sc, opts) => { const e = makeUi(sc, opts); e.q('openChatInbo
     const sc = scene(); const e = await open(sc);
     await e.press('開啟自動收件');
     const text = e.body();
-    check('★★★★★★ 開啟之前列出：讀哪些檔案、誰可以提交、多久一次、寄給誰', e.title() === '開啟自動收件' && /只讀「職事表交收」資料夾/.test(text) && /檔名以「職事表指令」開頭/.test(text) && /最近 48 小時/.test(text)
+    check('★★★★★★ 開啟之前列出：讀哪些檔案、誰可以提交、多久一次、寄給誰', e.title() === '開啟自動收件' && /「職事表交收」資料夾內的檔案/.test(text) && /系統帳戶自己的雲端硬碟最外層/.test(text) && /不會搜尋其他位置/.test(text) && /檔名以「職事表指令」開頭/.test(text) && /最近 48 小時/.test(text)
       && [SELF, AMY, BEN].every((x) => text.indexOf('・' + x) !== -1) && text.indexOf(VIEWER) === -1 && /每 5 分鐘一次/.test(text) && /只寄給提交這個檔案的人/.test(text) && /要先取得確認碼/.test(text), text);
     same('★★★★★★ 確認之前甚麼都沒有開啟', [sc.triggers.length, sc.gas.readChatInboxConfig_().mode], [0, 'OFF']);
     await e.press('返回'); check('★★★★★〔返回〕⇒ 回到狀態', e.title() === 'AI 助手自動收件');
@@ -125,10 +125,10 @@ const open = async (sc, opts) => { const e = makeUi(sc, opts); e.q('openChatInbo
     const cache = {}; g.CacheService = { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) };
     const r = sc.run(sc.batch(['整季重設'], 'R1')); const code = (/確認碼是 (\d{4})/.exec(r.rows[0].reason) || [])[1];
     const part = () => (g.buildChatSituation_(Q).split('【指令】\n')[1] || '').split('\n\n')[0];
-    check('★★★★★★ (11) 確認碼仍有效 ⇒ 寫明有效至幾時', new RegExp('確認碼是 ' + code + '（有效至 \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d）').test(part()) && !/30 分鐘內有效/.test(part()), part());
+    check('★★★★★★ (11) 確認碼仍有效 ⇒ 寫明有效至幾時', /確認碼在結果電郵（或執行結果畫面）內，有效至 \d{4}-\d\d-\d\d \d\d:\d\d；/.test(part()) && part().indexOf(code) === -1 && !/30 分鐘內有效/.test(part()), part());
     const r2 = sc.run(sc.batch(['整季重設'], 'R2')); const code2 = (/確認碼是 (\d{4})/.exec(r2.rows[0].reason) || [])[1];
     const shown = part().split('\n');
-    check('★★★★★★ (11) 被新的取代 ⇒ 不再列出舊的確認碼', code === code2 || (shown.some((x) => /^R1 第 1 行/.test(x) && x.indexOf(code) === -1 && /確認碼已經失效/.test(x)) && shown.some((x) => /^R2 第 1 行/.test(x) && x.indexOf(code2) !== -1)), shown);
+    check('★★★★★★ (11) 被新的取代 ⇒ 不再列出舊的確認碼', code === code2 || (shown.some((x) => /^R1 第 1 行/.test(x) && x.indexOf(code) === -1 && /確認碼已經失效/.test(x)) && shown.some((x) => /^R2 第 1 行/.test(x) && /有效至/.test(x) && x.indexOf(code2) === -1)), shown);
     Object.keys(cache).forEach((k) => delete cache[k]);
     check('★★★★★★ (11) 過期 ⇒ 寫明已失效', !/確認碼是/.test(part()) && /確認碼已經失效/.test(part()), part());
     const list = (id) => g.apiListChatBatches(Q).batches.filter((b) => b.id === id)[0];

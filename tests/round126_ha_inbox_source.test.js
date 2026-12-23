@@ -122,10 +122,10 @@ console.log('\n=== HA5 只讀哪些檔案 ===');
   const put = (name, o) => sc.drop('x', Object.assign({ name: name }, o || {}));
   put('職事表指令 1', { ago: 50 }); put('職事表指令 2', { set: { mimeType: 'text/plain' }, ago: 40 });
   put('其他檔案'); put('舊的職事表指令'); put('職事表現況'); put('職事表指令 表格', { set: { mimeType: 'application/vnd.google-apps.spreadsheet' } });
-  put('職事表指令 舊', { ago: 49 * 60 }); put('職事表指令 刪', { set: { trashed: true } }); put('職事表指令 別處', { parent: 'root-id' });
+  put('職事表指令 舊', { ago: 49 * 60 }); put('職事表指令 刪', { set: { trashed: true } }); put('職事表指令 別處', { parent: 'main-folder' });
   const names = () => sc.gas.listChatInboxFiles_(sc.gas.readChatInboxConfig_()).map((f) => f.name);
   same('★★★★★★ 只有這個資料夾、檔名開頭相符、48 小時內、Google 文件或純文字檔；由舊至新', names(), ['職事表指令 1', '職事表指令 2']);
-  same('★★★★★★ 查詢寫明資料夾，不搜尋整個雲端硬碟', d.calls.filter((c) => c.name === 'Files.list').every((c) => c.args[0].q.indexOf("'" + FOLDER + "' in parents") === 0), true);
+  same('★★★★★★ 查詢寫明位置，不搜尋整個雲端硬碟', d.calls.filter((c) => c.name === 'Files.list').map((c) => c.args[0].q.split(' and trashed')[0]), ["'" + FOLDER + "' in parents", "'root' in parents and 'me' in owners"]);
   d.page = 1; same('★★★★★ 檔案多過一頁 ⇒ 全部讀到', names(), ['職事表指令 1', '職事表指令 2']); d.page = 0;
   d.loose = true;   // 就算查詢沒有篩選，程式亦要再核對
   same('★★★★★ 檔名、種類、時間由程式再核對一次', names().filter((n) => n !== '職事表指令 刪'), ['職事表指令 1', '職事表指令 2']); d.loose = false;

@@ -118,7 +118,7 @@ function runChatInboxCheck_(manual) {
     return true;
   });
   const rest = waiting.length ? '；另有 ' + waiting.length + ' 個檔案仍未寫完，下次再看' : '';
-  if (todo.length === 0 && !state.active) return finish((files.length ? '沒有新的檔案' : '資料夾內沒有指令檔案') + rest);
+  if (todo.length === 0 && !state.active) return finish((files.length ? '沒有新的檔案' : '沒有指令檔案') + rest);
 
   const work = { started: started, state: state, seen: seen, handled: 0, held: [] };
   const got = withMutationLockIfFree_('自動收件', function () { return processChatInbox_(todo, work, manual); });
@@ -467,8 +467,9 @@ function apiCheckChatInboxNow() {
   assertWebAppRequestAllowed_();
   const started = new Date().getTime();
   const r = runChatInboxCheck_(true);
-  const doc = readChatInboxState_().cfg.folderId ? refreshChatStatusDocIfDue_(started, true) : null;
+  const hasFolder = !!readChatInboxState_().cfg.folderId;
+  const doc = hasFolder ? refreshChatStatusDocIfDue_(started, true) : null;
   return { ok: true, handled: r.handled, docError: doc ? doc.error : '',
-    message: r.text + '。' + (doc ? (doc.error ? '「' + CHAT_STATUS_DOC_NAME + '」：' + doc.error + '。' : '「' + CHAT_STATUS_DOC_NAME + '」已更新。') : '') };
+    message: r.text + '。' + (doc ? (doc.error ? '「' + CHAT_STATUS_DOC_NAME + '」：' + doc.error + '。' : '「' + CHAT_STATUS_DOC_NAME + '」已更新。') : hasFolder ? '這次用時較長，「' + CHAT_STATUS_DOC_NAME + '」仍未更新；請再按一次〔現在檢查一次〕。' : '') };
 }
 

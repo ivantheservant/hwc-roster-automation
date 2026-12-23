@@ -38,10 +38,11 @@ function makeDrive(g, me) {
       get: (id, o) => { call('Files.get', [id, o]); if (d.beforeGet) d.beforeGet(id); return pick(need(id === 'root' ? 'root-id' : id), o.fields); },
       list: (o) => {
         call('Files.list', [o]);
-        const parent = /'([^']+)' in parents/.exec(o.q)[1];
+        const place = /'([^']+)' in parents/.exec(o.q)[1]; const parent = place === 'root' ? 'root-id' : place;
+        const mine = /'me' in owners/.test(o.q);
         const since = (/createdTime > '([^']+)'/.exec(o.q) || [])[1] || '';
         const kinds = (o.q.match(/mimeType = '([^']+)'/g) || []).map((x) => /'([^']+)'/.exec(x)[1]);
-        const hits = Object.values(d.files).filter((f) => f.parents.indexOf(parent) !== -1 && (d.loose || (!(/trashed = false/.test(o.q) && f.trashed) && f.createdTime > since && (!kinds.length || kinds.indexOf(f.mimeType) !== -1))))
+        const hits = Object.values(d.files).filter((f) => f.parents.indexOf(parent) !== -1 && (!mine || (f.owners || []).some((x) => x.emailAddress === me)) && (d.loose || (!(/trashed = false/.test(o.q) && f.trashed) && f.createdTime > since && (!kinds.length || kinds.indexOf(f.mimeType) !== -1))))
           .sort((a, b) => (a.createdTime < b.createdTime ? -1 : 1));
         const from = Number(o.pageToken || 0); const size = d.page || o.pageSize || 100;
         return { files: hits.slice(from, from + size).map((f) => pick(f, o.fields)), nextPageToken: from + size < hits.length && /nextPageToken/.test(o.fields) ? String(from + size) : undefined };

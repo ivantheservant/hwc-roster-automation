@@ -186,14 +186,19 @@ function listChatBatchLines_(state) {
   return out;
 }
 
-/** 已發出的確認碼：仍然有效 ⇒ 寫明到幾時；已用過、過期或被新的取代 ⇒ 不再列出確認碼。其他回覆照原文第一行。**只讀。** */
+/**
+ * 等候確認的一行，寫入「現況」的說明。**只讀。**
+ * 現況是給 AI 讀的，所以**永遠不可以列出確認碼**：實測 AI 會自己讀出來填上，確認就沒有意義。確認碼只在執行結果畫面和結果電郵出現。
+ * 仍然有效 ⇒ 寫明到幾時；已用過、過期或被新的取代 ⇒ 寫明已失效。其他回覆照原文第一行。
+ */
 function describeChatConfirmReply_(quarterId, r, timezone) {
   const first = String(r.reply).split('\n')[0];
   const m = /。確認碼是 (\d{4})（30 分鐘內有效）/.exec(first);
   if (!m) return first;
   const pending = readChatConfirm_(quarterId, r.action);
   if (!pending || pending.code !== m[1]) return first.slice(0, m.index) + '。（這個確認碼已經失效；仍然要做，就由第一步再做一次）';
-  return first.replace('（30 分鐘內有效）', '（有效至 ' + Utilities.formatDate(new Date(pending.expiresAt), timezone, 'yyyy-MM-dd HH:mm') + '）');
+  return first.slice(0, m.index) + '。確認碼在結果電郵（或執行結果畫面）內，有效至 ' + Utilities.formatDate(new Date(pending.expiresAt), timezone, 'yyyy-MM-dd HH:mm')
+    + '；要由使用者看過影響之後親自說出，AI 不可以猜，亦不可以代填';
 }
 
 /** 【現時職事表】每個主日一行。onlyFilled＝只寫 cells 有的崗位。 */

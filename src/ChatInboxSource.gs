@@ -1,7 +1,10 @@
 /**
  * 第一百二十六輪批次 HA 組：AI 助手自動收件——收件來源。
  *
- *   同工在 Gemini 說「提交」，Gemini 就在「職事表交收」資料夾建立一個新檔案；系統只讀這個資料夾，不搜尋整個雲端硬碟。
+ *   同工在 Gemini 說「提交」，Gemini 就在「職事表交收」資料夾建立一個新檔案；系統不搜尋整個雲端硬碟，只讀兩個位置：
+ *     1. 「職事表交收」資料夾；
+ *     2. 系統帳戶自己雲端硬碟的最外層（第一百二十七輪）。系統帳戶是這個共用資料夾的擁有人，把檔案放進去會改變「誰看得到」，
+ *        雲端硬碟要人手確認，而 Gemini 不會顯示這個確認，會一直停在「Connecting to Google Drive」。所以系統帳戶提交時放在最外層。
  *   （Gemini 改不到已有的檔案，所以是一次提交一個新檔案；檔案先是空白，約 40 秒後才有內容。）
  *
  * ── 可信來源 ──────────────────────────────────────────────────────
@@ -172,22 +175,25 @@ function apiCreateChatInboxFolder() {
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * 資料夾內符合檔名、種類及時間的檔案，由舊至新。**只讀；不讀試算表。**
+ * 交收資料夾、以及系統帳戶自己雲端硬碟最外層，符合檔名、種類及時間的檔案，由舊至新。**只讀；不讀試算表。**
  * @param {{folderId: string, prefix: string, hours: number}} cfg
  * @returns {{id: string, name: string, mimeType: string, createdTime: string, modifiedTime: string, owner: string, editor: string}[]}
  */
 function listChatInboxFiles_(cfg) {
   const since = new Date(new Date().getTime() - cfg.hours * 3600000).toISOString();
   const kinds = [CHAT_INBOX_MIME.DOC, CHAT_INBOX_MIME.TEXT];
-  const query = "'" + cfg.folderId + "' in parents and trashed = false and createdTime > '" + since + "' and ("
-    + kinds.map(function (m) { return "mimeType = '" + m + "'"; }).join(' or ') + ')';
   const files = [];
-  let token = null;
-  do {
-    const page = Drive.Files.list(Object.assign({ q: query, pageSize: 100, orderBy: 'createdTime', fields: 'nextPageToken,files(' + CHAT_INBOX_FILE_FIELDS + ')' }, token ? { pageToken: token } : {}));
-    (page.files || []).forEach(function (f) { files.push(f); });
-    token = page.nextPageToken || null;
-  } while (token);
+  ["'" + cfg.folderId + "' in parents", "'root' in parents and 'me' in owners"].forEach(function (place) {
+    const query = place + " and trashed = false and createdTime > '" + since + "' and ("
+      + kinds.map(function (m) { return "mimeType = '" + m + "'"; }).join(' or ') + ')';
+    let token = null;
+    do {
+      const page = Drive.Files.list(Object.assign({ q: query, pageSize: 100, orderBy: 'createdTime', fields: 'nextPageToken,files(' + CHAT_INBOX_FILE_FIELDS + ')' }, token ? { pageToken: token } : {}));
+      (page.files || []).forEach(function (f) { files.push(f); });
+      token = page.nextPageToken || null;
+    } while (token);
+  });
+  files.sort(function (a, b) { return a.createdTime < b.createdTime ? -1 : a.createdTime > b.createdTime ? 1 : 0; });
   return files.filter(function (f) {
     const name = String(f.name || '').trim();
     return name.indexOf(cfg.prefix) === 0 && name.indexOf(CHAT_STATUS_DOC_NAME) !== 0 && kinds.indexOf(f.mimeType) !== -1 && f.createdTime > since;

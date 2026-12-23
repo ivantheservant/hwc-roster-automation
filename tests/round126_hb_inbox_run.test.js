@@ -44,7 +44,7 @@ console.log('\n=== HB1 沒有新檔案 ===');
   const app = g.SpreadsheetApp; let opened = 0;
   g.SpreadsheetApp = { getActiveSpreadsheet: () => { opened++; return app.getActiveSpreadsheet(); }, flush: () => {} };
   const readCfg = g.getConfig_; let cfgReads = 0; g.getConfig_ = (k, d) => { cfgReads++; return readCfg(k, d); };
-  same('★★★★★★ 沒有新檔案 ⇒ 不讀主試算表、不讀設定', [tick(sc).text, opened, cfgReads], ['資料夾內沒有指令檔案', 0, 0]);
+  same('★★★★★★ 沒有新檔案 ⇒ 不讀主試算表、不讀設定', [tick(sc).text, opened, cfgReads], ['沒有指令檔案', 0, 0]);
   sc.drop('', { ago: 5 });
   same('★★★★★★ 檔案仍是空白 ⇒ 不讀主試算表，下次再看', [tick(sc).text, opened, cfgReads], ['沒有新的檔案；另有 1 個檔案仍未寫完，下次再看', 0, 0]);
   sc.config('CHAT_INBOX_MODE', 'OFF'); g.resetChatInboxMirror_();
