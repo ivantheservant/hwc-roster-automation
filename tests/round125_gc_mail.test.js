@@ -119,6 +119,21 @@ console.log('\n=== GC4 結果通知的內容 ===');
   const need = partOf(w.mails[0].body, '需要處理的項目');
   check('★★★★★★ 等候確認 ⇒ 需要你處理：影響、確認碼、回到 Gemini 說「確認」', w.mails[0].subject === '職事表：需要你處理｜2099T1｜批次 B2'
     && /等候確認｜影響：整季重設：清除這一季全部版本/.test(need) && need.indexOf('回到 Gemini 說「確認」和確認碼 ' + code) !== -1 && /　・會清除｜/.test(need), need);
+  // 寄出結果通知會在 SendLog 留下一行；不可以令等候確認的確認碼失效
+  [['整季重設'], ['用舊版本作起點｜內容=第 0 版', '用舊版本作起點'], ['寄給堂委執事'], ['給所有人'], ['發佈公開連結'], ['還原批次｜內容=B0', '還原批次']].forEach(([one, two]) => {
+    const s = scene();
+    if (/還原/.test(one)) go(s, '不能服侍－加入｜姓名=假戊｜日期=' + D[1] + '｜崗位=全部', 'B0');
+    const first = go(s, one, 'B1').res; const c = s.codeOf(first);
+    const mail = s.gas.apiChatSendResultMail(Q, 'B1');
+    const r = s.plan(s.batch([(two || one) + '｜內容=確認碼 ' + c], 'B2')).rows[0];
+    same('★★★★★★ 寄出結果通知之後，確認碼仍然有效：' + (two || one), [!!c, mail.sent, r.status], [true, true, 'READY']);
+    if (r.status !== 'READY') console.log('      ' + first.rows[0].reason + ' ／ ' + r.reason);
+  });
+  {
+    const s = scene(); const c = s.codeOf(go(s, '整季重設', 'B1').res);
+    s.gas.writeSendLogRows_([{ recipientType: 'LIST', personId: '', email: SELF, displayName: '假甲', hash: '', summary: '', attachmentName: '', status: 'SENT', messageId: '', errorMessage: '' }], { quarterId: Q, versionNo: 1, stage: 'REVIEW' });
+    check('★★★★★★ 真的多了寄出職事表的紀錄 ⇒ 確認碼照樣失效', /確認碼已經失效/.test(s.plan(s.batch(['整季重設｜內容=確認碼 ' + c], 'B4')).rows[0].reason));
+  }
   const d = scene();
   go(d, '不能服侍－加入｜姓名=假戊｜日期=' + D[1] + '｜崗位=全部', 'B3'); d.gas.apiChatSendResultMail(Q, 'B3');
   same('★★★★★ 全部完成', d.mails[0].subject, '職事表：已完成｜2099T1｜批次 B3');

@@ -332,7 +332,13 @@ function describeChatReset_(state) {
   const rest = p.lines.slice(from + 1);
   const end = rest.indexOf('');
   const clears = rest.slice(0, end === -1 ? rest.length : end).map(describeChatResetLine_).filter(Boolean);
-  return { what: '整季重設：清除這一季全部版本，回到未生成初稿' + (p.officialSentWarning ? '。注意：' + p.officialSentWarning : ''),
+  // 等候確認期間寄出的結果通知會令「寄出紀錄」多一行；核對確認碼時不計這幾行，否則一寄通知就失效
+  const C = COLUMNS.SEND_LOG;
+  const sent = readSheet_(SHEETS.SEND_LOG).filter(function (r) {
+    return String(r[C.QUARTER_ID] || '').trim() === state.quarterId && String(r[C.STAGE] || '').trim() !== MAIL_STAGES.RESULT;
+  }).length;
+  return { hashLines: clears.filter(function (l) { return l.indexOf('寄出紀錄：') !== 0; }).concat(p.keptLines, ['寄出紀錄：' + sent]),
+    what: '整季重設：清除這一季全部版本，回到未生成初稿' + (p.officialSentWarning ? '。注意：' + p.officialSentWarning : ''),
     lines: clears.map(function (l) { return '會清除｜' + l; })
       .concat(p.keptLines.filter(function (l) { return !/^[\s　]/.test(l); }).map(function (l) { return '會保留｜' + l; })) };
 }
@@ -358,12 +364,12 @@ function planChatTwoStep_(state, r, say, bad) {
     : '第一步，只取得確認碼，不會改動任何資料。影響：' + impact.what, impact.lines);
 }
 
-/** 這一季現時全部資料的摘要：確認碼發出之後，任何一項有改變就不同。 */
+/** 這一季現時全部資料的摘要：確認碼發出之後，任何一項有改變就不同。impact.hashLines＝代替 lines 用來比較的內容。 */
 function chatDataHash_(state, impact) {
   const has = state.versionNo >= 0;
   const context = has ? chatPlainContext_(state) : null;
   const sheet = has && findChatSuggestionSheet_(state.quarterId, state.versionNo);
-  return chatHash_(JSON.stringify([state.quarterId, state.versionNo, impact.what, impact.lines, impact.secret || '', getQuarterStage_(state.quarterId),
+  return chatHash_(JSON.stringify([state.quarterId, state.versionNo, impact.what, impact.hashLines || impact.lines, impact.secret || '', getQuarterStage_(state.quarterId),
     has ? [context.gridValues, context.gridTypeValues] : '',
     sheet ? readGridTextFromSheet_(sheet.getName(), state.timezone) : '',
     state.eligibility, state.roleRows, state.exclusionRows, state.unavailable, state.combined, state.choir, state.preAssign, state.weightRows]));

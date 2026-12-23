@@ -244,6 +244,11 @@ console.log('\n=== HB6 鎖、時間、分段、中途停了 ===');
   g.runChatInboxBatch_ = run; tick(sc); same('★★★★★★ 下次做餘下的', rows(sc).length, 2);
 }
 
+{
+  const sc = open(); sc.drop(sc.batch([BAD])); tick(sc);
+  same('★★★★ 全部不合格 ⇒ 說明簡短', sc.gas.readSheet_(sc.S.CHAT_INBOX_LOG).map((r) => r[sc.C.CHAT_INBOX_LOG.NOTE]), ['沒有可以執行的指令；不合格 1 項']);
+}
+
 console.log('\n=== HB7 兩步確認 ===');
 {
   const sc = open(); const before = sc.sheetText(sc.S.ROSTER_VERSIONS);
@@ -253,7 +258,10 @@ console.log('\n=== HB7 兩步確認 ===');
   check('★★★★★★ 電郵有確認碼及影響', !!code, sc.mails[0].body);
   sc.drop(sc.batch(['整季重設｜內容=確認碼 ' + (code === '1234' ? '4321' : '1234')], 'B2')); tick(sc);
   same('★★★★★★ 確認碼不對 ⇒ 不執行', sc.sheetText(sc.S.ROSTER_VERSIONS) === before, true);
-  const done = []; sc.gas.executeQuarterReset_ && (sc.gas.executeQuarterReset_ = (q) => { done.push(q); return { ok: true }; });
+  const two = open(); two.drop(two.batch(['整季重設'])); tick(two);
+  same('★★★★★★ 第一步之後已寄出結果通知，SendLog 多了一行', two.sheetText(two.S.SEND_LOG) !== '' && two.mails.length, 1);
+  two.drop(two.batch(['整季重設｜內容=確認碼 ' + /確認碼 (\d{4})/.exec(two.mails[0].body)[1]], 'B2')); tick(two);
+  same('★★★★★★ 用電郵的確認碼做第二步 ⇒ 執行，不會因為結果通知而失效', [two.inboxLog()[1].split('|')[4], two.gas.findLatestVersionNo_(Q)], ['已完成', -1]);
   const three = open(); three.drop(three.batch(['整季重設'], 'B1') + '\n' + three.batch([ADD], 'B2')); tick(three);
   same('★★★★★★ 等候確認 ⇒ 後一批不執行', three.inboxLog().map((x) => x.split('|')[4]), ['等候確認', '未執行']);
 }

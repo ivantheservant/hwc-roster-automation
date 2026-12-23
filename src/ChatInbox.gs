@@ -307,7 +307,8 @@ function runChatInboxBatch_(file, batch, rec, prev, work) {
         const why = chatInboxBlockedBy_(prev, batch);
         const res = why ? { executed: false, message: why }
           : executeChatCommands_(q, null, built.plan.fingerprint, { built: built, generateAnyway: isChatGenerateAnyway_(batch) });
-        rec.note = chatOneLine_(res.message);
+        // 三段式訊息只取第一段；怎樣改正已寫在結果電郵
+        rec.note = chatOneLine_(String(res.message).split('\n現在的情況：')[0].replace(/^發生了甚麼：/, ''));
         if (res.executed) return;
         // 沒有執行亦要有紀錄，結果通知才列得出每一行
         built.plan.rows.forEach(function (r) { if (r.status === CHAT_STATUS.READY) { r.done = CHAT_LOG_STATUS.STOPPED; r.reply = rec.note; } });

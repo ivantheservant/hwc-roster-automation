@@ -21945,6 +21945,38 @@ const MUTATIONS = [
     find: "  if (bad && rec.note.indexOf(bad) === -1) rec.note",
     replace: "  if (false) rec.note",
     tests: ["tests/round126_hd_screen.test.js"]
+  },
+  {
+    id: "z126_hf_hash",
+    why: "一寄結果通知，整季重設的確認碼就失效",
+    file: "src/ChatFlow.gs",
+    find: "impact.hashLines || impact.lines, impact.secret",
+    replace: "impact.lines, impact.secret",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z126_hf_result",
+    why: "結果通知也計入寄出紀錄，確認碼失效",
+    file: "src/ChatFlow.gs",
+    find: " && String(r[C.STAGE] || '').trim() !== MAIL_STAGES.RESULT;\n  }).length;",
+    replace: ";\n  }).length;",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z126_hf_sent",
+    why: "真的寄出了職事表，確認碼仍然有效",
+    file: "src/ChatFlow.gs",
+    find: "concat(p.keptLines, ['寄出紀錄：' + sent])",
+    replace: "concat(p.keptLines)",
+    tests: ["tests/round125_gc_mail.test.js"]
+  },
+  {
+    id: "z126_hf_note",
+    why: "說明把整段三段式訊息都列出",
+    file: "src/ChatInbox.gs",
+    find: ".split('\\n現在的情況：')[0]",
+    replace: "",
+    tests: ["tests/round126_hb_inbox_run.test.js"]
   }
 ];
 
