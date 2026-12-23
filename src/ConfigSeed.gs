@@ -422,6 +422,13 @@ function getConfigKeySeeds_() {
       editable: 'TRUE'
     },
     {
+      // 第一百二十二輪批次 DA 組：合堂主日由當日主席擔任的崗位（SEMI_COMBINED_FOLLOW_CHAIR）
+      key: CONFIG_KEYS.COMBINED_FOLLOW_CHAIR_POST_IDS, type: CONFIG_TYPES.STR, group: 'SYS',
+      defaultValue: 'SCRIPTURE',
+      description: '合堂主日，這些崗位由當日主席擔任（主席不需要在該崗位的名單上）；主席未定，這些崗位亦會留空，畫面寫「合堂主日由主席讀經，留待執事會通知」。PostID，逗號分隔。留空＝退回預設；填 NONE＝關閉，照常自動排。',
+      editable: 'TRUE'
+    },
+    {
       // 第九十輪批次 QA 組：同日不兼任的崗位（HARD_SAME_DAY_EXCLUSIVE）
       key: CONFIG_KEYS.SAME_DAY_EXCLUSIVE_POST_IDS, type: CONFIG_TYPES.STR, group: 'SYS',
       defaultValue: 'WORSHIP,PIANO',

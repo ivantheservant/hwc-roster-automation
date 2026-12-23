@@ -125,7 +125,8 @@ function apiGetCombinedServices(quarterId) {
       kinds: readCombinedServiceKinds_(),
       weeks: readCombinedServices_(id, timezone),
       // 第一百一十八輪批次 ZB 組：加一句哪些崗位不會自動排
-      note: COMBINED_SERVICE_NOTE_TC + readCombinedNoAutoNoteSafe_()
+      // 第一百二十二輪批次 DA 組：再加一句讀經由當日主席擔任
+      note: COMBINED_SERVICE_NOTE_TC + readCombinedNoAutoNoteSafe_() + readCombinedFollowNoteSafe_()
     };
   } finally {
     endSheetReadMemo_();

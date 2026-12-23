@@ -214,8 +214,13 @@
     // -1 ＝ 算唔到。唔可以當成 0（0 等於話「檢查過，冇嘢要填」）。
     // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知的格分開寫
     const combinedWait = res.combinedWaitCount || 0;
-    if (combinedWait > 0) {
-      nodes.push(make('div', { text: '另有 ' + combinedWait + ' 格是' + res.combinedWaitText + '，這不算問題。', className: 'muted' }));
+    // 第一百二十二輪批次 DA 組：讀經跟主席而留空的格另寫一句
+    const combinedFollow = res.combinedFollowCount || 0;
+    if (combinedWait - combinedFollow > 0) {
+      nodes.push(make('div', { text: '另有 ' + (combinedWait - combinedFollow) + ' 格是' + res.combinedWaitText + '，這不算問題。', className: 'muted' }));
+    }
+    if (combinedFollow > 0) {
+      nodes.push(make('div', { text: '另有 ' + combinedFollow + ' 格留空：' + res.combinedFollowText + '，這不算問題。', className: 'muted' }));
     }
     if (res.manualPendingCount > 0 && res.manualPendingCount > combinedWait) {
       nodes.push(make('div', {

@@ -145,9 +145,11 @@ function buildGridLayout_(quarterId, assignments) {
   const keys = [GRID_KEYS.DATE, GRID_KEYS.WEEK, GRID_KEYS.TYPE];
   const cellIndex = {};
   const emptyDisplayByPostId = {};
+  const postNameById = {}; // 第一百二十二輪批次 DA 組：備註要寫崗位名稱
 
   posts.forEach(function (post) {
     emptyDisplayByPostId[post[COLUMNS.POSTS.POST_ID]] = post[COLUMNS.POSTS.EMPTY_DISPLAY];
+    postNameById[post[COLUMNS.POSTS.POST_ID]] = post[COLUMNS.POSTS.POST_NAME_TC];
   });
 
   posts.forEach(function (post) {
@@ -204,7 +206,7 @@ function buildGridLayout_(quarterId, assignments) {
 
   return {
     headers: headers, keys: keys, rows: rows, dates: dates,
-    cellIndex: cellIndex, classCounts: classCounts, labels: labels,
+    cellIndex: cellIndex, classCounts: classCounts, labels: labels, postNameById: postNameById,
     // 第七十五輪批次 CC 組：圖例要唔要列「特殊主日」（見 buildLegendRows_()）
     specialSundaysEnabled: isSpecialSundaysEnabled_(),
     // 第九十一輪批次 RA 組：圖例「待填」那一行的崗位名稱（按 Posts.AutoGenerate=FALSE，不寫死）
@@ -498,7 +500,9 @@ function applyCellMarks_(sheet, layout, warningIndex) {
       }).join('\n');
     } else if (cellClass === GRID_CELL_CLASS.MANUAL_PENDING && assignment && isCombinedWaitFlags_(assignment.ruleFlags)) {
       // 第一百一十八輪批次 ZB 組：這一格為甚麼留空（批註不會印在 PDF 上）
-      notes[r][c] = COMBINED_WAIT_TEXT_TC;
+      // 第一百二十二輪批次 DA 組：讀經等崗位寫「合堂主日由主席讀經，留待執事會通知」
+      const waitPost = layout.postNameById ? layout.postNameById[assignment.postId] : '';
+      notes[r][c] = combinedWaitTextOf_(assignment.ruleFlags, waitPost);
     }
   });
 

@@ -62,9 +62,9 @@ function isCombinedNoAutoCell_(context, dateStr, postId) {
   return isCombinedNoAutoPost_(findPost_((context && context.posts) || [], postId), sd);
 }
 
-/** 一格的 ruleFlags 有沒有「合堂主日，留待執事會通知」。 */
+/** 一格的 ruleFlags 有沒有「合堂主日，留待執事會通知」（包括第一百二十二輪的「讀經跟主席」）。 */
 function isCombinedWaitFlags_(flags) {
-  return (flags || []).indexOf(COMBINED_NO_AUTO_FLAG) !== -1;
+  return (flags || []).indexOf(COMBINED_NO_AUTO_FLAG) !== -1 || isCombinedFollowFlags_(flags);
 }
 
 /**
@@ -73,24 +73,35 @@ function isCombinedWaitFlags_(flags) {
  * @param {Object} context fine-tune context
  * @param {string} dateStr 主日
  * @param {string} postId 崗位
+ * @param {Object[]} state 全部格（第一百二十二輪批次 DA 組：要知道當日主席是誰）
  * @returns {string[]}
  */
-function blankReasonFlagsOf_(context, dateStr, postId) {
+function blankReasonFlagsOf_(context, dateStr, postId, state) {
   const auto = context && context.gridRender && context.gridRender.autoGenerateByPostId;
   if (auto && auto[postId] === false) return [RULE_IDS.NO_AUTO_GENERATE];
-  return isCombinedNoAutoCell_(context, dateStr, postId) ? [COMBINED_NO_AUTO_FLAG] : [];
+  if (isCombinedNoAutoCell_(context, dateStr, postId)) return [COMBINED_NO_AUTO_FLAG];
+  const follow = followChairOn_(state, context, dateStr, postId);
+  const flag = follow ? followBlankFlagOf_(follow) : '';
+  return flag ? [flag] : [];
 }
 
 /**
  * 合堂主日仍未填的格（等候執事會通知）。**純函式。**
  * @param {Object[]} state 派工狀態
  * @param {Object} context fine-tune context
- * @returns {Object[]} {serviceDate, postId, slotIndex}
+ * @returns {Object[]} {serviceDate, postId, slotIndex, waitText}
  */
 function listCombinedWaitingCells_(state, context) {
-  return (state || []).filter(function (s) {
-    return !isCellFilled_(s.personId, s.freeText) && isCombinedNoAutoCell_(context, s.serviceDate, s.postId);
-  }).map(function (s) { return { serviceDate: s.serviceDate, postId: s.postId, slotIndex: s.slotIndex }; });
+  const out = [];
+  (state || []).forEach(function (s) {
+    if (isCellFilled_(s.personId, s.freeText)) return;
+    const flags = blankReasonFlagsOf_(context, s.serviceDate, s.postId, state);
+    if (!isCombinedWaitFlags_(flags)) return;
+    const post = findPost_(context.posts || [], s.postId);
+    out.push({ serviceDate: s.serviceDate, postId: s.postId, slotIndex: s.slotIndex,
+      waitText: combinedWaitTextOf_(flags, post ? post.postNameTC : '') });
+  });
+  return out;
 }
 
 /** 留空時顯示甚麼：合堂留待通知的格一律照「待確認」顯示（不理會該崗位的 EmptyDisplay）。 */

@@ -6567,7 +6567,7 @@ const MUTATIONS = [
     id: "da-clear-shows-gap",
     why: "清空講員格變成「⚠ 未能安排」",
     file: "src/StateSource.gs",
-    find: "        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : [])",
+    find: "        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId, state) : [])",
     replace: "        ? []",
     tests: ["tests/round76_da_clear_name_cells.test.js"]
   },
@@ -6575,7 +6575,7 @@ const MUTATIONS = [
     id: "da-req-clear-gap",
     why: "有申報嗰條儲存路清空講員格冇補原因",
     file: "src/RequestsApply.gs",
-    find: "        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : (ruleFlagsByKey[key] || [])",
+    find: "        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId, resolved.state) : (ruleFlagsByKey[key] || [])",
     replace: "        ? (ruleFlagsByKey[key] || []) : (ruleFlagsByKey[key] || [])",
     tests: ["tests/round76_da_clear_name_cells.test.js"]
   },
@@ -7891,8 +7891,8 @@ const MUTATIONS = [
     id: "ic-allow-new-viol",
     why: "偏好微調唔理新違規",
     file: "src/SuggestionSheet.gs",
-    find: "    if (isCleanTrial(trial)) return { state: trial, pair: null };",
-    replace: "    return { state: trial, pair: null };",
+    find: "    if (isCleanTrial(trial)) return { state: trial, pairs: [] };",
+    replace: "    return { state: trial, pairs: [] };",
     tests: ["tests/round82_ib_ic_adjust_all.test.js"]
   },
   {
@@ -9709,7 +9709,7 @@ const MUTATIONS = [
     id: "qb-fsv-missing",
     why: "findStateViolations_ 不查詩班——檢查我的改動、人手填的格都不提醒",
     file: "src/FineTune.gs",
-    find: "    if (isChoirSundayConflict_(context, cell.personId, !!(dateInfo[cell.serviceDate] || {}).choirSinging, cell.serviceDate, cell.postId)) {",
+    find: "    if (isChoirSundayConflict_(context, cell.personId, !!(dateInfo[cell.serviceDate] || {}).choirSinging, cell.serviceDate,\n      choirCheckPostId_(followOf(cell), cell.personId, cell.postId))) {",
     replace: "    if (false) {",
     tests: ["tests/round90_qb_choir.test.js"]
   },
@@ -9717,7 +9717,7 @@ const MUTATIONS = [
     id: "qb-gen-missing",
     why: "生成不避開詩班員",
     file: "src/Generator.gs",
-    find: "  if (isChoirSundayConflict_(state.context, personId, !!state.serviceDate.choirSinging, state.serviceDate.serviceDate, post.postId)) {",
+    find: "  if (isChoirSundayConflict_(state.context, personId, !!state.serviceDate.choirSinging, state.serviceDate.serviceDate,\n    choirCheckPostId_(follow, personId, post.postId))) {",
     replace: "  if (false) {",
     tests: ["tests/round90_qb_choir.test.js"]
   },
@@ -15835,15 +15835,15 @@ const MUTATIONS = [
     id: "z118_za_pair_swap",
     why: "換主席時不一併換報告",
     file: "src/FineTune.gs",
-    find: "      paired = swapped.pair;",
-    replace: "      paired = null;",
+    find: "      pairs = swapped.pairs;",
+    replace: "      pairs = [];",
     tests: ["tests/round118_za_announce_chair.test.js"]
   },
   {
     id: "z118_za_pair_list",
     why: "報告一併換了但沒有列出來",
     file: "src/SuggestionSheet.gs",
-    find: "    if (replacement.paired) proposals.push(applyPairedAnnounce_(replacement.paired, workingState, context));",
+    find: "    (replacement.pairs || []).forEach(function (pr) { proposals.push(applyPairedAnnounce_(pr, workingState, context)); });",
     replace: "",
     tests: ["tests/round118_za_announce_chair.test.js"]
   },
@@ -15899,8 +15899,8 @@ const MUTATIONS = [
     id: "z118_zb_blank",
     why: "檢查時把合堂留空的格當空格",
     file: "src/FineTune.gs",
-    find: "    if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false;\n    return !isIntentionallyBlankCell_(",
-    replace: "    return !isIntentionallyBlankCell_(",
+    find: "    if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false;\n    // 第一百二十二輪批次 DA 組：讀經跟主席",
+    replace: "    // 第一百二十二輪批次 DA 組：讀經跟主席",
     tests: ["tests/round118_zb_combined_wait.test.js"]
   },
   {
@@ -16723,7 +16723,7 @@ const MUTATIONS = [
     id: "z119_af_prev_week",
     why: "上一個主日沒有計入 ⇒ 連續兩週看不到",
     file: "src/RosterFollowUp.gs",
-    find: "i > 0 ? postsOf(byDate[dates[i - 1]] || [])",
+    find: "i > 0 ? withoutFollowChairs_(context, context.serviceDates[i - 1], postsOf(byDate[dates[i - 1]] || []))",
     replace: "i > 0 ? {}",
     tests: ["tests/round119_af_follow_up.test.js"]
   },
@@ -17966,6 +17966,318 @@ const MUTATIONS = [
     find: "shown: (r) => r.meta.notesDisplay }",
     replace: "shown: (r) => r.base.notes }",
     tests: ["tests/round121_cb_exclusions.test.js"]
+  },
+  {
+    id: "z122_da_spec_source",
+    why: "合堂特別主日不當合堂",
+    file: "src/CombinedFollowChair.gs",
+    find: "  return !!combinedKind || !!(specialDates || {})[dateStr];",
+    replace: "  return !!combinedKind;",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_spec_inactive",
+    why: "已停用的合堂特別主日仍然當合堂",
+    file: "src/CombinedFollowChair.gs",
+    find: "if (!isTrueValue_(row[COLUMNS.SPECIAL_SUNDAYS.ACTIVE]) || !isCombinedSpecialSunday_(row)) return;",
+    replace: "if (!isCombinedSpecialSunday_(row)) return;",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_none",
+    why: "Config 填 NONE 沒有關閉",
+    file: "src/CombinedFollowChair.gs",
+    find: "String(raw).trim() === ''\n    ?",
+    replace: "!isTrueValue_('x')\n    ?",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_effective",
+    why: "生效日期之前的主日多出違反",
+    file: "src/CombinedFollowChair.gs",
+    find: "  if (!isRuleActiveOn_((ctx && ctx.rules) || {}, RULE_IDS.COMBINED_FOLLOW_CHAIR, serviceDate.serviceDate)) return null;\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_exempt_wide",
+    why: "名單例外擴大到不是主席的人",
+    file: "src/CombinedFollowChair.gs",
+    find: "  return !!follow && !!personId && follow.chairs.some(function (c) { return c.personId === personId; });",
+    replace: "  return !!follow && !!personId;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_sheet_flag",
+    why: "讀主日時沒有帶上要跟主席的崗位",
+    file: "src/SheetReader.gs",
+    find: "followChairPostIds: combined ? follow.slice() : []",
+    replace: "followChairPostIds: []",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_order",
+    why: "沒有先排主席才排讀經（報告在前時會跟錯）",
+    file: "src/CombinedFollowChair.gs",
+    find: "  if (followers.length === 0) return context.posts;",
+    replace: "  return context.posts;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_restore",
+    why: "合堂主日的派工次序和其他主日不同",
+    file: "src/Generator.gs",
+    find: "    if (weekPosts !== context.posts) restorePostOrder_(context, assignments, weekStart);\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_pick",
+    why: "生成時讀經仍然在名單上選人",
+    file: "src/Generator.gs",
+    find: "  if (follow) return pickFollowChairPerson_(state, follow);\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_wait",
+    why: "主席未定的讀經當作排不到",
+    file: "src/Generator.gs",
+    find: "        if (outcome.waitFlag) {",
+    replace: "        if (false) {",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_gen_elig",
+    why: "生成時主席要在讀經名單上",
+    file: "src/Generator.gs",
+    find: "  if (!byChair && isRuleEnabled_(rules, RULE_IDS.ELIGIBILITY)",
+    replace: "  if (isRuleEnabled_(rules, RULE_IDS.ELIGIBILITY)",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_reserve",
+    why: "每季上限沒有替之後的合堂主日留起次數",
+    file: "src/CombinedFollowChair.gs",
+    find: "    if (sd.serviceDate <= state.serviceDate.serviceDate) return false;",
+    replace: "    return false;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_gap_bonus",
+    why: "系統選了當日不能讀經的主席",
+    file: "src/CombinedFollowChair.gs",
+    find: "  return blocked ? -CHAIR_FOLLOW_GAP_PENALTY : 0;",
+    replace: "  return 0;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_prev",
+    why: "生成時看上一週仍然計主席兼任的讀經",
+    file: "src/CombinedFollowChair.gs",
+    find: "filter(function (id) { return chairs.indexOf(id) === -1; });",
+    replace: "slice();",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_chk_elig",
+    why: "檢查時說主席不在讀經名單",
+    file: "src/FineTune.gs",
+    find: "isEligibilityCheckedPost_(post) && !isByChair(cell)) {",
+    replace: "isEligibilityCheckedPost_(post)) {",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_chk_rule",
+    why: "檢查不會列出讀經沒有跟主席",
+    file: "src/FineTune.gs",
+    find: "  findCombinedFollowChairConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_chk_consec",
+    why: "主席兼任的讀經報連續兩週",
+    file: "src/FineTune.gs",
+    find: "if (prevPeople.indexOf(cell.personId) !== -1 && !isByChair(cell)\n              && !isByChair({ serviceDate: prevDate, postId: postId, personId: cell.personId })) {",
+    replace: "if (prevPeople.indexOf(cell.personId) !== -1) {",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_chk_choir",
+    why: "詩班獻詩日讀經沒有用主席的例外",
+    file: "src/CombinedFollowChair.gs",
+    find: "  return isFollowChairPerson_(follow, personId) ? follow.pair.chairPostId : postId;",
+    replace: "  return postId;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_verify_elig",
+    why: "核對報告說主席不在讀經名單",
+    file: "src/Verify.gs",
+    find: "    if (!byChair && isEligibilityCheckedPost_(post) && pool",
+    replace: "    if (isEligibilityCheckedPost_(post) && pool",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_repl",
+    why: "調整時讀經在名單上找其他人",
+    file: "src/FineTune.gs",
+    find: "  if (follow) return findFollowChairReplacement_(violation, state, context, follow);\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_repl_hard",
+    why: "主席當日不能讀經仍然建議他",
+    file: "src/CombinedFollowChair.gs",
+    find: "    if (hard.length > 0) {\n      blocked.push(",
+    replace: "    if (false) {\n      blocked.push(",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_swap",
+    why: "換主席時讀經沒有一併更換",
+    file: "src/CombinedFollowChair.gs",
+    find: "    next = substituteCell_(next, key, chairPersonId);\n    pairs.push({",
+    replace: "    continue_: void 0;\n    [].push({",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_swap_kept",
+    why: "幹事選擇保留的讀經都會更改",
+    file: "src/CombinedFollowChair.gs",
+    find: "    if (!target || target.kept || (opts && opts.isLocked && opts.isLocked(target))) return;",
+    replace: "    if (!target) return;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_gap_wait",
+    why: "主席未填的讀經當作空格",
+    file: "src/FineTune.gs",
+    find: "    if (follow && followBlankFlagOf_(follow)) return false;\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_gap_flag",
+    why: "名單外的主席當作主席未定",
+    file: "src/CombinedFollowChair.gs",
+    find: "return c.personId; }) ? '' : COMBINED_FOLLOW_OUTSIDE_FLAG;",
+    replace: "return c.personId; }) ? '' : COMBINED_FOLLOW_CHAIR_FLAG;",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_refresh",
+    why: "新版本沿用舊的留空原因",
+    file: "src/CombinedFollowChair.gs",
+    find: "    a.ruleFlags = [flag || RULE_IDS.ELIGIBILITY];\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_spread",
+    why: "跟主席的一格參與平均分配",
+    file: "src/PostSpread.gs",
+    find: "  if (combinedFollowPairOn_(ctx, dateStr, postId)) return false;\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_staffing",
+    why: "人手檢查把合堂主日的讀經計入人手需要",
+    file: "src/StaffingCheck.gs",
+    find: "      if (combinedFollowPairFor_(ctx, sd, post.postId)) { followNames[post.postNameTC || post.postId] = true; return; }\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_explain",
+    why: "排不到的原因列出名單上其他人",
+    file: "src/RosterFollowUp.gs",
+    find: "  if (follow && follow.chairs.some(function (c) { return c.personId; })) return explainFollowGap_(state, follow);\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_count",
+    why: "完成窗沒有分開計讀經",
+    file: "src/Generator.gs",
+    find: "      if (isCombinedFollowFlags_(a.ruleFlags)) combinedFollowCount++;\n",
+    replace: "",
+    tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_da_done_text",
+    why: "完成窗沒有寫明讀經留空的原因",
+    file: "src/MultiRun.gs",
+    find: "    combinedFollowText: combinedFollowText,",
+    replace: "    combinedFollowText: 'x',",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_note",
+    why: "職事表備註沒有寫明由主席讀經",
+    file: "src/RosterWriter.gs",
+    find: "      notes[r][c] = combinedWaitTextOf_(assignment.ruleFlags, waitPost);",
+    replace: "      notes[r][c] = COMBINED_WAIT_TEXT_TC;",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_grid_title",
+    why: "公開檢視的提示沒有寫明由主席讀經",
+    file: "src/WebApp.gs",
+    find: "combinedWaitTextOf_(cell.ruleFlags, postNameById[parts[0]])",
+    replace: "COMBINED_WAIT_TEXT_TC",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_window",
+    why: "〔合堂主日〕視窗沒有寫明讀經由主席擔任",
+    file: "src/WebAppCombined.gs",
+    find: " + readCombinedFollowNoteSafe_()",
+    replace: "",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_card",
+    why: "狀態卡沒有列出合堂主日的讀經",
+    file: "src/WebAppPreQuarter.gs",
+    find: "    combinedFollowPosts: combinedFollowPosts,\n",
+    replace: "",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_dropdown",
+    why: "讀經選單沒有主席名單上的人",
+    file: "src/GridNameDropdown.gs",
+    find: "return rowOfDate[dateStr] ? sheet.getRange(rowOfDate[dateStr], i + 1) : null;",
+    replace: "return null;",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_chk_note",
+    why: "檢查結果沒有寫明由主席讀經",
+    file: "src/SuggestionSheet.gs",
+    find: "note: combinedFollowPairOn_(context, b.serviceDate, b.postId) ? combinedFollowPhrase_(postNames[b.postId]) : ''",
+    replace: "note: ''",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_req_order",
+    why: "申報主席不能服侍時，讀經仍然留着舊主席或找其他人",
+    file: "src/RequestsApply.gs",
+    find: "    } else if (isCombinedWaitFlags_(blankReasonFlagsOf_(context, cell.serviceDate, cell.postId, stateArray))) {",
+    replace: "    } else if (isCombinedNoAutoCell_(context, cell.serviceDate, cell.postId)) {",
+    tests: ["tests/round122_da_entries.test.js"]
+  },
+  {
+    id: "z122_da_wait_list",
+    why: "等候清單沒有列出讀經",
+    file: "src/CombinedNoAuto.gs",
+    find: "  return flag ? [flag] : [];",
+    replace: "  return [];",
+    tests: ["tests/round122_da_follow_chair.test.js"]
   }
 ];
 

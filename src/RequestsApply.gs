@@ -321,7 +321,10 @@ function validateRequest_(req, context, assignByKey, conflictKeys) {
   }
 
   const eligiblePool = context.eligibility.byPost[post.postId] || [];
-  const eligible = eligiblePool.indexOf(personId) !== -1;
+  // 第一百二十二輪批次 DA 組：合堂主日的讀經由當日主席擔任，他不用在名單上
+  const stateCells = Object.keys(assignByKey).map(function (k) { return assignByKey[k]; });
+  const eligible = eligiblePool.indexOf(personId) !== -1
+    || isFollowChairPerson_(followChairOn_(stateCells, context, dateText, post.postId), personId);
 
   if (req.requestType === REQUEST_TYPE.CANNOT_SERVE) {
     const existingSlot = findAssignedSlotForPerson_(assignByKey, dateText, post.postId, personId, post.slotCount);
@@ -434,8 +437,8 @@ function planApplyRequests_(quarterId) {
       // 同 `materialiseManualEdits_()` 一致（否則顯示成「⚠ 未能安排」）
       // 第一百一十八輪批次 ZB 組：合堂主日留待通知的格清空了一樣補返原因
       ruleFlags: (s.isManual && !s.personId && !String(s.freeText || '').trim()
-        && blankReasonFlagsOf_(context, s.serviceDate, s.postId).length > 0)
-        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : (ruleFlagsByKey[key] || [])
+        && blankReasonFlagsOf_(context, s.serviceDate, s.postId, resolved.state).length > 0)
+        ? blankReasonFlagsOf_(context, s.serviceDate, s.postId, resolved.state) : (ruleFlagsByKey[key] || [])
     };
   });
 
@@ -661,6 +664,7 @@ function applyRequests_(plan, confirmedSheetRows, basis, versionNote, gridOverri
 
   const newVersionNo = findLatestVersionNo_(plan.quarterId) + 1;
   const assignments = Object.keys(workingByKey).map(function (k) { return workingByKey[k]; });
+  refreshCombinedFollowFlags_(assignments, plan.context); // 第一百二十二輪批次 DA 組：讀經留空的原因按現時的主席寫
 
   // 第十九輪批次階段 A2：幹事喺 grid 上嘅人手改動而家會跟住新版本一齊
   // 寫落 `RosterAssignments`（之前係靜靜咁丟棄）。既然改動會進入
@@ -972,6 +976,11 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
     const a = workingByKey[key];
     if (a.serviceDate === r.serviceDate && a.personId === r.personId) cellsToClear.push(key);
   });
+  // 第一百二十二輪批次 DA 組：先處理主席，讀經才知道要跟新主席還是一起留空
+  cellsToClear.sort(function (a, b) {
+    const order = function (k) { return combinedFollowPairOn_(context, r.serviceDate, workingByKey[k].postId) ? 1 : 0; };
+    return order(a) - order(b);
+  });
 
   // 沒有任何格要清：代表同一批次較早的申報已經把這個人當日的服侍全部處理完
   // （例如同一人同一日重複申報、或申報兩個崗位而第一筆已經一併清走同日全部崗位）。
@@ -1026,21 +1035,21 @@ function applyCannotServe_(r, context, workingByKey, outcomes, newUnavailableRow
       // 第六十五輪批次 Z 組：替補同日已經有另一個崗位 ⇒ 處理結果講出嚟
       clearedNotes.push(postLabel + ' 已由 ' + rName + ' 替補'
         + (replacement.sameDayNote ? '；' + replacement.sameDayNote : ''));
-      // 第一百一十八輪批次 ZA 組：換主席時報告一併換
-      if (replacement.paired) {
-        const pr = replacement.paired;
+      // 第一百一十八輪批次 ZA 組：換主席時報告（及合堂主日的讀經）一併換
+      (replacement.pairs || []).forEach(function (pr) {
         const toName = nameOfPersonId_(context, pr.personId);
         workingByKey[pr.key].personId = pr.personId;
         workingByKey[pr.key].personName = toName;
         workingByKey[pr.key].assignSource = ASSIGN_SOURCE.MANUAL;
         workingByKey[pr.key].ruleFlags = [];
         clearedNotes.push(ruleExtrasPostNameOf_(context, pr.postId) + ' 一併改由 ' + toName + ' 做（' + pr.reason + '）');
-      }
-    } else if (isCombinedNoAutoCell_(context, cell.serviceDate, cell.postId)) {
-      // 第一百一十八輪批次 ZB 組：合堂主日的主席、報告不找替補，留待執事會通知
+      });
+    } else if (isCombinedWaitFlags_(blankReasonFlagsOf_(context, cell.serviceDate, cell.postId, stateArray))) {
+      // 第一百一十八輪批次 ZB 組：合堂主日的主席、報告（第一百二十二輪：及主席未定的讀經）不找替補，留待執事會通知
+      const waitFlags = blankReasonFlagsOf_(context, cell.serviceDate, cell.postId, stateArray);
       workingByKey[key].assignSource = ASSIGN_SOURCE.SKIPPED;
-      workingByKey[key].ruleFlags = [COMBINED_NO_AUTO_FLAG];
-      clearedNotes.push(postLabel + ' 已清空，' + COMBINED_WAIT_TEXT_TC);
+      workingByKey[key].ruleFlags = waitFlags;
+      clearedNotes.push(postLabel + ' 已清空，' + combinedWaitTextOf_(waitFlags, postInfo ? postInfo.postNameTC : ''));
     } else {
       workingByKey[key].assignSource = ASSIGN_SOURCE.SKIPPED;
       workingByKey[key].ruleFlags = [RULE_IDS.ELIGIBILITY];

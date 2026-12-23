@@ -470,6 +470,13 @@
       "launchTargetDiffersFromCurrent": false,
       "group": "SYS"
     },
+    "COMBINED_FOLLOW_CHAIR_POST_IDS": {
+      "source": "程式碼預設值（試算表現時實際值未核實）",
+      "currentValue": "SCRIPTURE",
+      "launchTargetValue": "SCRIPTURE",
+      "launchTargetDiffersFromCurrent": false,
+      "group": "SYS"
+    },
     "SAME_DAY_EXCLUSIVE_POST_IDS": {
       "source": "程式碼預設值（試算表現時實際值未核實）",
       "currentValue": "WORSHIP,PIANO",

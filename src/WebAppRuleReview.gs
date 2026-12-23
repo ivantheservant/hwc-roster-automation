@@ -346,6 +346,14 @@ function buildRuleReviewContext_() {
     log_('WARN', '規則審閱表讀不到報告跟主席的設定：' + err.message);
   }
 
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席現時的設定
+  let combinedFollow = null;
+  try {
+    combinedFollow = describeCombinedFollowForReview_(readRules_(), readPostsNormalized_(), readCombinedFollowChairPostIds_());
+  } catch (err) {
+    log_('WARN', '規則審閱表讀不到合堂主日跟主席的設定：' + err.message);
+  }
+
   // 第一百一十八輪批次 ZC 組：平均分配的崗位及生效日期
   let postSpread = '';
   try {
@@ -375,6 +383,7 @@ function buildRuleReviewContext_() {
     sameDayExclusiveLabel: sameDayExclusiveLabel,
     manualPostNames: manualPostNames,
     announceChair: announceChair,
+    combinedFollow: combinedFollow,
     postSpread: postSpread,
     teamSummary: teamSummary,
     singerSummary: singerSummary,

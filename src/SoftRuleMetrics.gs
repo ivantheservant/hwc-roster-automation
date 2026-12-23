@@ -536,7 +536,8 @@ function measureSoftRuleMetrics_(quarterId, versionNo) {
   // 第十八輪批次階段 A3：漏傳嘅話規則 4 嘅量度會報「0 次超出範圍」，
   // 睇落好似執行得完美，實際上係一個人都冇被認出係堂委——最誤導嘅失敗方式。
   const roleFocus = measureRolePostFocus_(
-    context.assignments, context.posts,
+    // 第一百二十二輪批次 DA 組：合堂主日由主席做的讀經不算「集中崗位以外」
+    context.assignments.filter(function (a) { return !combinedFollowPairOn_(context, a.serviceDate, a.postId); }), context.posts,
     requireRoleContextField_(context, 'roles', 'measureSoftRuleMetrics_'),
     focusRule ? readRoleFocusRoles_(focusRule) : [ROLE_CODES.COMMITTEE],
     focusRule ? splitList_(focusRule[COLUMNS.RULE_SETTINGS.SCOPE_POST_IDS]) : []);

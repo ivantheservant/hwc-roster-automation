@@ -35,7 +35,8 @@ const FOLLOW_UP_RULE_TEXT = {
   [RULE_IDS.TEAM_WEEK]: '影音組合一起事奉的主日，這個崗位由其他人做',
   [RULE_IDS.TEAM_HANDOFF]: '影音組合一起事奉的主日，這個崗位未能交給名單上另一位',
   [RULE_IDS.BACKING_SINGER_SOFT]: '領詩當日的協唱仍要擔任其他崗位',
-  [RULE_IDS.ANNOUNCE_SAME_AS_CHAIR]: '報告沒有和主席由同一人負責'
+  [RULE_IDS.ANNOUNCE_SAME_AS_CHAIR]: '報告沒有和主席由同一人負責',
+  [RULE_IDS.COMBINED_FOLLOW_CHAIR]: '合堂主日的讀經沒有由主席擔任'
 };
 
 const FOLLOW_UP_AVAILABLE_LABEL = '當日可以做';
@@ -101,7 +102,7 @@ function followUpStateBuilder_(context, assignments) {
       weekByPost: postsOf(today),
       weekByPerson: weekByPerson,
       sameDayReserved: {},
-      previousWeek: i > 0 ? postsOf(byDate[dates[i - 1]] || []) : (prior.length > 0 ? prior[prior.length - 1] : {}),
+      previousWeek: i > 0 ? withoutFollowChairs_(context, context.serviceDates[i - 1], postsOf(byDate[dates[i - 1]] || [])) : (prior.length > 0 ? prior[prior.length - 1] : {}),
       quarterCount: quarterCount,
       postCount: postCount,
       lastServed: {},
@@ -130,6 +131,9 @@ function isFullTeamOn_(team, rows) {
  */
 function explainGapCell_(state) {
   const ctx = state.context;
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席的格只看當日主席
+  const follow = followCellOfState_(state);
+  if (follow && follow.chairs.some(function (c) { return c.personId; })) return explainFollowGap_(state, follow);
   const pool = (ctx.eligibility.byPost[state.post.postId] || []).filter(function (id) { return !!ctx.peopleById[id]; });
   if (pool.length === 0) return { reason: '名單上沒有人。', people: [] };
   const counts = {};

@@ -120,6 +120,8 @@ function getConfigBaselineSnapshot_() {
       COMBINED_SERVICE_KINDS: { launchTargetValue: 'COMBINED=合堂,BAPTISM=浸禮,ANNIVERSARY=堂慶', source: '程式碼預設值（試算表現時實際值未核實）' },
       // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位（PostID，逗號分隔）
       COMBINED_NO_AUTO_POST_IDS: { launchTargetValue: 'CHAIR,ANNOUNCE', source: '程式碼預設值（試算表現時實際值未核實）' },
+      // 第一百二十二輪批次 DA 組：合堂主日由當日主席擔任的崗位（PostID，逗號分隔）
+      COMBINED_FOLLOW_CHAIR_POST_IDS: { launchTargetValue: 'SCRIPTURE', source: '程式碼預設值（試算表現時實際值未核實）' },
       // 第九十輪批次 QA 組：同日不兼任的崗位（PostID，逗號分隔）
       SAME_DAY_EXCLUSIVE_POST_IDS: { launchTargetValue: 'WORSHIP,PIANO', source: '程式碼預設值（試算表現時實際值未核實）' },
       // 第九十輪批次 QB 組：詩班名單用 Posts 哪一行

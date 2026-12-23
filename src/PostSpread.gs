@@ -46,6 +46,8 @@ function postSpreadAnnouncePostId_(rules) {
 function isPostSpreadCompared_(ctx, dateStr, postId, chairPersonIds) {
   const rules = (ctx && ctx.rules) || {};
   if (postSpreadScope_(rules).indexOf(postId) === -1 || !isRuleActiveOn_(rules, RULE_IDS.POST_SPREAD, dateStr)) return false;
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席的崗位由主席決定，不比較
+  if (combinedFollowPairOn_(ctx, dateStr, postId)) return false;
   if (postId !== postSpreadAnnouncePostId_(rules)) return true;
   const pair = readAnnounceChairPair_(ctx);
   if (!pair || chairPersonIds.length === 0) return false;
@@ -71,6 +73,10 @@ function countPostSpread_(ctx, cells, postId, skipKey) {
       if (!isPostSpreadCompared_(ctx, c.serviceDate, postId, [c.personId])) followed[c.serviceDate] = true;
     });
   }
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席的那一日不計次數
+  (ctx.serviceDates || []).forEach(function (sd) {
+    if (combinedFollowPairFor_(ctx, sd, postId)) followed[sd.serviceDate] = true;
+  });
   cells.forEach(function (c) {
     if (c.postId !== postId || !c.personId || followed[c.serviceDate]) return;
     if (skipKey && cellKey_(c.serviceDate, c.postId, c.slotIndex) === skipKey) return;

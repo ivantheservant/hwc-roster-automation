@@ -54,6 +54,8 @@ function describeRuleForCommittee_(ruleId) {
   // 第一百一十八輪批次 ZA 組
   map[RULE_IDS.ANNOUNCE_SAME_AS_CHAIR] = '主席是堂委或執事時，報告由同一人負責';
   map[RULE_IDS.ANNOUNCE_CHAIR_OTHER] = '主席不是堂委或執事時，報告只由堂委負責';
+  // 第一百二十二輪批次 DA 組
+  map[RULE_IDS.COMBINED_FOLLOW_CHAIR] = '合堂主日，讀經由當日主席擔任（主席未定就一起留空）';
   map[RULE_IDS.POST_SPREAD] = '主席、當值等崗位，同一季盡量平均分配';
   map[RULE_IDS.ROLE_POST_FOCUS] = '堂委盡量集中在指定的幾個崗位，避免負擔過重';
   return map[ruleId] || '規則檢查';

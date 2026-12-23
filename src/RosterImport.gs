@@ -161,6 +161,12 @@ function apiCreateImportSheet(quarterId) {
         .build();
       try {
         sheet.getRange(rowNo, IMPORT_LABEL_COLUMNS + 1, 1, dateCount).setDataValidation(rule);
+        applyFollowChairDropdowns_({ rules: readRules_(), posts: layout.posts, serviceDates: layout.serviceDates }, r.postId, names,
+          function (chairPostId) { return (eligibility.byPost[chairPostId] || []).map(function (pid) { return nameById[pid]; }); },
+          function (dateStr) {
+            const j = layout.serviceDates.map(function (d) { return d.serviceDate; }).indexOf(dateStr);
+            return j === -1 ? null : sheet.getRange(rowNo, IMPORT_LABEL_COLUMNS + 1 + j);
+          });
         // 第六十八輪批次 AN 組：灰格（特別主日跳過嘅崗位）填「—」，唔係名單上嘅人，
         // 套咗下拉就每格都出「不在清單內」嘅紅色小三角。整行設完之後，逐個灰格清走驗證。
         layout.serviceDates.forEach(function (d, j) {
@@ -364,6 +370,7 @@ function buildImportPlan_(quarterId) {
   if (plan.blocked) return plan;
 
   const context = buildImportRuleContext_(layout, state);
+  refreshCombinedFollowFlags_(assignments, context); // 第一百二十二輪批次 DA 組：讀經留空的原因按匯入的主席寫
   plan.blankCells = listGenuineBlankCells_(state, context).map(function (b) {
     return { serviceDate: b.serviceDate, postId: b.postId, postNameTC: postNames[b.postId] || b.postId, slotIndex: b.slotIndex };
   });

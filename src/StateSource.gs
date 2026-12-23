@@ -287,11 +287,12 @@ function materialiseManualEdits_(context, changes, state, source, opts) {
       // 例如講員）⇒ 補返「不自動排」原因，否則冇原因嘅空格會被分類成「⚠ 未能安排」。
       ruleFlags: s.isManual
         // 第一百一十八輪批次 ZB 組：合堂主日留待通知的格清空了一樣補返原因
-        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId) : [])
+        ? ((!s.personId && !manualFreeText) ? blankReasonFlagsOf_(context, s.serviceDate, s.postId, state) : [])
         : ((originalRow.ruleFlags || []).slice())
     };
   });
 
+  refreshCombinedFollowFlags_(assignments, context); // 第一百二十二輪批次 DA 組：讀經留空的原因按現時的主席寫
   const newVersionNo = findLatestVersionNo_(context.quarterId) + 1;
 
   // 逐格寫 AuditLog：邊格、由邊個變邊個。時間同帳戶由 writeAuditLog_() 自己補。

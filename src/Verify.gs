@@ -150,6 +150,11 @@ function buildVerifyReport_(context) {
     rows.push(makeItemRow_('同一人週數比例', '無法計算（規則或資料不足）', '-', false));
   }
 
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席（準硬規則）逐週列出；整季沒有合堂 ⇒ 沒有這幾行
+  findCombinedFollowChairConflicts_(context.assignments, context).filter(function (x) {
+    return ruleLevelOf_(context.rules, x.ruleId) !== RULE_LEVELS.HARD;
+  }).forEach(function (x) { rows.push(makeItemRow_('　合堂主日跟主席', x.reason, '0 項', true)); });
+
   const announce = computeAnnounceConsecutiveRatio_(context);
   rows.push(makeSectionRow_('3. 報告連續兩週同一人的相鄰 pair 比例'));
   if (announce) {
@@ -292,7 +297,11 @@ function computeAdjacentRepeatRates_(context) {
   const dates = context.serviceDates.map(function (d) { return d.serviceDate; });
 
   return context.posts.map(function (post) {
-    const byDate = map[post.postId] || {};
+    const byDate = Object.assign({}, map[post.postId] || {});
+    // 第一百二十二輪批次 DA 組：合堂主日由主席做的那一格，不計算連續兩週
+    context.serviceDates.forEach(function (sd) {
+      if (combinedFollowPairFor_(context, sd, post.postId)) delete byDate[sd.serviceDate];
+    });
     let pairs = 0;
     let repeats = 0;
     for (let i = 1; i < dates.length; i++) {
@@ -483,6 +492,8 @@ function checkHardRuleViolations_(context) {
   // 第十六輪批次階段 B：教會新規則 1／2／3
   const roleViolations = [];
   const exclusionViolations = [];
+  // 第一百二十二輪批次 DA 組：合堂主日由當日主席做的格，不用在名單上
+  const followOf = followChairLookup_(context.assignments, context);
 
   // 第二十一輪批次階段 A：違反項目由「一句字串」改成**結構化物件**。
   //
@@ -513,9 +524,10 @@ function checkHardRuleViolations_(context) {
 
     const pool = context.eligibility.byPost[a.postId] || [];
     // 第七十三輪批次 BB 組：人手填嘅崗位（AutoGenerate=FALSE）唔查名單——見 `isEligibilityCheckedPost_()`
-    if (isEligibilityCheckedPost_(post) && pool.indexOf(a.personId) === -1) {
+    const byChair = isFollowChairPerson_(followOf(a), a.personId);
+    if (!byChair && isEligibilityCheckedPost_(post) && pool.indexOf(a.personId) === -1) {
       notEligible.push(mk(a, RULE_IDS.ELIGIBILITY, '不在這個崗位的名單上'));
-    } else if (isEligibilityCheckedPost_(post)) {
+    } else if (!byChair && isEligibilityCheckedPost_(post)) {
       // 第八十五輪批次 LC 組：只經「堂委」「執事」取得資格 ⇒ 那一日要仍然是那個身分
       const roleFailure = eligibilityRoleTokenFailure_(context, a.postId, a.personId, a.serviceDate);
       if (roleFailure) notEligible.push(mk(a, RULE_IDS.ELIGIBILITY, roleFailure));
@@ -630,6 +642,13 @@ function checkHardRuleViolations_(context) {
     announceChairHits.push(mk(x.cell, x.ruleId, x.reason));
   });
 
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席（預設是準硬規則，見第 2 節；RuleSettings 改成 HARD 才列在這裏）
+  const followChairHits = [];
+  findCombinedFollowChairConflicts_(context.assignments, context).forEach(function (x) {
+    if (ruleLevelOf_(context.rules, x.ruleId) !== RULE_LEVELS.HARD) return;
+    followChairHits.push(mk(x.cell, x.ruleId, x.reason));
+  });
+
   const groups = [
     { label: '不在這個崗位的名單上', items: notEligible },
     { label: '違反 Unavailable', items: unavailableHits },
@@ -641,7 +660,8 @@ function checkHardRuleViolations_(context) {
     { label: '超過每人每季崗位上限', items: postMaxHits },
     { label: '同日兼任（擔任領詩、司琴等同日不兼任崗位的人當日另有崗位）', items: sameDayHits },
     { label: '影音組合在組合週以外做組合崗位／協唱在領詩那一日有其他崗位', items: teamSingerHits },
-    { label: '報告跟主席：主席沒有報告所需身分時，報告只由指定身分負責', items: announceChairHits }
+    { label: '報告跟主席：主席沒有報告所需身分時，報告只由指定身分負責', items: announceChairHits },
+    { label: '合堂主日跟主席：讀經等崗位應由當日主席擔任', items: followChairHits }
   ];
   const total = groups.reduce(function (sum, g) { return sum + g.items.length; }, 0);
   // `all` 係全部項目攤平——分類函式要一次過睇晒，唔應該逐 group 各自分類

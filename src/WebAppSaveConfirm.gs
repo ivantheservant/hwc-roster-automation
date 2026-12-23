@@ -568,7 +568,7 @@ function buildSaveConfirmProposals_(context, resolved, allViolations) {
     const original = originalByKey[key] || {};
     let suggested = '';
     if (violation) {
-      const pool = (context.eligibility.byPost[c.postId] || []).filter(function (id) {
+      const pool = suggestPoolFor_(resolved.state, context, c).filter(function (id) {
         return id !== c.personId && id !== original.personId;
       });
       suggested = pool.length > 0 ? nameOf(pool[0]) : '';

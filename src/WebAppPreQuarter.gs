@@ -132,7 +132,16 @@ function planPreQuarterChecklist_(input) {
     }, 0),
     hint: '收到通知之後在職事表直接填',
     phase: PRE_QUARTER_PHASE.AFTER
-  }]);
+  }]).concat((input.combinedFollowPosts || []).map(function (p) {
+    // 第一百二十二輪批次 DA 組：合堂主日由主席擔任的崗位（讀經）
+    return {
+      id: 'combinedFollow_' + p.postId,
+      label: '合堂主日的' + p.postNameTC + '（由主席擔任）',
+      count: countEmptyWeeks(p.postId, function (d) { return p.dates.indexOf(d.serviceDate) !== -1; }),
+      hint: '填了主席之後，按〔請系統幫我調整〕會填上同一人',
+      phase: PRE_QUARTER_PHASE.AFTER
+    };
+  }));
 
   // 第一百一十二輪批次 UB 組（Ivan 決定）：還沒有生成（`input.generated === false`）⇒ 標題數字只計現階段做得到的項目
   // （BEFORE）；「生成之後才做」的項目另外數（afterGenerationCount）。已經生成，或呼叫端沒有傳（舊呼叫端）⇒ 全部計。
@@ -265,7 +274,8 @@ function buildPreQuarterChecklistInputs_(quarterId) {
     return {
       serviceDate: d.serviceDate,
       translationRequired: translationRequiredByDate[d.serviceDate] === true,
-      noAutoPostIds: d.noAutoPostIds || []
+      noAutoPostIds: d.noAutoPostIds || [],
+      followChairPostIds: d.followChairPostIds || []
     };
   });
 
@@ -277,6 +287,13 @@ function buildPreQuarterChecklistInputs_(quarterId) {
   const combinedPosts = posts.filter(function (p) {
     return serviceDates.some(function (d) { return isCombinedNoAutoPost_(p, d); });
   }).map(function (p) { return { postId: p.postId, postNameTC: p.postNameTC || p.postId }; });
+  // 第一百二十二輪批次 DA 組：合堂主日由主席擔任的崗位（已列入上面「留待執事會通知」的不重複）
+  const followContext = { rules: readRules_(), posts: posts, serviceDates: serviceDates };
+  const combinedFollowPosts = !hasCombinedFollowDates_(followContext) ? [] : posts.map(function (p) {
+    return { postId: p.postId, postNameTC: p.postNameTC || p.postId, dates: serviceDates.filter(function (d) {
+      return combinedFollowPairFor_(followContext, d, p.postId) && !isCombinedNoAutoPost_(p, d);
+    }).map(function (d) { return d.serviceDate; }) };
+  }).filter(function (p) { return p.dates.length > 0; });
   const otherManualPosts = posts.filter(function (p) {
     return p.autoGenerate === false && p.frequency !== POST_FREQUENCY.AS_NEEDED && knownManual.indexOf(p.postId) === -1;
   }).map(function (p) { return { postId: p.postId, postNameTC: p.postNameTC || p.postId }; });
@@ -295,7 +312,7 @@ function buildPreQuarterChecklistInputs_(quarterId) {
   // 讀唔到工作表（例如被改名）⇒ 退返資料層（`RosterAssignments`），唔可以當全部未填。
   const versionNo = findLatestVersionNo_(quarterId);
   const filledByDatePost = {};
-  const manualPostIds = knownManual.concat(otherManualPosts.concat(combinedPosts).map(function (p) { return p.postId; }));
+  const manualPostIds = knownManual.concat(otherManualPosts.concat(combinedPosts, combinedFollowPosts).map(function (p) { return p.postId; }));
   const gridExists = versionNo >= 0 && !!SpreadsheetApp.getActiveSpreadsheet()
     .getSheetByName(buildRosterSheetName_(quarterId, versionNo));
   if (gridExists) {
@@ -329,6 +346,7 @@ function buildPreQuarterChecklistInputs_(quarterId) {
     flowerPostId: postIds.flowerPostId,
     otherManualPosts: otherManualPosts,
     combinedPosts: combinedPosts,
+    combinedFollowPosts: combinedFollowPosts,
     versionNo: versionNo,
     // 第一百一十二輪批次 UB 組：已經有版本（生成過）？
     generated: versionNo >= 0,

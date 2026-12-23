@@ -248,6 +248,9 @@ function apiGenerateDraftExecute_locked_(quarterId) {
     // 第一百一十八輪批次 ZB 組：其中合堂主日留待執事會通知的格
     combinedWaitCount: result.blankBreakdown ? (result.blankBreakdown.combinedWaitCount || 0) : 0,
     combinedWaitText: COMBINED_WAIT_TEXT_TC,
+    // 第一百二十二輪批次 DA 組：其中由主席擔任（讀經）而主席未定的格
+    combinedFollowCount: result.blankBreakdown ? (result.blankBreakdown.combinedFollowCount || 0) : 0,
+    combinedFollowText: result.combinedFollowText || combinedWaitTextOf_([COMBINED_FOLLOW_CHAIR_FLAG], ''),
     attemptsRun: result.attemptsRun,
     attemptsPlanned: result.attemptsPlanned,
     // 階段 A7：跑少咗次數一定要講出嚟，唔可以靜靜接受一個較差嘅結果。

@@ -640,8 +640,10 @@ function apiGetRosterGrid(quarterId, versionNo) {
   const headers = [GRID_LABELS.DATE, GRID_LABELS.WEEK];
   const cellKeys = [];
   const emptyDisplayByPostId = {};
+  const postNameById = {};
   posts.forEach(function (post) {
     emptyDisplayByPostId[post.postId] = post.emptyDisplay;
+    postNameById[post.postId] = post.postNameTC;
     for (let slot = 1; slot <= post.slotCount; slot++) {
       headers.push(post.slotCount > 1 ? post.postNameTC + slot : post.postNameTC);
       cellKeys.push(post.postId + '#' + slot);
@@ -668,7 +670,7 @@ function apiGetRosterGrid(quarterId, versionNo) {
         row.push({ text: text, state: 'gap', title: cell.flagsText });
       } else if (cellClass !== GRID_CELL_CLASS.ASSIGNED) {
         row.push({ text: text, state: 'skipped',
-          title: isCombinedWaitFlags_(cell.ruleFlags) ? COMBINED_WAIT_TEXT_TC : cell.flagsText });
+          title: isCombinedWaitFlags_(cell.ruleFlags) ? combinedWaitTextOf_(cell.ruleFlags, postNameById[parts[0]]) : cell.flagsText });
       } else if (cell.assignSource === ASSIGN_SOURCE.FORCED) {
         row.push({ text: text, state: 'forced', title: cell.flagsText });
       } else {

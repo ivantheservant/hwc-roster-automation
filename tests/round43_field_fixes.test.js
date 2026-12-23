@@ -360,7 +360,7 @@ console.log('\n=== C2：建議表都要有下拉選單 ===');
     JSON.stringify(dd.skipped));
   check('★★★★★ `writeSuggestionSheet_()` 真係有叫佢'
     + '——唔叫嘅話幹事喺建議表上改就冇選單，而佢正正係要喺嗰張表改',
-    /applyNameDropdownsToSheet_\(sheet, sheetName, headerRow \+ 1\)/
+    /applyNameDropdownsToSheet_\(sheet, sheetName, headerRow \+ 1, quarterId\)/
       .test(bare(read('src/SuggestionSheet.gs'))), '');
 }
 

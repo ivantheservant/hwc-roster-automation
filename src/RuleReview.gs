@@ -589,6 +589,16 @@ function ruleReviewPlainEntry_(ruleId) {
       return ((ctx && ctx.announceChair) || {}).other || '有生效';
     }
   };
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席（CombinedFollowChair.gs）
+  table[RULE_IDS.COMBINED_FOLLOW_CHAIR] = {
+    text: '合堂主日，讀經由當日主席擔任',
+    what: '合堂主日的讀經和主席是同一人，他不需要在讀經的名單上；主席未定（留待執事會通知），讀經亦一起留空。'
+      + '主席當日不能讀經，或者主席是名單以外的人，系統不會自動填，由你決定。想另外指定讀經的人，可以勾選〔保留我的安排〕。',
+    current: function (rule, ctx) {
+      if (!isTrueValue_(rule[COLUMNS.RULE_SETTINGS.ENABLED])) return '已關掉';
+      return ((ctx && ctx.combinedFollow) || {}).text || '有生效';
+    }
+  };
   // 第一百一十八輪批次 ZC 組：同一季平均分配（PostSpread.gs）
   table[RULE_IDS.POST_SPREAD] = {
     text: '主席、當值等崗位，做兩次之前，名單上每人盡量先做一次',

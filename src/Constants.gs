@@ -812,7 +812,9 @@ const RULE_IDS = {
   ANNOUNCE_SAME_AS_CHAIR: 'SEMI_ANNOUNCE_SAME_AS_CHAIR',
   ANNOUNCE_CHAIR_OTHER: 'HARD_ANNOUNCE_WHEN_CHAIR_OTHER',
   // 第一百一十八輪批次 ZC 組：同一季平均分配（PostSpread.gs）
-  POST_SPREAD: 'SOFT_POST_SPREAD'
+  POST_SPREAD: 'SOFT_POST_SPREAD',
+  // 第一百二十二輪批次 DA 組：合堂主日，讀經等崗位由當日主席擔任（CombinedFollowChair.gs）
+  COMBINED_FOLLOW_CHAIR: 'SEMI_COMBINED_FOLLOW_CHAIR'
 };
 
 /**
@@ -938,7 +940,9 @@ const RULE_DEFAULT_LEVELS = {
   // 第一百一十八輪批次 ZA 組：報告跟主席
   [RULE_IDS.ANNOUNCE_SAME_AS_CHAIR]: RULE_LEVELS.SEMI_HARD,
   [RULE_IDS.ANNOUNCE_CHAIR_OTHER]: RULE_LEVELS.HARD,
-  [RULE_IDS.POST_SPREAD]: RULE_LEVELS.SOFT
+  [RULE_IDS.POST_SPREAD]: RULE_LEVELS.SOFT,
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席
+  [RULE_IDS.COMBINED_FOLLOW_CHAIR]: RULE_LEVELS.SEMI_HARD
 };
 
 /**
@@ -968,7 +972,9 @@ const RULE_DEFAULT_ENABLED = {
   [RULE_IDS.ANNOUNCE_SAME_AS_CHAIR]: true,
   [RULE_IDS.ANNOUNCE_CHAIR_OTHER]: true,
   // 第一百一十八輪批次 ZC 組：同一季平均分配——預設開啟，由生效日期起
-  [RULE_IDS.POST_SPREAD]: true
+  [RULE_IDS.POST_SPREAD]: true,
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席——預設開啟，由生效日期起；沒有合堂主日 ⇒ 完全沒有影響
+  [RULE_IDS.COMBINED_FOLLOW_CHAIR]: true
 };
 
 /**
@@ -1636,6 +1642,8 @@ const CONFIG_KEYS = {
   COMBINED_SERVICE_KINDS: 'COMBINED_SERVICE_KINDS',
   // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位（PostID，逗號分隔）
   COMBINED_NO_AUTO_POST_IDS: 'COMBINED_NO_AUTO_POST_IDS',
+  // 第一百二十二輪批次 DA 組：合堂主日由當日主席擔任的崗位（PostID，逗號分隔）
+  COMBINED_FOLLOW_CHAIR_POST_IDS: 'COMBINED_FOLLOW_CHAIR_POST_IDS',
   // 第九十輪批次 QA 組：同日不兼任的崗位（PostID，逗號分隔）
   SAME_DAY_EXCLUSIVE_POST_IDS: 'SAME_DAY_EXCLUSIVE_POST_IDS',
   // 第九十輪批次 QB 組：詩班名單用哪一個 Posts 行（PostID，預設 CHOIR）

@@ -310,11 +310,14 @@ function buildStaffingModel_(ctx, opts) {
   };
 
   const slots = [];
+  const followNames = {};
   ctx.serviceDates.forEach(function (sd) {
     const special = (ctx.specialByDate || {})[sd.serviceDate] || { skipPostIds: [], lockPostIds: [] };
     ctx.posts.forEach(function (post) {
       if (getSkipReason_(post, sd, special, rules)) return;
       if ((special.lockPostIds || []).indexOf(post.postId) !== -1) return;
+      // 第一百二十二輪批次 DA 組：合堂主日由當日主席擔任，不需要名單上的人手
+      if (combinedFollowPairFor_(ctx, sd, post.postId)) { followNames[post.postNameTC || post.postId] = true; return; }
       const slotKey = sd.serviceDate + '|' + post.postId;
       const need = Math.max(0, post.slotCount - (fixedSlot[slotKey] || 0));
       if (need === 0) return;
@@ -346,6 +349,11 @@ function buildStaffingModel_(ctx, opts) {
   // 第一百一十八輪批次 ZA 組：報告由誰做要看當日主席是誰，網絡計不到
   if (ctx.serviceDates.some(function (sd) { return !!announceChairPairOn_(ctx, sd.serviceDate); })) {
     notes.push('報告跟主席的規則（主席是堂委或執事就由同一人做報告，否則只由堂委負責）要看當日主席是誰，人手檢查沒有計入。');
+  }
+
+  // 第一百二十二輪批次 DA 組
+  if (Object.keys(followNames).length > 0) {
+    notes.push('合堂主日的' + Object.keys(followNames).join('、') + '由當日主席擔任，不計入人手需要。');
   }
 
   return { g: g, S: S, T: T, slots: slots, personEdge: personEdge, ppEdge: ppEdge, mEdge: mEdge,
@@ -555,7 +563,8 @@ function augmentAssignmentsWithStaffingFlow_(ctx, cells) {
  * @param {Object[]} cells {serviceDate, postId, slotIndex, personId, freeText, fixed}
  * @returns {{changes: Object[], blanksBefore: number, blanksAfter: number}}
  */
-function augmentKeepingAnnounceChair_(ctx, cells) {
+function augmentKeepingAnnounceChair_(ctx, allCells) {
+  const cells = fixFollowChairCells_(ctx, allCells); // 第一百二十二輪批次 DA 組：合堂主日的主席及跟主席的格不可以換走
   const first = augmentAssignmentsWithStaffingFlow_(ctx, cells);
   if (first.changes.length === 0) return first;
   const toByKey = {};

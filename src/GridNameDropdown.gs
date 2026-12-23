@@ -59,7 +59,7 @@ function applyGridNameDropdowns_(quarterId, versionNo) {
         '否則在第 2 步版本下拉選上一版〔用這一版作起點〕再〔儲存〕，會建立新一張（舊版本全部保留）']));
   }
   // 正式那一張的機器鍵一定在第 2 行（見 `buildGridLayout_()`）。
-  return applyNameDropdownsToSheet_(sheet, sheetName, 2);
+  return applyNameDropdownsToSheet_(sheet, sheetName, 2, quarterId);
 }
 
 /**
@@ -76,9 +76,10 @@ function applyGridNameDropdowns_(quarterId, versionNo) {
  * @param {Sheet} sheet 目標工作表
  * @param {string} sheetName 工作表名稱（只用來回報）
  * @param {number} keyRow 機器鍵在第幾行
+ * @param {string=} quarterId 季度（第一百二十二輪批次 DA 組：合堂主日的讀經選單要加入主席名單）
  * @returns {Object} 逐欄的結果
  */
-function applyNameDropdownsToSheet_(sheet, sheetName, keyRow) {
+function applyNameDropdownsToSheet_(sheet, sheetName, keyRow, quarterId) {
   const lastRow = sheet.getLastRow();
   const lastCol = sheet.getLastColumn();
   const dataStart = keyRow + 1;
@@ -108,6 +109,20 @@ function applyNameDropdownsToSheet_(sheet, sheetName, keyRow) {
   const roleTokensByPost = eligibility.rolesByPost || {};
   const rolesForDropdown = Object.keys(roleTokensByPost).length > 0
     ? (readRolesForDisplay_(getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE)).roles || []) : [];
+
+  // 第一百二十二輪批次 DA 組：有沒有合堂主日要跟主席（沒有 ⇒ 每欄一個選單，和以前一樣）
+  const followContext = quarterId ? { rules: readRules_(), posts: posts,
+    serviceDates: readServiceDatesNormalized_(quarterId, getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE)) } : {};
+  const rowOfDate = {};
+  if (hasCombinedFollowDates_(followContext)) {
+    sheet.getRange(dataStart, 1, lastRow - dataStart + 1, 1).getValues().forEach(function (v, i) {
+      const d = v[0] ? toDateString_(v[0], getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE)) : '';
+      if (d) rowOfDate[d] = dataStart + i;
+    });
+  }
+  const namesOfPost = function (id) {
+    return expandEligibilityOnDate_(eligibility, rolesForDropdown, id, '').map(function (pid) { return nameById[pid]; });
+  };
 
   const columns = [];
   const skipped = [];
@@ -158,6 +173,9 @@ function applyNameDropdownsToSheet_(sheet, sheetName, keyRow) {
       // 而系統剛剛才說「已經加入名單選單」——他會以為是自己看錯。
       try {
         sheet.getRange(dataStart, i + 1, lastRow - dataStart + 1, 1).setDataValidation(rule);
+        applyFollowChairDropdowns_(followContext, postId, names, namesOfPost, function (dateStr) {
+          return rowOfDate[dateStr] ? sheet.getRange(rowOfDate[dateStr], i + 1) : null;
+        });
         columns.push({ postId: postId, postNameTC: post.postNameTC, optionCount: names.length });
       } catch (err) {
         skipped.push({

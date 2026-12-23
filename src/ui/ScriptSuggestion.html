@@ -102,7 +102,7 @@
       r.blanks.forEach((b) => {
         box.appendChild(make('div', {
           text: humanDate(b.serviceDate) + '　' + b.postNameTC
-            + (Number(b.slotIndex) > 1 ? (' ' + b.slotIndex) : ''),
+            + (Number(b.slotIndex) > 1 ? (' ' + b.slotIndex) : '') + (b.note ? '（' + b.note + '）' : ''),
           className: 'vio-row'
         }));
       });
@@ -111,12 +111,14 @@
 
     // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知的格（不算空格）
     const waiting = r.combinedWaiting || [];
-    if (waiting.length > 0) {
+    // 第一百二十二輪批次 DA 組：讀經跟主席的格原因不同，按原因分行寫
+    waiting.map((b) => b.waitText || r.combinedWaitText).filter((t, i, all) => all.indexOf(t) === i).forEach((text) => {
       nodes.push(make('div', {
-        text: r.combinedWaitText + '：' + waiting.map((b) => humanDate(b.serviceDate) + ' ' + b.postNameTC).join('、'),
+        text: text + '：' + waiting.filter((b) => (b.waitText || r.combinedWaitText) === text)
+          .map((b) => humanDate(b.serviceDate) + ' ' + b.postNameTC).join('、'),
         className: 'muted'
       }));
-    }
+    });
 
     openModal('檢查我的改動', nodes, [
       button('知道了', () => closeModal(), ''),

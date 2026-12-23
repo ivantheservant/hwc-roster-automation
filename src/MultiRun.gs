@@ -421,9 +421,20 @@ function performRosterGeneration_(quarterId) {
     log_('WARN', 'performRosterGeneration_: 讀取未確認特殊主日失敗，略過這項提示：' + err.message);
   }
 
+  // 第一百二十二輪批次 DA 組：讀經等崗位因為主席未定而留空 ⇒ 完成窗寫明原因（按實際崗位名稱）
+  const followNames = {};
+  genResult.assignments.forEach(function (a) {
+    if (!a.personId && isCombinedFollowFlags_(a.ruleFlags)) followNames[a.postId] = true;
+  });
+  const combinedFollowText = blankBreakdown.combinedFollowCount === 0 ? ''
+    : readPostsNormalized_().filter(function (p) { return followNames[p.postId]; }).map(function (p) {
+      return combinedWaitTextOf_([COMBINED_FOLLOW_CHAIR_FLAG], p.postNameTC);
+    }).join('；');
+
   return {
     quarterId: quarterId,
     unconfirmedSpecials: unconfirmedSpecials,
+    combinedFollowText: combinedFollowText,
     sheetName: sheetName,
     versionNo: versionNo,
     previousVersionNo: previousVersionNo,

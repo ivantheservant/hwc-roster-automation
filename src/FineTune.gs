@@ -525,6 +525,10 @@ function findStateViolations_(state, context) {
     return null;
   };
 
+  // 第一百二十二輪批次 DA 組：合堂主日由當日主席做的格（CombinedFollowChair.gs）
+  const followOf = followChairLookup_(state, context);
+  const isByChair = function (cell) { return isFollowChairPerson_(followOf(cell), cell.personId); };
+
   const add = function (cell, ruleId, reason) {
     const rule = rules[ruleId] || {};
     violations.push({
@@ -549,7 +553,8 @@ function findStateViolations_(state, context) {
     const post = postById[cell.postId];
 
     // 第七十三輪批次 BB 組：人手填嘅崗位（AutoGenerate=FALSE）唔查名單——見 `isEligibilityCheckedPost_()`
-    if (isRuleEnabled_(rules, RULE_IDS.ELIGIBILITY) && isEligibilityCheckedPost_(post)) {
+    // 第一百二十二輪批次 DA 組：合堂主日由當日主席做的讀經，不用在名單上
+    if (isRuleEnabled_(rules, RULE_IDS.ELIGIBILITY) && isEligibilityCheckedPost_(post) && !isByChair(cell)) {
       const pool = context.eligibility.byPost[cell.postId] || [];
       if (pool.indexOf(cell.personId) === -1) {
         // 第七十輪批次 AY 組：畫面文字唔用內部表名
@@ -565,7 +570,8 @@ function findStateViolations_(state, context) {
       add(cell, RULE_IDS.UNAVAILABLE, '該日已表明不能服侍');
     }
     // 第九十輪批次 QB 組：詩班獻詩的主日，詩班名單上的人盡量不擔任崗位（準硬規則）
-    if (isChoirSundayConflict_(context, cell.personId, !!(dateInfo[cell.serviceDate] || {}).choirSinging, cell.serviceDate, cell.postId)) {
+    if (isChoirSundayConflict_(context, cell.personId, !!(dateInfo[cell.serviceDate] || {}).choirSinging, cell.serviceDate,
+      choirCheckPostId_(followOf(cell), cell.personId, cell.postId))) {
       const choirPerson = (context.peopleById || {})[cell.personId];
       add(cell, RULE_IDS.CHOIR_SUNDAY, buildChoirSundayReason_(choirPerson ? choirPerson.nameTC : cell.personId, cell.serviceDate));
     }
@@ -658,6 +664,9 @@ function findStateViolations_(state, context) {
   // 第一百一十八輪批次 ZA 組：報告跟主席——違反掛在報告那一格（AnnounceChair.gs）
   findAnnounceChairConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });
 
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席——違反掛在讀經那一格
+  findCombinedFollowChairConflicts_(state, context).forEach(function (x) { add(x.cell, x.ruleId, x.reason); });
+
   // 次數上限每人只回報一次，掛在該人最後一個主日的格上。
   // 若放在逐格迴圈內，一個做了 9 次的人會產生 9 項違規，把提案清單淹沒。
   if (isRuleEnabled_(rules, RULE_IDS.MAX_PER_QUARTER)) {
@@ -666,7 +675,8 @@ function findStateViolations_(state, context) {
 
     const lastCellByPerson = {};
     state.forEach(function (cell) {
-      if (!cell.personId) return;
+      // 第一百二十二輪批次 DA 組：跟主席的格不可以單獨換人，所以不掛在那一格（主席那一格仍然在）
+      if (!cell.personId || isByChair(cell)) return;
       const current = lastCellByPerson[cell.personId];
       if (!current || (dateOrder[cell.serviceDate] || 0) >= (dateOrder[current.serviceDate] || 0)) {
         lastCellByPerson[cell.personId] = cell;
@@ -712,7 +722,9 @@ function findStateViolations_(state, context) {
         if (!post || post.allowConsecutive === ALLOW_CONSECUTIVE.ALLOW) return;
         const prevPeople = (prevPosts[postId] || []).map(function (c) { return c.personId; });
         curPosts[postId].forEach(function (cell) {
-          if (prevPeople.indexOf(cell.personId) !== -1) {
+          // 第一百二十二輪批次 DA 組：其中一週是合堂主日由主席做 ⇒ 不算連續
+          if (prevPeople.indexOf(cell.personId) !== -1 && !isByChair(cell)
+              && !isByChair({ serviceDate: prevDate, postId: postId, personId: cell.personId })) {
             add(cell, RULE_IDS.NO_CONSECUTIVE, '上一週同崗位已是此人');
           }
         });
@@ -806,9 +818,8 @@ function proposeMinimalFix_(quarterId, versionNo) {
     if (replacement.personId) {
       // 把這項建議套進工作狀態，令下一項建議看得見它的影響
       workingState = substituteCell_(workingState, key, replacement.personId);
-      // 第一百一十八輪批次 ZA 組：換主席要連報告一併換——緊接着列出，兩行要一起接受或一起拒絕
-      if (replacement.paired) {
-        const pr = replacement.paired;
+      // 第一百一十八輪批次 ZA 組：換主席要連報告（第一百二十二輪：及合堂主日的讀經）一併換——緊接着列出，要一起接受或一起拒絕
+      (replacement.pairs || []).forEach(function (pr) {
         const pairPost = findPostById_(context.posts, pr.postId);
         const pairOriginal = originalByKey[pr.key] || {};
         proposals.push({
@@ -822,7 +833,7 @@ function proposeMinimalFix_(quarterId, versionNo) {
           brokenRuleId: pr.ruleId, severity: violation.severity, reason: pr.reason
         });
         workingState = substituteCell_(workingState, pr.key, pr.personId);
-      }
+      });
     } else {
       unfixable.push({
         serviceDate: violation.serviceDate,
@@ -922,10 +933,11 @@ function substituteCell_(state, key, personId) {
  * @param {Object} violation 違規紀錄
  * 第一百一十八輪批次 ZA 組：換主席會令報告違反「報告跟主席」時，連報告一併換——回傳值多一項 `paired`
  *（報告那一格改給誰、原因）；呼叫端一定要兩格一起套用。
+ * 第一百二十二輪批次 DA 組：合堂主日的讀經亦要跟主席，所以可能多過一格——`pairs` 是全部要一併更換的格（`paired`＝第一項）。
  * @param {Object[]} state 目前的派工狀態
  * @param {Object} context fine-tune 的資料集
  * @param {{isLocked: function(Object): boolean}=} opts isLocked(格)＝這一格不可以一併更換（保留、已放行、預先安排）
- * @returns {{personId: string, reason: string, paired: ?Object}} 建議人選；找不到時 personId 為空字串
+ * @returns {{personId: string, reason: string, paired: ?Object, pairs: Object[]}} 建議人選；找不到時 personId 為空字串
  */
 function findReplacementPerson_(violation, state, context, opts) {
   // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位——不自動填，人手填了的亦不更改
@@ -935,6 +947,9 @@ function findReplacementPerson_(violation, state, context, opts) {
   // ⚠️ 第三十輪批次階段 A2：同 `findStateViolations_()` 一樣收 `(…, state, context)`。
   requireStateArg_('findReplacementPerson_', 2, state, 'context');
   requireContextArg_('findReplacementPerson_', 3, context, ['eligibility']);
+  // 第一百二十二輪批次 DA 組：合堂主日跟主席的崗位只會建議當日主席
+  const follow = followChairOn_(state, context, violation.serviceDate, violation.postId);
+  if (follow) return findFollowChairReplacement_(violation, state, context, follow);
 
   const key = cellKey_(violation.serviceDate, violation.postId, violation.slotIndex);
   // ⚠️ 第六十五輪批次 Z 組：合資格嘅人之間點揀——見 rankReplacementCandidates_()。
@@ -952,6 +967,24 @@ function findReplacementPerson_(violation, state, context, opts) {
 
   let quotaBlocked = 0;
   let sideEffectBlocked = 0;
+
+  const suggest = function (candidate, pairs) {
+    const person = context.peopleById[candidate];
+    const name = person ? person.nameTC : candidate;
+    // 第六十五輪批次 Z 組：冇更好嘅人選、揀中嘅人同日已經有另一個崗位 ⇒ 講出嚟
+    const sameDayPostIds = ranking.sameDayPostIds[candidate] || [];
+    const sameDayNote = describeSameDayDuty_(name, sameDayPostIds, context);
+    return {
+      personId: candidate,
+      reason: '建議改派 ' + name + (sameDayNote ? '（' + sameDayNote + '）' : ''),
+      paired: pairs[0] || null,
+      pairs: pairs,
+      sameDayPostIds: sameDayPostIds,
+      sameDayNote: sameDayNote
+    };
+  };
+  // 第一百二十二輪批次 DA 組：可以做主席、但當日不能一併讀經的人——沒有更好的人選才用
+  let chairOnly = '';
 
   for (let i = 0; i < pool.length; i++) {
     const candidate = pool[i];
@@ -977,10 +1010,11 @@ function findReplacementPerson_(violation, state, context, opts) {
     };
     const problems = problemsOf(trial, [key]);
     if (problems.broken.length > 0) continue;
-    let paired = null;
-    if (problems.introduced.length > 0) {
-      // 第一百一十八輪批次 ZA 組：換的是主席 ⇒ 試把報告一併換
-      const swapped = swapAnnounceWithChair_(state, violation, candidate, context, {
+    let pairs = [];
+    const followers = swapFollowersOfChair_(state, violation, candidate, context, opts).pairs.length;
+    if (problems.introduced.length > 0 || followers > 0) {
+      // 第一百一十八輪批次 ZA 組：換的是主席 ⇒ 試把報告（合堂主日連讀經）一併換
+      const swapped = swapAllWithChair_(state, violation, candidate, context, {
         isLocked: opts && opts.isLocked,
         isClean: function (trialState, changedKeys) {
           const p = problemsOf(trialState, changedKeys);
@@ -988,25 +1022,15 @@ function findReplacementPerson_(violation, state, context, opts) {
         }
       });
       if (!swapped) {
-        sideEffectBlocked++;
+        if (problems.introduced.length === 0) chairOnly = chairOnly || candidate;
+        else sideEffectBlocked++;
         continue;
       }
-      paired = swapped.pair;
+      pairs = swapped.pairs;
     }
-
-    const person = context.peopleById[candidate];
-    const name = person ? person.nameTC : candidate;
-    // 第六十五輪批次 Z 組：冇更好嘅人選、揀中嘅人同日已經有另一個崗位 ⇒ 講出嚟
-    const sameDayPostIds = ranking.sameDayPostIds[candidate] || [];
-    const sameDayNote = describeSameDayDuty_(name, sameDayPostIds, context);
-    return {
-      personId: candidate,
-      reason: '建議改派 ' + name + (sameDayNote ? '（' + sameDayNote + '）' : ''),
-      paired: paired,
-      sameDayPostIds: sameDayPostIds,
-      sameDayNote: sameDayNote
-    };
+    return suggest(candidate, pairs);
   }
+  if (chairOnly) return suggest(chairOnly, []);
 
   const notes = [];
   if (quotaBlocked > 0) notes.push(quotaBlocked + ' 人會超出次數上限');
@@ -1395,6 +1419,8 @@ function applyDecisions_(batchId) {
     });
   });
 
+  refreshCombinedFollowFlags_(assignments, context); // 第一百二十二輪批次 DA 組：讀經留空的原因按現時的主席寫
+
   const newVersionNo = findLatestVersionNo_(quarterId) + 1;
   const remainingViolations = findStateViolations_(
     assignments.map(function (a) {
@@ -1595,6 +1621,7 @@ function listGenuineBlankCells_(state, context) {
     flagsByKey[cellKey_(a.serviceDate, a.postId, a.slotIndex)] = a.ruleFlags || [];
   });
   const autoByPost = (context.gridRender && context.gridRender.autoGenerateByPostId) || null;
+  const followOf = followChairLookup_(state, context);
   return (state || []).filter(function (s) {
     // 第七十五輪批次 CE 組／第七十六輪批次 DB 組：有名而冇 PersonID（臨時幫手、外請講員、未決定嘅名）唔係空格。
     // 「有冇人」只有一個定義：`isCellFilled_()`（SheetReader.gs）。
@@ -1606,6 +1633,9 @@ function listGenuineBlankCells_(state, context) {
     // 第一百一十八輪批次 ZB 組：合堂主日留待執事會通知——按現時的合堂設定，不靠上一版的旗標
     //（生成之後才設定合堂、或者之後取消合堂，都以現時設定為準）
     if (isCombinedNoAutoCell_(context, s.serviceDate, s.postId)) return false;
+    // 第一百二十二輪批次 DA 組：讀經跟主席——主席未定或不在名單上就不算空格；主席已填而讀經空白才是
+    const follow = followOf(s);
+    if (follow && followBlankFlagOf_(follow)) return false;
     return !isIntentionallyBlankCell_(
       flagsByKey[cellKey_(s.serviceDate, s.postId, s.slotIndex)]);
   }).map(function (s) {

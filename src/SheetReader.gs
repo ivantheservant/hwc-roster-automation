@@ -576,13 +576,19 @@ function parsePostMaxPerPerson_(raw) {
 function readServiceDatesNormalized_(quarterId, timezone) {
   // 第一百一十八輪批次 ZB 組：合堂主日不自動排的崗位（有合堂主日才讀 Config）
   let noAuto = null;
+  // 第一百二十二輪批次 DA 組：合堂主日由當日主席擔任的崗位（合堂包括合堂特別主日；有合堂主日才讀 Config）
+  let follow = null;
+  const specialDates = readCombinedSpecialDates_(quarterId, timezone);
   const rows = readServiceDates_(quarterId).map(function (row) {
     const kind = row[COLUMNS.SERVICE_DATES.COMBINED_KIND];
     const combinedKind = String(kind === undefined || kind === null ? '' : kind).trim().toUpperCase();
+    const serviceDate = toDateString_(row[COLUMNS.SERVICE_DATES.SERVICE_DATE], timezone);
+    const combined = isCombinedSunday_(combinedKind, serviceDate, specialDates);
     if (combinedKind && noAuto === null) noAuto = readCombinedNoAutoPostIds_();
+    if (combined && follow === null) follow = readCombinedFollowChairPostIds_();
     return {
       serviceDateId: row[COLUMNS.SERVICE_DATES.SERVICE_DATE_ID],
-      serviceDate: toDateString_(row[COLUMNS.SERVICE_DATES.SERVICE_DATE], timezone),
+      serviceDate: serviceDate,
       weekIndex: Number(row[COLUMNS.SERVICE_DATES.WEEK_INDEX]),
       isFirstSundayOfMonth: isTrueValue_(row[COLUMNS.SERVICE_DATES.IS_FIRST_SUNDAY_OF_MONTH]),
       serviceType: row[COLUMNS.SERVICE_DATES.SERVICE_TYPE],
@@ -591,7 +597,8 @@ function readServiceDatesNormalized_(quarterId, timezone) {
       // 第九十輪批次 QB 組：詩班獻詩（欄不存在 ⇒ false）
       choirSinging: isTrueValue_(row[COLUMNS.SERVICE_DATES.CHOIR_SINGING]),
       combinedKind: combinedKind,
-      noAutoPostIds: combinedKind ? noAuto.slice() : []
+      noAutoPostIds: combinedKind ? noAuto.slice() : [],
+      followChairPostIds: combined ? follow.slice() : []
     };
   });
   rows.sort(function (a, b) { return a.weekIndex - b.weekIndex; });
