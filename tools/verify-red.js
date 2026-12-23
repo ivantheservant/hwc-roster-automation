@@ -18278,6 +18278,46 @@ const MUTATIONS = [
     find: "  return flag ? [flag] : [];",
     replace: "  return [];",
     tests: ["tests/round122_da_follow_chair.test.js"]
+  },
+  {
+    id: "z122_db_off",
+    why: "已停用的行計入生效中",
+    file: "src/ui/ScriptZone3.html",
+    find: "    if (!saved.active) return 'OFF';\n",
+    replace: "",
+    tests: ["tests/round122_db_exclusion_counts.test.js"]
+  },
+  {
+    id: "z122_db_future",
+    why: "未到生效日的行計入生效中",
+    file: "src/ui/ScriptZone3.html",
+    find: "saved.effectiveFrom && saved.effectiveFrom > today ? 'FUTURE' : 'LIVE'",
+    replace: "'LIVE'",
+    tests: ["tests/round122_db_exclusion_counts.test.js"]
+  },
+  {
+    id: "z122_db_lifted_day",
+    why: "解除日當日已當作解除",
+    file: "src/ui/ScriptZone3.html",
+    find: "saved.effectiveTo && saved.effectiveTo < today",
+    replace: "saved.effectiveTo && saved.effectiveTo <= today",
+    tests: ["tests/round122_db_exclusion_counts.test.js"]
+  },
+  {
+    id: "z122_db_vanish",
+    why: "已停用的行在畫面消失",
+    file: "src/ui/ScriptZone3.html",
+    find: "        add(of('OFF'), (n) => '已停用（' + n + ' 條）', true);\n",
+    replace: "",
+    tests: ["tests/round122_db_exclusion_counts.test.js"]
+  },
+  {
+    id: "z122_db_move",
+    why: "改完未儲存的行走到另一節",
+    file: "src/ui/ScriptZone3.html",
+    find: "exclusionStateOf_(r.base, exclusionData.today) === state",
+    replace: "exclusionStateOf_(r.now, exclusionData.today) === state",
+    tests: ["tests/round122_db_exclusion_counts.test.js"]
   }
 ];
 

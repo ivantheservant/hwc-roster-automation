@@ -91,7 +91,8 @@ console.log('\n=== D 過期嘅摺入「已解除」一節，唔刪 ===');
   check('★★★★★ 已解除 ＝ EffectiveTo 早過今日（**唔係** Active=FALSE）',
     /if \(to && to < today\) lifted\.push\(item\);/.test(list));
   check('★★★★ 前端有「已解除」一節，而且寫明保留紀錄',
-    zone3.indexOf("title: '已解除（'") !== -1
+    // 第一百二十二輪批次 DB 組（刻意改動）：四類分節列出，標題改為由筆數組成
+    zone3.indexOf("'已解除（' + n + '") !== -1
     && zone3.indexOf('保留紀錄，不會刪除') !== -1);
   check('★★★★★ 已解除嗰啲唔會再有「解除限制」掣'
     + '——撳落去只會令人以為要再解除一次',

@@ -166,7 +166,8 @@ function makeUi() {
   e.ui.openExclusions('');
   await settle();
   check('★★★★★★ 現有的每條一行直接修改；已解除的另放一節', e.q('br_.rows.length') === 4 && e.row('X1').inputs.reason.value === '膝傷'
-    && /生效中（3 條）[\s\S]*已解除（1 條/.test(e.body()), e.body());
+    // 第一百二十二輪批次 DB 組（刻意改動）：已停用的一行另放一節，不再計入「生效中」
+    && /生效中（2 條）[\s\S]*已停用（1 條）[\s\S]*已解除（1 條/.test(e.body()), e.body());
   check('★★★★★ 崗位表沒有的代號有標示，下拉保留原值', /崗位表沒有這個代號，這一條不會生效/.test(e.body()) && e.row('X2').inputs.postId.value === 'GONE');
   check('★★★★★★ 備註和名字一樣 ⇒ 不顯示，亦不算改動', e.row('X1').inputs.notes.value === '' && e.row('X1').now.notes === '假甲' && e.count() === '沒有未儲存的改動');
   check('★★★★★ 原有提示仍在', /崗位資格 = 這個人從來沒做過這個崗位。/.test(e.body()) && /暫時不做 = 這個人做得到，但這一段時間不排他。/.test(e.body()) && /原因一定要填/.test(e.body()));
