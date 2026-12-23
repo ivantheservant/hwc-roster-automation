@@ -11,7 +11,24 @@ function check(name, ok, detail) {
 }
 const idsOf = function (out) { return (out.match(/^(?:RED OK|FAIL  )  \[[^\]]+\]/gm) || []).map(function (l) { return l.replace(/^.*\[|\]$/g, ''); }); };
 const box = createVerifyRedSandbox();
+// 先用 --list 核對選擇是否正確。不正確就立即結束，不可以繼續在複本執行：
+// 選擇失效 ⇒ 會執行全套，而全套又包括這個測試，永遠不會完結（2026-12-23 實際發生過）。
+[[['db_lifted_day'], 'z122_db_lifted_day'], [['z122_db_future', 'z122_db_vanish'], 'z122_db_future,z122_db_vanish'], [['z122_db_future'], 'z122_db_future'],
+  [['z122_db_'], 'z122_db_off,z122_db_future,z122_db_lifted_day,z122_db_vanish,z122_db_move'], [['沒有這一項'], null]].forEach(function (c) {
+  const got = box.run(['--list'].concat(c[0]), { limitMs: 30000 });
+  const ok = c[1] === null ? !/^z122_/m.test(got.out) : got.status === 0 && got.out.trim().split(/\r?\n/).join() === c[1];
+  check('--list ' + c[0].join(' ') + ' ⇒ 只列出應該執行的項目', ok, got.status + '\n' + got.out.slice(0, 300));
+});
+if (failed > 0) {
+  box.dispose();
+  console.log('\n' + failed + ' FAILURE(S)（選擇不正確，沒有繼續執行複本）');
+  process.exit(1);
+}
 try {
+  console.log('=== --list ===');
+  const full = box.run(['--list'], { limitMs: 30000 });
+  check('--list 沒有其他參數 ⇒ 列出全套的 id，不執行', full.status === 0 && full.out.trim().split(/\r?\n/).length > 2000 && !/RED OK|===/.test(full.out) && box.status() === '', full.out.slice(0, 300));
+  check('不認得的選項 ⇒ 不開始', box.run(['--lst', 'z122_db_future'], { limitMs: 30000 }).status === 2);
   console.log('=== 參數 ===');
   const one = box.run(['db_lifted_day']);
   check('參數是 id 的一部分 ⇒ 只執行含有該文字的項目', one.status === 0 && idsOf(one.out).join() === 'z122_db_lifted_day', one.status + '\n' + one.out.slice(-900));
@@ -50,6 +67,33 @@ try {
       && /中途中斷（/.test(cut.out) && /檔案已經還原/.test(cut.out) && /src\/ 冇殘留/.test(cut.out) && !/條 RED OK（/.test(cut.out) && idsOf(cut.out).length === 0,
     cut.status + '\n' + box.status() + cut.out.slice(-900));
   });
+
+  console.log('=== 時限 ===');
+  // 把複本內的測試檔換成「一直不完結，而且開了獨立的子程式」；子程式每 100 毫秒寫一次檔，30 秒後自行結束
+  const beat = path.join(box.dir, 'beat.txt');
+  const pulse = 'const fs=require("fs");setInterval(()=>{if(fs.existsSync(' + JSON.stringify(beat + '.stop') + '))process.exit();fs.appendFileSync(' + JSON.stringify(beat) + ',".")},100);setTimeout(()=>process.exit(),30000);';
+  fs.writeFileSync(path.join(box.dir, 'tests', 'round122_db_exclusion_counts.test.js'),
+    'require("child_process").spawn(process.execPath,["-e",' + JSON.stringify(pulse) + '],{stdio:"ignore",detached:true,cwd:require("os").tmpdir()});setTimeout(()=>process.exit(),30000);\n');
+  box.git(['add', '-A']);
+  box.git(['commit', '-q', '-m', 'hang']);
+  const sleep = function (ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+  const stopped = function () {
+    const size = function () { return fs.existsSync(beat) ? fs.statSync(beat).size : 0; };
+    sleep(500);
+    const a = size();
+    sleep(1000);
+    return a > 0 && size() === a;
+  };
+  const slow = box.run(['z122_db_future', 'z122_db_vanish'], { limitMs: 20000, env: { VERIFY_RED_TEST_TIMEOUT_MS: '1500' } });
+  check('測試檔超時 ⇒ 當作不通過，寫明是哪一條，繼續下一條，檔案已還原', slow.status === 1 && idsOf(slow.out).join() === 'z122_db_future,z122_db_vanish'
+    && !/^RED OK {2}\[/m.test(slow.out) && (slow.out.match(/超時：以下測試超過 1\.5 秒/g) || []).length === 2 && !/M src/.test(box.status()), slow.status + '\n' + slow.out.slice(-900));
+  check('超時之後，測試開出的子程式亦已停止', stopped());
+  fs.rmSync(beat, { force: true });
+  const limit = box.run(['z122_db_future'], { limitMs: 4000 });
+  check('複本的執行到時限 ⇒ 退出碼 124，子程式一併停止', limit.status === 124 && /測試時限/.test(limit.out) && stopped(), limit.status + '\n' + limit.out.slice(-400));
+  // 停止不到的子程式（上面會寫 FAIL）見到這個檔案就自行結束，複本才刪得乾淨
+  fs.writeFileSync(beat + '.stop', '');
+  sleep(500);
 } finally {
   box.dispose();
 }

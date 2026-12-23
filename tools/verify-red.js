@@ -3,6 +3,10 @@
 // 執行方式：
 //   node tools/verify-red.js　　　　　　　　　全套（推送閘一律用這個）
 //   node tools/verify-red.js <文字> [文字…]　只執行 id 含有該文字的項目（開發時用）
+//   node tools/verify-red.js --list [文字…]　 只列出會執行的 id，不執行、不改動任何檔案
+//
+// 每個測試檔最多執行 10 分鐘（環境變數 VERIFY_RED_TEST_TIMEOUT_MS 可以更改，單位毫秒）；
+// 超時當作不通過，還原檔案後繼續下一條。
 //
 // 第一百二十二輪批次 DC 組：執行期間會暫時改寫 src/，所以開始之前 src/ 一定要沒有未 commit 的改動；
 // 中途中斷（包括 Ctrl+C）會先還原檔案才停止。被系統強行結束（例如工作管理員）就來不及還原，
@@ -38,6 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
+const { killTree } = require('./process-tree.js');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -18380,6 +18385,62 @@ const MUTATIONS = [
     find: "const PARTIAL = SELECTED.l" + "ength !== MUTATIONS.length;",
     replace: "const PARTIAL = false;",
     tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_list",
+    why: "--list 沒有停止，照樣執行",
+    file: "tools/verify-red.js",
+    find: "if (LIST" + "_ONLY) {\n",
+    replace: "if (false) {\n",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_option",
+    why: "不認得的選項仍然開始",
+    file: "tools/verify-red.js",
+    find: "if (OPTIONS.some(function (s) " + "{ return s !== '--list'; })) {",
+    replace: "if (false) {",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_timeout_red",
+    why: "測試超時當作變紅",
+    file: "tools/verify-red.js",
+    find: "report(stillGreen.length ===" + " 0 && timedOut.length === 0,",
+    replace: "report(stillGreen.length === 0,",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_timeout_none",
+    why: "測試檔沒有時限",
+    file: "tools/verify-red.js",
+    find: "    }, TEST_" + "TIMEOUT_MS);",
+    replace: "    }, 2147483647);",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_timeout_kill",
+    why: "超時沒有停止測試",
+    file: "tools/verify-red.js",
+    find: "      killTre" + "e(child.pid);\n",
+    replace: "      done(new Error('timeout'), '', '');\n",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_tree",
+    why: "只停止直接的程式，子程式繼續執行",
+    file: "tools/process-tree.js",
+    find: "    if (process.platform === 'win32') {\n",
+    replace: "    if (true) { process.kill(pid, 'SIGKILL'); return; }\n    if (process.platform === 'win32') {\n",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
+  },
+  {
+    id: "z122_dc_limit",
+    why: "複本的執行沒有時限",
+    file: "tests/helpers/run_with_limit.js",
+    find: "}, limitMs);",
+    replace: "}, 2147483647);",
+    tests: ["tests/round122_dc_verify_red_args.test.js"]
   }
 ];
 
@@ -18435,12 +18496,22 @@ function refuseToStart_(lines) {
   process.exit(2);
 }
 
-const ARGS = process.argv.slice(2);
+const OPTIONS = process.argv.slice(2).filter(function (s) { return s.indexOf('--') === 0; });
+const ARGS = process.argv.slice(2).filter(function (s) { return s.indexOf('--') !== 0; });
+const LIST_ONLY = OPTIONS.indexOf('--list') !== -1;
+const TEST_TIMEOUT_MS = Number(process.env.VERIFY_RED_TEST_TIMEOUT_MS) > 0 ? Number(process.env.VERIFY_RED_TEST_TIMEOUT_MS) : 10 * 60 * 1000;
+if (OPTIONS.some(function (s) { return s !== '--list'; })) {
+  refuseToStart_(['不認得選項「' + OPTIONS.join('」「') + '」，只有 --list。']);
+}
 const SELECTED = selectMutations_(MUTATIONS, ARGS, process.env.VERIFY_RED_ONLY);
 const PARTIAL = SELECTED.length !== MUTATIONS.length;
 if (SELECTED.length === 0) {
   refuseToStart_(['找不到 id 含有「' + (ARGS.join('」「') || process.env.VERIFY_RED_ONLY) + '」的項目。',
     '請核對 tools/verify-red.js 註冊表的 id；不加參數就會執行全套（' + MUTATIONS.length + ' 條）。']);
+}
+if (LIST_ONLY) {
+  console.log(SELECTED.map(function (m) { return m.id; }).join('\n'));
+  process.exit(0);
 }
 let dirtySrc = [];
 try {
@@ -18553,15 +18624,27 @@ function report(ok, label, extra) {
 
 /**
  * 執行一個測試檔。第一百二十二輪批次 DC 組：改為非同步——等候測試期間才收得到 Ctrl+C。
+ * 到時限就連子程式一併停止，並標明 timedOut（不可以當作變紅）。
  * @param {string} rel 測試檔
- * @returns {Promise<{passed: boolean, output: string}>}
+ * @returns {Promise<{passed: boolean, timedOut: boolean, output: string}>}
  */
 function runTest(rel) {
   return new Promise(function (resolve) {
-    current.child = execFile(process.execPath, [rel], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 }, function (err, stdout, stderr) {
+    let timer = null;
+    let timedOut = false;
+    const done = function (err, stdout, stderr) {
+      clearTimeout(timer);
       current.child = null;
-      resolve({ passed: !err, output: err ? String(stdout || '') + String(stderr || '') : '' });
-    });
+      resolve({ passed: !err, timedOut: timedOut, output: err ? String(stdout || '') + String(stderr || '') : '' });
+    };
+    const child = execFile(process.execPath, [rel], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 }, done);
+    current.child = child;
+    timer = setTimeout(function () {
+      timedOut = true;
+      killTree(child.pid);
+      // 停止不到的話，輸出可能一直不關閉；最多再等 10 秒，不可以永遠等候
+      timer = setTimeout(function () { done(new Error('timeout'), '', ''); }, 10000);
+    }, TEST_TIMEOUT_MS);
   });
 }
 
@@ -18574,7 +18657,6 @@ const current = { abs: '', raw: '', child: null };
  * @returns {void}
  */
 function onInterrupt_(signal) {
-  if (current.child) current.child.kill();
   if (current.abs) {
     try {
       fs.writeFileSync(current.abs, current.raw);
@@ -18583,6 +18665,7 @@ function onInterrupt_(signal) {
       restoreFailure = { file: path.relative(ROOT, current.abs).split(path.sep).join('/'), mutationId: '（中斷時）', message: err.message };
     }
   }
+  if (current.child) killTree(current.child.pid);
   console.log('\n⛔ 中途中斷（' + signal + '），已停止。' + (restoreFailure ? '' : '檔案已經還原。') + '這一次的結果不可以當作通過。');
   process.exit(130);
 }
@@ -18629,8 +18712,12 @@ for (let mi = 0; mi < SELECTED.length; mi++) {
     const results = [];
     for (let ti = 0; ti < m.tests.length; ti++) results.push({ t: m.tests[ti], r: await runTest(m.tests[ti]) });
     const stillGreen = results.filter(function (x) { return x.r.passed; });
-    report(stillGreen.length === 0, `[${mutationId}] ${m.why}`,
-      stillGreen.length > 0
+    const timedOut = results.filter(function (x) { return x.r.timedOut; });
+    report(stillGreen.length === 0 && timedOut.length === 0, `[${mutationId}] ${m.why}`,
+      timedOut.length > 0
+        ? '超時：以下測試超過 ' + (TEST_TIMEOUT_MS / 1000) + ' 秒仍未完成，已停止。超時不當作變紅，要查明原因：\n  '
+          + timedOut.map(function (x) { return x.t; }).join('\n  ')
+        : stillGreen.length > 0
         ? '整壞咗之後呢啲測試**仍然綠燈**：\n  '
           + stillGreen.map(function (x) { return x.t; }).join('\n  ')
           + '\n⇒ 呢條防線根本冇踩到嗰段程式，佢嘅綠燈冇意義。'
