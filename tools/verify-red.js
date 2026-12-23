@@ -18718,7 +18718,7 @@ const MUTATIONS = [
     id: "z123_ea_genmix",
     why: "生成初稿可以和其他行同一批",
     file: "src/ChatCommand.gs",
-    find: "if (rows.length > 1) { r.status",
+    find: "if (others > 1) { r.status",
     replace: "if (false) { r.status",
     tests: ["tests/round123_ea_chat_command.test.js"]
   },
@@ -18769,6 +18769,190 @@ const MUTATIONS = [
     find: "else if (!now.all) r.postIds.forEach(",
     replace: "else if (!now.all) now.postIds = [], r.postIds.forEach(",
     tests: ["tests/round123_ea_chat_command.test.js"]
+  },
+  {
+    id: "z123_eb_fp",
+    why: "指紋不同仍然執行",
+    file: "src/ChatCommandRun.gs",
+    find: "if (!fingerprint || plan.fingerprint !== fingerprint)",
+    replace: "if (!fingerprint)",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_fprows",
+    why: "指紋不包括核對結果，資料改了也看不出",
+    file: "src/ChatCommandRun.gs",
+    find: "      plan.rows.map(function (r) { return [r.key, r.status, r.reason]; }), plan.payload, plan.unresolved.length]));",
+    replace: "      plan.unresolved.length]));",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_repeat",
+    why: "同一批再貼，再執行一次",
+    file: "src/ChatCommand.gs",
+    find: "if (done) { b.repeated = done; return; }",
+    replace: "if (done) { b.repeated = done; }",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_reuse",
+    why: "編號相同內容不同仍然執行",
+    file: "src/ChatCommand.gs",
+    find: "if (done && done.hash !== b.hash) {",
+    replace: "if (false) {",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_stop",
+    why: "某一類失敗之後仍然繼續",
+    file: "src/ChatCommandRun.gs",
+    find: "    if (failed) {\n",
+    replace: "    if (false) {\n",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_honest",
+    why: "有一類失敗仍然說成功",
+    file: "src/ChatCommandRun.gs",
+    find: "    if (!failed) return answer(true, true,",
+    replace: "    if (true) return answer(true, true,",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_falseok",
+    why: "儲存函式回覆失敗當作成功",
+    file: "src/ChatCommandRun.gs",
+    find: "if (!res || res.ok === false) {",
+    replace: "if (!res) {",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_order",
+    why: "執行次序：預先安排先於名單",
+    file: "src/ChatCommandRun.gs",
+    find: "  chatExecuteSteps_(state, plan.payload).forEach(",
+    replace: "  chatExecuteSteps_(state, plan.payload).reverse().forEach(",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_logfirst",
+    why: "寫紀錄之前已經開始執行",
+    file: "src/ChatCommandRun.gs",
+    find: "  log.save();   // 寫不到",
+    replace: "  // 寫不到",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_before",
+    why: "沒有記錄改動之前的值",
+    file: "src/ChatCommandRun.gs",
+    find: "before[h] = was[key][h] || '';",
+    replace: "before[h] = '';",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_added",
+    why: "沒有記錄新增的編號",
+    file: "src/ChatCommandRun.gs",
+    find: "if (!was[key]) { out.push(",
+    replace: "if (!was[key]) { [].push(",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_owner",
+    why: "改動一律記在第一行",
+    file: "src/ChatCommandRun.gs",
+    find: "    })[0] || rows[0];",
+    replace: "    })[99] || rows[0];",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_prefix",
+    why: "稽核來源沒有註明由指令執行",
+    file: "src/Utils.gs",
+    find: "record[C.SOURCE] = auditSourcePrefix_ + (entry.source || '');",
+    replace: "record[C.SOURCE] = entry.source || '';",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_prefixback",
+    why: "執行之後稽核來源沒有還原",
+    file: "src/Utils.gs",
+    find: "finally { auditSourcePrefix_ = was; }",
+    replace: "finally { auditSourcePrefix_ = auditSourcePrefix_ || was; }",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_safe",
+    why: "使用者文字寫入紀錄沒有防公式",
+    file: "src/ChatCommandRun.gs",
+    find: "'' : sheetSafeText_(v[k]); });",
+    replace: "'' : v[k]; });",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_unresolved",
+    why: "仍有未處理的指令，不問就生成",
+    file: "src/ChatCommandRun.gs",
+    find: "plan.unresolved.length > 0 && options.generateAnyway !== true",
+    replace: "false",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_unresolvedclear",
+    why: "之後已經處理的行仍然當作未處理",
+    file: "src/ChatCommandRun.gs",
+    find: "return (r.sourceText && chatKey_(x.sourceText) === chatKey_(r.sourceText)) || target(x) === target(r);",
+    replace: "return false;",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_genfail",
+    why: "生成失敗仍然記為已執行",
+    file: "src/ChatCommandRun.gs",
+    find: "row.done = res.ok ? CHAT_LOG_STATUS.DONE : CHAT_LOG_STATUS.FAILED;",
+    replace: "row.done = CHAT_LOG_STATUS.DONE;",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_listorder",
+    why: "名單改動的次序和介面不同",
+    file: "src/ChatCommand.gs",
+    find: "return orderOf(a) < orderOf(b) ? -1 : (orderOf(a) > orderOf(b) ? 1 : 0);",
+    replace: "return orderOf(a) < orderOf(b) ? 1 : -1;",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_eligactive",
+    why: "移除名單沒有停用那一行",
+    file: "src/EligibilitySheetEditor.gs",
+    find: "sheet.getRange(row.sheetRow, col(E.ACTIVE)).setValue(false);",
+    replace: "sheet.getRange(row.sheetRow, col(E.ACTIVE)).setValue(true);",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_eligrevive",
+    why: "停用了的一行沒有重新啟用，多加一行",
+    file: "src/EligibilitySheetEditor.gs",
+    find: "    if (hit) {\n",
+    replace: "    if (false) {\n",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
+  },
+  {
+    id: "z123_eb_perm",
+    why: "只可查看的人可以執行",
+    file: "src/ChatCommandRun.gs",
+    find: "function apiChatCommandExecute(quarterId, text, fingerprint, options) {\n  assertWebAppRequestAllowed_();",
+    replace: "function apiChatCommandExecute(quarterId, text, fingerprint, options) {\n  assertWebAppRequestAllowed_('apiChatCommandPlan');",
+    tests: ["tests/round123_eb_chat_execute.test.js","tests/round87_nb_api_permission.test.js"]
+  },
+  {
+    id: "z123_eb_nothing",
+    why: "沒有可以執行的行仍然建立紀錄",
+    file: "src/ChatCommandRun.gs",
+    find: "if (ready.length === 0) return refuse(",
+    replace: "if (false) return refuse(",
+    tests: ["tests/round123_eb_chat_execute.test.js"]
   }
 ];
 

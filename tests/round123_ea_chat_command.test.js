@@ -187,8 +187,8 @@ console.log('\n=== EA5 已經是這樣 ===');
 console.log('\n=== EA6 每一類動作 ===');
 {
   const pay = (row) => { const r = plan([row]); return r.rows[0].status === 'READY' ? r.payload : r.rows[0]; };
-  same('★★★★★★ 名單', pay('名單－加入｜姓名=假戊｜崗位=領詩、詩班').list, [{ personId: 'P9705', postId: 'WORSHIP', eligible: true }, { personId: 'P9705', postId: 'CHOIR', eligible: true }]);
-  same('★★★★★ 名單移除「全部」⇒ 只移除本來在名單上的', pay('名單－移除｜姓名=假戊｜崗位=全部').list.map((x) => x.postId), ['CHAIR', 'READ', 'FLOWER']);
+  same('★★★★★★ 名單', pay('名單－加入｜姓名=假戊｜崗位=領詩、詩班').list, [{ personId: 'P9705', postId: 'CHOIR', eligible: true }, { personId: 'P9705', postId: 'WORSHIP', eligible: true }]);
+  same('★★★★★ 名單移除「全部」⇒ 只移除本來在名單上的', pay('名單－移除｜姓名=假戊｜崗位=全部').list.map((x) => x.postId), ['CHAIR', 'FLOWER', 'READ']);
   const role = pay('身分－加入｜姓名=假甲｜日期=2099-01-01至2099-12-31｜內容=堂委').roles.adds[0];
   same('★★★★★★ 身分加入', [role.personId, role.roleCode, role.effectiveFrom, role.effectiveTo], ['P9701', 'COMMITTEE', '2099-01-01', '2099-12-31']);
   same('★★★★★ 身分解除＝只填生效至', pay('身分－解除｜姓名=假丙｜日期=2099-01-18｜內容=堂委').roles.updates.map((u) => [u.id, u.was, u.now]), [['R1', { effectiveTo: '' }, { effectiveTo: '2099-01-18' }]]);

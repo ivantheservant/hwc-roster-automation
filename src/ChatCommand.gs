@@ -74,7 +74,8 @@ function readChatState_(quarterId) {
     weightScope: resolveWeightQuarterScope_(quarterId, timezone),
     staffing: buildStaffingContext_(quarterId),
     versionNo: findLatestVersionNo_(quarterId),
-    filled: findLatestVersionNo_(quarterId) >= 0 ? buildPreQuarterChecklistInputs_(quarterId).filledByDatePost : {}
+    filled: findLatestVersionNo_(quarterId) >= 0 ? buildPreQuarterChecklistInputs_(quarterId).filledByDatePost : {},
+    executed: indexChatLogBatches_(readChatLog_(quarterId))
   };
 }
 
@@ -473,7 +474,9 @@ function simulateChatList_(sim, rows) {
     if (after.explicitlyExcluded[c.postId]) delete after.explicitlyExcluded[c.postId][c.personId];
   });
   sim.after.eligibility = after;
-  sim.payload.list = changes;
+  // 次序和〔儲存並套用名單〕一樣（崗位名稱、姓名），新增的行才會和介面儲存的完全相同
+  const orderOf = function (c) { return chatPostNames_(state, [c.postId]) + '|' + (state.nameIndex[c.personId] || ''); };
+  sim.payload.list = changes.sort(function (a, b) { return orderOf(a) < orderOf(b) ? -1 : (orderOf(a) > orderOf(b) ? 1 : 0); });
 }
 
 /** 身分、暫時不做共用：把 `planBatchRows_()` 的結果變成儲存之後的全部行。 */
@@ -940,12 +943,21 @@ function planChatCommands_(state, text) {
       b.error += '。' + CHAT_COPY_AGAIN_TEXT;
     }
     if (b.error) return;
+    // 重複貼上：同一季同一批次編號已經執行過，不可以再做一次
+    const done = (state.executed || {})[b.id];
+    b.hash = chatBatchHash_(b);
+    if (done && done.hash !== b.hash) {
+      b.error = '批次編號 ' + b.id + ' 在這一季已經用過，而內容不同；請 AI 用新的批次編號，再貼一次';
+      return;
+    }
+    if (done) { b.repeated = done; return; }
     b.rows.forEach(function (r) { rows.push(resolveChatRow_(state, Object.assign({ batch: b.id }, r))); });
   });
   const generate = rows.filter(function (r) { return r.action === CHAT_ACTION.GENERATE; });
+  const others = batches.reduce(function (n, b) { return n + (b.error || !b.repeated ? b.rows.length : 0); }, 0);
   generate.forEach(function (r) {
     if (r.status) return;
-    if (rows.length > 1) { r.status = CHAT_STATUS.BAD; r.reason = '生成初稿要自己一批、分開貼上；請先執行其他指令，完成之後再貼這一批'; return; }
+    if (others > 1) { r.status = CHAT_STATUS.BAD; r.reason = '生成初稿要自己一批、分開貼上；請先執行其他指令，完成之後再貼這一批'; return; }
     if (state.versionNo >= 0) { r.status = CHAT_STATUS.BAD; r.reason = '這一季已經有第 ' + state.versionNo + ' 版，不可以再生成'; return; }
     r.status = CHAT_STATUS.READY;
     r.reason = '生成 ' + state.quarterId + ' 的初稿';

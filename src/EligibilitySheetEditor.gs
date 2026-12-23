@@ -434,6 +434,43 @@ function apiApplyEligibilitySheet_locked_(quarterId, selectedKeys) {
     };
   }
 
+  const wrote = writeEligibilityChanges_(quarterId, pick);
+  const addedCount = wrote.added;
+  const removedCount = wrote.removed;
+  const dropdownNote = wrote.dropdownNote;
+
+  return {
+    changed: true,
+    added: addedCount,
+    removed: removedCount,
+    // ⚠️ 略過了幾多項一定要回報。幹事勾走了兩項，而畫面只講「已經加入 5 項」
+    // 的話，他分不出系統是照他意思略過了，還是連他勾了的那幾項都漏做。
+    skipped: pick.skipped.length,
+    skippedItems: pick.skipped.map(function (x) {
+      return { postNameTC: x.postNameTC, nameTC: x.nameTC, key: x.key };
+    }),
+    // ⚠️ 勾了但重算之後已經不存在的項。他看預覽的時候又去改了那張表，
+    // 是完全正常的事——但一定要講，否則他以為那幾項套用了。
+    vanished: pick.vanished,
+    stillAssigned: pick.removed.filter(function (r) { return r.assignedCount > 0; }),
+    // 第六十七輪批次 AI 組：最新一版有幾多格的人已經唔喺該崗位名單上（同狀態卡同一支）
+    eligibilityImpact: summariseEligibilityImpact_(quarterId),
+    dropdownNote: dropdownNote,
+    message: '已經加入 ' + addedCount + ' 項、停用 ' + removedCount + ' 項。'
+      + (pick.skipped.length > 0
+        ? ('按你的勾選略過了 ' + pick.skipped.length + ' 項，那幾項一格都沒有動。')
+        : '')
+  };
+}
+
+/**
+ * 把名單改動寫入 Eligibility，更新職事表的下拉選單，並寫一行稽核。
+ * 第一百二十三輪批次 EB 組由 `apiApplyEligibilitySheet_locked_()` 抽出：〔儲存並套用名單〕和〔貼上指令〕用同一支，寫出來的內容才會一樣。
+ * @param {string} quarterId 季度 ID（更新哪一季的下拉選單）
+ * @param {{added: Object[], removed: Object[], skipped: Object[]}} pick 每項 {personId, postId}
+ * @returns {{added: number, removed: number, dropdownNote: string}}
+ */
+function writeEligibilityChanges_(quarterId, pick) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.ELIGIBILITY);
   if (!sheet) throw new Error('找不到工作表: ' + SHEETS.ELIGIBILITY);
   const E = COLUMNS.ELIGIBILITY;
@@ -446,19 +483,20 @@ function apiApplyEligibilitySheet_locked_(quarterId, selectedKeys) {
   // ⚠️ 跟區三那個畫面同一個做法（見它的說明）：不再服侍是「停用」，
   // 不是「刪除」。刪了行就沒有任何紀錄講得出這個人曾經在名單上，
   // 而稽核要答得出「他上一季為什麼會被排到」。
+  // 一次過讀，不可以逐格讀：〔貼上指令〕一次可能有十幾項改動，逐格讀會超時
+  const keyOfRow = lastRow < 3 ? [] : sheet.getRange(3, 1, lastRow - 2, headers.length).getValues().map(function (v, i) {
+    return { sheetRow: i + 3, key: String(v[col(E.PERSON_ID) - 1] || '').trim() + '|' + String(v[col(E.POST_ID) - 1] || '').trim(), active: v[col(E.ACTIVE) - 1] };
+  });
   const removeKeys = {};
   pick.removed.forEach(function (r) { removeKeys[r.personId + '|' + r.postId] = true; });
 
   let removedCount = 0;
-  if (lastRow >= 3 && col(E.ACTIVE) > 0) {
-    for (let r = 3; r <= lastRow; r++) {
-      const pid = String(sheet.getRange(r, col(E.PERSON_ID)).getValue() || '').trim();
-      const post = String(sheet.getRange(r, col(E.POST_ID)).getValue() || '').trim();
-      if (!removeKeys[pid + '|' + post]) continue;
-      if (sheet.getRange(r, col(E.ACTIVE)).getValue() === false) continue;
-      sheet.getRange(r, col(E.ACTIVE)).setValue(false);
+  if (col(E.ACTIVE) > 0) {
+    keyOfRow.forEach(function (row) {
+      if (!removeKeys[row.key] || row.active === false) return;
+      sheet.getRange(row.sheetRow, col(E.ACTIVE)).setValue(false);
       removedCount++;
-    }
+    });
   }
 
   // ── 新增：先找有沒有一行停用了的，有就重新啟用；沒有才新增一行 ──
@@ -470,19 +508,13 @@ function apiApplyEligibilitySheet_locked_(quarterId, selectedKeys) {
   let addedCount = 0;
   const appendRows = [];
   pick.added.forEach(function (a) {
-    let revived = false;
-    if (lastRow >= 3) {
-      for (let r = 3; r <= lastRow; r++) {
-        const pid = String(sheet.getRange(r, col(E.PERSON_ID)).getValue() || '').trim();
-        const post = String(sheet.getRange(r, col(E.POST_ID)).getValue() || '').trim();
-        if (pid !== a.personId || post !== a.postId) continue;
-        sheet.getRange(r, col(E.ACTIVE)).setValue(true);
-        if (col(E.ELIGIBLE) > 0) sheet.getRange(r, col(E.ELIGIBLE)).setValue(true);
-        revived = true;
-        break;
-      }
+    const hit = keyOfRow.filter(function (row) { return row.key === a.personId + '|' + a.postId; })[0];
+    if (hit) {
+      sheet.getRange(hit.sheetRow, col(E.ACTIVE)).setValue(true);
+      if (col(E.ELIGIBLE) > 0) sheet.getRange(hit.sheetRow, col(E.ELIGIBLE)).setValue(true);
+      addedCount++;
+      return;
     }
-    if (revived) { addedCount++; return; }
     const line = new Array(headers.length).fill('');
     if (col(E.ELIGIBILITY_ID) > 0) {
       line[col(E.ELIGIBILITY_ID) - 1] = 'E-' + a.postId + '-' + a.personId;
@@ -524,29 +556,7 @@ function apiApplyEligibilitySheet_locked_(quarterId, selectedKeys) {
     newValue: '加入 ' + addedCount + ' 項、停用 ' + removedCount + ' 項'
       + (pick.skipped.length > 0 ? ('（幹事略過了 ' + pick.skipped.length + ' 項）') : '')
   });
-
-  return {
-    changed: true,
-    added: addedCount,
-    removed: removedCount,
-    // ⚠️ 略過了幾多項一定要回報。幹事勾走了兩項，而畫面只講「已經加入 5 項」
-    // 的話，他分不出系統是照他意思略過了，還是連他勾了的那幾項都漏做。
-    skipped: pick.skipped.length,
-    skippedItems: pick.skipped.map(function (x) {
-      return { postNameTC: x.postNameTC, nameTC: x.nameTC, key: x.key };
-    }),
-    // ⚠️ 勾了但重算之後已經不存在的項。他看預覽的時候又去改了那張表，
-    // 是完全正常的事——但一定要講，否則他以為那幾項套用了。
-    vanished: pick.vanished,
-    stillAssigned: pick.removed.filter(function (r) { return r.assignedCount > 0; }),
-    // 第六十七輪批次 AI 組：最新一版有幾多格的人已經唔喺該崗位名單上（同狀態卡同一支）
-    eligibilityImpact: summariseEligibilityImpact_(quarterId),
-    dropdownNote: dropdownNote,
-    message: '已經加入 ' + addedCount + ' 項、停用 ' + removedCount + ' 項。'
-      + (pick.skipped.length > 0
-        ? ('按你的勾選略過了 ' + pick.skipped.length + ' 項，那幾項一格都沒有動。')
-        : '')
-  };
+  return { added: addedCount, removed: removedCount, dropdownNote: dropdownNote };
 }
 
 /**

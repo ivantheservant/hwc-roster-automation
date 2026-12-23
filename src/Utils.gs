@@ -717,6 +717,21 @@ function writeAuditLog_(entry) {
   writeAuditLogs_([entry]);
 }
 
+/** 第一百二十三輪批次 EB 組：〔貼上指令〕執行期間，稽核紀錄的來源前面加上「指令 B1：」。只在這一次執行之內有效。 */
+let auditSourcePrefix_ = '';
+
+/**
+ * 執行 `fn` 期間，稽核紀錄的來源一律加上前綴；之後一定還原。
+ * @param {string} prefix 前綴，例如「指令 B1：」
+ * @param {Function} fn 要執行的動作
+ * @returns {*}
+ */
+function withAuditSourcePrefix_(prefix, fn) {
+  const was = auditSourcePrefix_;
+  auditSourcePrefix_ = prefix;
+  try { return fn(); } finally { auditSourcePrefix_ = was; }
+}
+
 /**
  * 第一百一十九輪批次 AC 組：一次寫入多筆 AuditLog（每筆一行，只寫試算表一次）。
  * @param {Object[]} entries 每一項的格式見 `writeAuditLog_()`
@@ -749,7 +764,7 @@ function writeAuditLogs_(entries) {
     // 第一百零九輪批次 SC 組：舊值、新值、備註可能含外來或幹事輸入的文字，不可以變成公式
     record[C.OLD_VALUE] = sheetSafeText_(entry.oldValue || '');
     record[C.NEW_VALUE] = sheetSafeText_(entry.newValue || '');
-    record[C.SOURCE] = entry.source || '';
+    record[C.SOURCE] = auditSourcePrefix_ + (entry.source || '');
     record[C.NOTES] = sheetSafeText_(entry.notes || '');
     return headers.map(function (h) { return record[h] === undefined ? '' : record[h]; });
   });

@@ -9,7 +9,7 @@ const { buildUnavailableScene } = require('./unavailable_scene.js');
 const { seedSheet } = require('./mock_sheets_realistic.js');
 
 const CHAT_FILES = ['WebAppExclusions.gs', 'WebAppRoles.gs', 'WebAppEligibility.gs', 'EligibilitySheetEditor.gs', 'WebAppWeightEdit.gs',
-  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs'];
+  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs'];
 
 function buildChatScene(opts) {
   opts = opts || {};
@@ -19,6 +19,9 @@ function buildChatScene(opts) {
     roles: opts.roles, today: opts.today
   });
   const g = sc.gas; const C = sc.C; const S = sc.S;
+  g.Utilities.DigestAlgorithm = { SHA_256: 'SHA_256' };
+  g.Utilities.Charset = { UTF_8: 'UTF_8' };
+  g.Utilities.computeDigest = (algo, input) => Array.from(require('crypto').createHash('sha256').update(Buffer.from(String(input), 'utf8')).digest());
   const headerOf = (name) => { const sh = sc.ss.getSheetByName(name); return sh.getRange(2, 1, 1, sh.getLastColumn()).getValues()[0]; };
   const append = (name, rows) => sc.appendRows(sc.ss, name, headerOf(name), rows);
   const N = C.NAME_MAPPING;
@@ -67,6 +70,9 @@ function buildChatScene(opts) {
   // 一批指令的文字；行尾的編號自動計算
   sc.batch = (rows, id, q) => ['#指令｜' + (id || 'B1') + '｜' + (q || '2099T1') + '｜操作者=假同工']
     .concat(rows.map((r, i) => (i + 1) + '｜' + r)).concat(['#完｜' + (id || 'B1') + '｜最後編號 ' + rows.length]).join('\n');
+  // 畫面的做法：先核對，再用核對得到的指紋執行
+  sc.run = (text, q, options) => g.apiChatCommandExecute(q || '2099T1', text, g.apiChatCommandPlan(q || '2099T1', text).fingerprint, options);
+  sc.log = () => (sc.ss.getSheetByName(S.CHAT_COMMAND_LOG) ? g.readSheet_(S.CHAT_COMMAND_LOG) : []);
   sc.sheetText = (name) => {
     const sh = sc.ss.getSheetByName(name);
     return sh ? JSON.stringify(sh.getRange(1, 1, Math.max(1, sh.getLastRow()), Math.max(1, sh.getLastColumn())).getValues()) : '';

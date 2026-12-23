@@ -64,7 +64,9 @@ const SHEETS = {
   // 第一百零五輪批次 RD 組：影音組合（每月一起服侍一次；組合週以外不做這組的崗位）——第一次使用時自動建立
   POST_TEAMS: 'PostTeams',
   // 第一百零五輪批次 RD 組：協唱（某人領詩的主日，他的協唱不擔任其他崗位）——協唱不在職事表顯示
-  WORSHIP_BACKING_SINGERS: 'WorshipBackingSingers'
+  WORSHIP_BACKING_SINGERS: 'WorshipBackingSingers',
+  // 第一百二十三輪批次 EB 組：〔貼上指令〕逐行紀錄（結果、改動之前的值；還原及現況要用）——第一次執行時自動建立
+  CHAT_COMMAND_LOG: 'ChatCommandLog'
 };
 
 /**
@@ -485,6 +487,27 @@ const COLUMNS = {
     PERSON_ID: 'PersonID',
     SENT_DATE: 'SentDate',
     RESULT: 'Result'
+  },
+  // 第一百二十三輪批次 EB 組
+  CHAT_COMMAND_LOG: {
+    BATCH_ID: 'BatchID',
+    QUARTER_ID: 'QuarterID',
+    LINE_NO: 'LineNo',
+    ACTION: 'Action',
+    NAME: 'Name',
+    POST: 'Post',
+    DATE: 'Date',
+    WAS: 'Was',
+    CONTENT: 'Content',
+    SOURCE_TEXT: 'SourceText',
+    OPERATOR: 'Operator',
+    EXECUTED_BY: 'ExecutedBy',
+    STATUS: 'Status',
+    REPLY: 'Reply',
+    BEFORE: 'Before',
+    ADDED: 'Added',
+    EXECUTED_AT: 'ExecutedAt',
+    CONTENT_HASH: 'ContentHash'
   },
   // 第一百零五輪批次 RB 組
   UNAVAILABLE_REPLIES: {
