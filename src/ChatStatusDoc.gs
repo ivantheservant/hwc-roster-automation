@@ -21,6 +21,10 @@ const CHAT_STATUS_GAP_MS = 10 * 60 * 1000;
 const CHAT_STATUS_LIMIT_MS = 150 * 1000;
 /** 同一次執行用了這段時間，就不再加入下一季（一季約 40 秒，單次執行上限六分鐘）；欠的季度下次補上。 */
 const CHAT_STATUS_FILL_MS = 220 * 1000;
+/** 這些行各季不同，就算剛好相同，亦照樣寫在該季之下；其餘各季相同的行只寫一次。 */
+const CHAT_STATUS_QUARTER_LABELS = ['主日', '不能服侍', '預先安排', '詩班獻詩', '合堂主日', '排表偏好'];
+const CHAT_STATUS_SHARED_SECTIONS = ['參考資料', '現時資料'];
+const CHAT_STATUS_SHARED_TITLE = '各季相同的資料';
 const CHAT_STATUS_WARNING_TEXT = '這份文件由系統產生，不要修改；每次更新都會整份重寫，在這裏改的內容不會儲存，亦不會影響職事表。';
 
 /** 有改動完成（放鎖時呼叫）：記下要更新。未有現況文件 ⇒ 不用記。 */
@@ -160,12 +164,15 @@ function buildChatStatusText_(started, until) {
     quarters.forEach(function (q) {
       if (parts.length > 0 && new Date().getTime() > until) { skipped.push(q); return; }
       let text;
+      let ok = true;
       try { text = buildChatSituation_(q, { withoutRules: true }); } catch (err) {
         log_('WARN', '「' + CHAT_STATUS_DOC_NAME + '」讀不到 ' + q + '：' + err.message);
+        ok = false;
         text = '（這一季暫時讀不到，請在幹事介面查看）';
       }
-      parts.push('════════ ' + q + ' ════════\n\n' + text);
+      parts.push({ quarterId: q, text: text, ok: ok });
     });
+    const shared = splitChatSharedLines_(parts);
     let rules;
     try { rules = listChatRuleLines_(timezone); } catch (err) { rules = ['（暫時讀不到，請在幹事介面查看）']; }
     return { skipped: skipped, text: scrubChatText_([
@@ -173,10 +180,51 @@ function buildChatStatusText_(started, until) {
         '這份文件包括的季度｜' + quarters.filter(function (q) { return skipped.indexOf(q) === -1; }).join('、') + (skipped.length ? '（' + skipped.join('、') + ' 這次時間不夠，沒有列出）' : '')].join('\n'),
       '【最近處理結果】\n' + (listChatInboxRecent_(log, CHAT_STATUS_RECENT).map(function (r) { return [r.at, r.file, r.batch, r.quarterId, r.status, r.note].filter(Boolean).join('｜'); }).join('\n') || '（沒有）'),
       '【規則】\n' + rules.join('\n')
-    ].concat(parts).join('\n\n')) + '\n' };
+    ].concat(shared.lines.length ? ['【' + CHAT_STATUS_SHARED_TITLE + '】\n' + shared.lines.join('\n')] : [], shared.texts.map(function (text, i) {
+      return '════════ ' + parts[i].quarterId + ' ════════\n\n' + text;
+    })).join('\n\n')) + '\n' };
   } finally {
     endSheetReadMemo_();
   }
+}
+
+/**
+ * 名單、人員等資料每一季都一樣，四季合共佔三分之一：抽出來只寫一次，各季之下寫明在哪裏看。**純函式。**
+ * 只抽出「每一季都有、而且逐字相同」的行；讀不到的季度不計。少過兩季 ⇒ 照原文。
+ * @param {{text: string, ok: boolean}[]} parts 每季〔複製現況〕的文字
+ * @returns {{lines: string[], texts: string[]}}
+ */
+function splitChatSharedLines_(parts) {
+  const readable = parts.filter(function (p) { return p.ok; });
+  const texts = parts.map(function (p) { return p.text; });
+  if (readable.length < 2) return { lines: [], texts: texts };
+  const sectionOf = function (text, title) {
+    const head = '【' + title + '】\n';
+    const at = text.indexOf(head);
+    if (at === -1) return null;
+    const from = at + head.length;
+    const end = text.indexOf('\n\n', from);
+    return { from: from, to: end === -1 ? text.length : end, lines: text.slice(from, end === -1 ? text.length : end).split('\n') };
+  };
+  const lines = [];
+  CHAT_STATUS_SHARED_SECTIONS.forEach(function (title) {
+    const all = readable.map(function (p) { return sectionOf(p.text, title); });
+    if (all.some(function (s) { return !s; })) return;
+    const same = all[0].lines.filter(function (line, i) {
+      const cut = line.indexOf('｜');
+      return cut !== -1 && CHAT_STATUS_QUARTER_LABELS.indexOf(line.slice(0, cut)) === -1 && all[0].lines.indexOf(line) === i
+        && all.every(function (s) { return s.lines.indexOf(line) !== -1; });
+    });
+    if (same.length === 0) return;
+    same.forEach(function (line) { lines.push(line); });
+    parts.forEach(function (p, i) {
+      const s = p.ok ? sectionOf(texts[i], title) : null;
+      if (!s) return;
+      const rest = s.lines.filter(function (line) { return same.indexOf(line) === -1; });
+      texts[i] = texts[i].slice(0, s.from) + ['（其餘見最上面的【' + CHAT_STATUS_SHARED_TITLE + '】）'].concat(rest).join('\n') + texts[i].slice(s.to);
+    });
+  });
+  return { lines: lines, texts: texts };
 }
 
 /** 最近幾次自動收件的結果，由新至舊；不包括提交人的電郵。**純函式。** */

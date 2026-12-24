@@ -208,7 +208,8 @@ function listChatRosterLines_(state, cells, onlyFilled) {
   return (unsaved ? ['註｜有 ' + unsaved + ' 格改動未儲存，下面已經包括'] : []).concat(state.dates.map(function (d) {
     return d + '｜' + state.posts.map(function (p) {
       const here = cells.filter(function (c) { return c.serviceDate === d && c.postId === p.postId; }).map(function (c) { return c.text; });
-      return here.length || !onlyFilled ? p.postNameTC + '=' + (here.length ? here.join('／') : '（未填）') : '';
+      const blank = here.length > 1 && here.every(function (t) { return t === '（留空）'; });   // 例如不是聖餐主日的聖餐襄禮：只寫一次
+      return here.length || !onlyFilled ? p.postNameTC + '=' + (blank ? here[0] : (here.length ? here.join('／') : '（未填）')) : '';
     }).filter(Boolean).join('｜');
   }));
 }
@@ -221,7 +222,32 @@ function listChatPersonLines_(state, cells) {
     if (c.text.charAt(0) === '（') return;
     (by[c.text] = by[c.text] || []).push(c.serviceDate.slice(5) + ' ' + chatPostNames_(state, [c.postId]).slice(1, -1));
   });
-  return Object.keys(by).sort().map(function (name) { return name + '｜' + by[name].join('、'); });
+  return groupChatDayLines_(Object.keys(by).sort().map(function (name) { return name + '｜' + by[name].join('、'); }), 1);
+}
+
+/**
+ * 「姓名｜日期 內容、日期 內容……」改寫成「姓名｜日期、日期 內容；日期 內容」：內容相同的日期寫在一起，同一年的只在第一個日期寫年份。**純函式。**
+ * 現況要短：教會帳戶的 AI 每個對話只記得約 32,000 token，現況太長，就會忘記使用者說過的話，甚至不回答。
+ * @param {number} column 日期在第幾欄（由 0 開始）；沒有這一欄的行照原文
+ */
+function groupChatDayLines_(lines, column) {
+  return lines.map(function (line) {
+    const cols = line.split('｜');
+    if (cols[column] === undefined) return line;
+    const order = [];
+    const by = {};
+    cols[column].split('、').forEach(function (item) {
+      const at = item.indexOf(' ');
+      const what = at === -1 ? '' : item.slice(at + 1);
+      if (!by[what]) { by[what] = []; order.push(what); }
+      by[what].push(at === -1 ? item : item.slice(0, at));
+    });
+    cols[column] = order.map(function (what) {
+      const days = by[what].map(function (d, i) { return i > 0 && d.length === 10 && d.slice(0, 5) === by[what][i - 1].slice(0, 5) ? d.slice(5) : d; });
+      return days.join('、') + (what ? ' ' + what : '');
+    }).join('；');
+    return cols.join('｜');
+  });
 }
 
 /** 【參考資料】寫指令時要用的正確寫法。 */
@@ -269,14 +295,14 @@ function listChatListLines_(state, wantPost) {
 function listChatUnavailableLines_(state, want) {
   const cells = buildUnavailableGridCells_(state.dates, state.unavailable);
   const posts = buildUnavailableGridPosts_(state.dates, state.unavailable);
-  return Object.keys(cells).filter(function (id) { return state.nameIndex[id]; }).map(function (id) {
+  return groupChatDayLines_(Object.keys(cells).filter(function (id) { return state.nameIndex[id]; }).map(function (id) {
     const days = Object.keys(cells[id]).sort().map(function (d) {
       const some = cells[id][d] === 'ALL' ? null : (posts[id] || {})[d] || null;
       if (!want(id, d, some)) return '';
       return d + (some ? ' ' + some.map(function (p) { return chatPostNames_(state, [p]).slice(1, -1); }).join('／') : ' 全部');
     }).filter(Boolean);
     return days.length ? state.nameIndex[id] + '｜' + days.join('、') : '';
-  }).filter(Boolean);
+  }).filter(Boolean), 1);
 }
 
 /** 【現時資料】指令可以改動的全部資料。不能服侍、暫時不做、偏好都不寫原因。 */

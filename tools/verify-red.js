@@ -22046,9 +22046,89 @@ const MUTATIONS = [
     id: "z128_hint",
     why: "原文寫另一個人亦沒有提示",
     file: "src/ChatHints.gs",
-    find: "return others.length === 0 ? '' :",
-    replace: "return true ? '' :",
+    find: "if (others.length > 0) return",
+    replace: "if (false) return",
     tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z129_near",
+    why: "原文和名單只差一個字亦沒有提示",
+    file: "src/ChatHints.gs",
+    find: "return near ? '請核對：",
+    replace: "return false ? '請核對：",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z129_nearone",
+    why: "差兩個字亦當作差一個字",
+    file: "src/ChatHints.gs",
+    find: "!== name.charAt(k); }).length === 1) return part;",
+    replace: "!== name.charAt(k); }).length >= 1) return part;",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
+    id: "z129_shared",
+    why: "各季相同的資料沒有抽出來",
+    file: "src/ChatStatusDoc.gs",
+    find: "if (readable.length < 2) return",
+    replace: "if (readable.length < 99) return",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_every",
+    why: "只有一季有的行亦抽走",
+    file: "src/ChatStatusDoc.gs",
+    find: "&& all.every(function (s) { return s.lines.indexOf(line) !== -1; });",
+    replace: ";",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_quarter",
+    why: "各季自己的資料被抽走",
+    file: "src/ChatStatusDoc.gs",
+    find: "CHAT_STATUS_QUARTER_LABELS.indexOf(line.slice(0, cut)) === -1 && ",
+    replace: "",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_lost",
+    why: "抽走之後最上面沒有列出",
+    file: "src/ChatStatusDoc.gs",
+    find: "    ].concat(shared.lines.length ? [",
+    replace: "    ].concat(false ? [",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_bad",
+    why: "讀不到的季度令其他季不能合併",
+    file: "src/ChatStatusDoc.gs",
+    find: "ok = false;",
+    replace: "ok = true;",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_group",
+    why: "同一人的日期沒有合併",
+    file: "src/ChatCommandState.gs",
+    find: "      if (!by[what]) { by[what] = []; order.push(what); }\n",
+    replace: "      if (true) { by[what] = []; order.push(what); }\n",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_year",
+    why: "跨年的日期沒有寫年份",
+    file: "src/ChatCommandState.gs",
+    find: "d.length === 10 && d.slice(0, 5) === by[what][i - 1].slice(0, 5) ?",
+    replace: "d.length === 10 ?",
+    tests: ["tests/round126_hc_status_doc.test.js"]
+  },
+  {
+    id: "z129_blank",
+    why: "全部留空的崗位逐格重複",
+    file: "src/ChatCommandState.gs",
+    find: "const blank = here.length > 1 &&",
+    replace: "const blank = false &&",
+    tests: ["tests/round123_ec_chat_window.test.js"]
   },
   {
     id: "z128_own",

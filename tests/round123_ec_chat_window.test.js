@@ -91,9 +91,12 @@ generate(sc1);
     const post = g.readPostsNormalized_().filter((p) => p.postId === r[A.POST_ID])[0].postNameTC;
     return line.indexOf('｜' + post + '=' + (r[A.PERSON_NAME_SNAPSHOT] || '（未填）')) !== -1;
   }), roster);
+  const cellOf = (text, i) => ({ serviceDate: '2099-01-11', postId: 'X', slotIndex: i + 1, text: text });
+  const lineOf = (texts) => g.listChatRosterLines_({ versionNo: 0, dates: ['2099-01-11'], posts: [{ postId: 'X', postNameTC: '襄禮' }] }, texts.map(cellOf))[0];
+  same('★★★★★★ 整個崗位都留空 ⇒ 只寫一次；其中一格有人或未填 ⇒ 逐格照寫', [lineOf(['（留空）', '（留空）', '（留空）']), lineOf(['（留空）', '假甲']), lineOf(['（未填）', '（未填）'])], ['2099-01-11｜襄禮=（留空）', '2099-01-11｜襄禮=（留空）／假甲', '2099-01-11｜襄禮=（未填）／（未填）']);
   const people = partOf(t, '每人事奉');
   const mine = rows.filter((r) => r[A.PERSON_NAME_SNAPSHOT] === '假甲').length;
-  check('★★★★★ 每人事奉：日期及崗位，數目和職事表相同', mine > 0 && ((people.match(/^假甲｜(.+)$/m) || ['', ''])[1].split('、').length === mine) && /01-04 領詩/.test(people), people);
+  check('★★★★★ 每人事奉：日期及崗位，數目和職事表相同', mine > 0 && ((people.match(/^假甲｜(.+)$/m) || ['', ''])[1].split(/、|；/).length === mine) && /假甲｜[^\n]*01-04[^；\n]* 領詩/.test(people), people);
   check('★★★★★ 排不到人的格有原因', (() => {
     const f = g.readRosterFollowUpSafe_('2099T1', 0);
     return f.gaps.length === 0 ? /排不到人的格｜沒有/.test(now) : f.gaps.every((x) => now.indexOf(x.reason) !== -1);

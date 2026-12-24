@@ -43,7 +43,22 @@ console.log('\n=== HC1 內容 ===');
   const own = g.buildChatSituation_(Q).replace(/更新時間｜.*/, '');
   const [body, rules] = own.split('\n\n【規則】\n');
   const noTime = (x) => x.replace(/更新時間｜[^\n]*/g, '');
-  check('★★★★★★ 每季內容和〔複製現況〕相同（不包括規則）', body.length > 500 && noTime(text).indexOf('════════ ' + Q + ' ════════\n\n' + noTime(body)) !== -1, body.slice(0, 300));
+  // 第一百二十九輪：各季相同的行抽到最上面。合起來要和〔複製現況〕逐行相同，不可以少了一行
+  const quarterText = (q) => noTime(text).split('════════ ' + q + ' ════════\n\n')[1].split('\n\n════════ ')[0].trim();
+  const NOTE = '（其餘見最上面的【各季相同的資料】）';
+  const shared = part(text, '各季相同的資料').split('\n');
+  const linesOf = (x) => x.trim().split('\n').filter((l) => l !== '' && l !== NOTE).sort();
+  check('★★★★★★ 每季內容加上「各季相同的資料」，和〔複製現況〕逐行相同（不包括規則）', body.length > 500 && ['2099T1', '2099T2', '2099T3'].every((q) => JSON.stringify(linesOf(quarterText(q)).concat(shared).sort()) === JSON.stringify(linesOf(noTime(g.buildChatSituation_(q, { withoutRules: true }))))), quarterText(Q));
+  same('★★★★★★ 名單、人員、動作只寫一次；抽走了的季度寫明在哪裏看', [text.split('\n名單｜領詩｜').length - 1, text.split('\n人員（').length - 1, text.split('\n可用的動作｜').length - 1, text.split(NOTE).length - 1], [1, 1, 1, 6]);
+  check('★★★★★★ 主日、不能服侍等各季自己的資料，就算剛好相同亦留在該季', !shared.some((l) => /^(主日|不能服侍|預先安排|詩班獻詩|合堂主日|排表偏好)｜/.test(l)) && ['2099T1', '2099T2', '2099T3'].every((q) => ['主日', '不能服侍', '預先安排', '詩班獻詩', '合堂主日', '排表偏好'].every((k) => quarterText(q).indexOf('\n' + k + '｜') !== -1)), shared);
+  check('★★★★★★ 比每季照寫短', text.length < ['2099T1', '2099T2', '2099T3'].reduce((n, q) => n + g.buildChatSituation_(q, { withoutRules: true }).length, 0), text.length);
+  const S = g.splitChatSharedLines_; const one = (a, b) => ({ ok: true, text: '【參考資料】\n' + a + '\n\n【現時資料】\n' + b });
+  same('★★★★★★ 有一季不同 ⇒ 留在各季；有一季讀不到 ⇒ 該季照原文，不影響其他季', [S([one('人員｜甲', '名單｜甲'), one('人員｜甲', '名單｜乙')]), S([one('人員｜甲', '名單｜甲'), { ok: false, text: '讀不到' }, one('人員｜甲', '名單｜甲')])],
+    [{ lines: ['人員｜甲'], texts: ['【參考資料】\n' + NOTE + '\n\n【現時資料】\n名單｜甲', '【參考資料】\n' + NOTE + '\n\n【現時資料】\n名單｜乙'] },
+      { lines: ['人員｜甲', '名單｜甲'], texts: ['【參考資料】\n' + NOTE + '\n\n【現時資料】\n' + NOTE, '讀不到', '【參考資料】\n' + NOTE + '\n\n【現時資料】\n' + NOTE] }]);
+  same('★★★★★ 只有一季 ⇒ 照原文', S([one('人員｜甲', '名單｜甲')]), { lines: [], texts: ['【參考資料】\n人員｜甲\n\n【現時資料】\n名單｜甲'] });
+  same('★★★★★★ 同一人的日期合併：內容相同的寫在一起，年份只寫一次，跨年再寫', g.groupChatDayLines_(['假甲｜2099-01-04 全部、2099-01-11 讀經、2099-01-18 全部', '假乙｜2098-12-28 全部、2099-01-04 全部、2099-01-11 全部', '假丙｜01-04 主席、01-11 主席', '（沒有）'], 1),
+    ['假甲｜2099-01-04、01-18 全部；2099-01-11 讀經', '假乙｜2098-12-28、2099-01-04、01-11 全部', '假丙｜01-04、01-11 主席', '（沒有）']);
   same('★★★★★★ 規則和〔複製現況〕相同，只寫一次', [part(text, '規則'), text.split('【規則】').length - 1], [rules, 1]);
   same('★★★★★★ 分季度；每一季都有現況及候補', [(text.match(/════════ \S+ ════════/g) || []).map((x) => x.split(' ')[1]), text.split('【候補】').length - 1, text.split('【現況】').length - 1], [['2099T1', '2099T2', '2099T3'], 3, 3]);
   check('★★★★★★ 最近的處理結果', /職事表指令 甲｜批次 B1｜2099T1｜需要處理｜已執行 1 項；不合格 1 項\n?$/.test(part(text, '最近處理結果')), part(text, '最近處理結果'));
@@ -136,6 +151,8 @@ console.log('\n=== HC5 甚麼時候更新 ===');
   same('★★★★★★ 更新失敗 ⇒ 指令照樣完成，結果電郵照寄，只記錄原因', [r.handled, sc.inboxLog()[0].split('|')[4], sc.mails.length, result(sc).error, sc.props.CHAT_STATUS_DIRTY], [1, '已完成', 1, '雲端硬碟暫時不能用', '1']);
   const mark = g.markChatStatusDirty_; g.markChatStatusDirty_ = () => { throw new Error('壞'); };
   same('★★★★★★ 記不到要更新 ⇒ 不影響介面的動作', g.withMutationLock_('x', () => 7), 7); g.markChatStatusDirty_ = mark;
+  const s3 = open(); const build3 = s3.gas.buildChatSituation_; s3.gas.buildChatSituation_ = (q, o) => { if (q === '2099T2') throw new Error('壞'); return build3(q, o); }; s3.gas.refreshChatStatusDoc_();
+  same('★★★★★★ 一季讀不到 ⇒ 其他季相同的資料仍然只寫一次', [doc(s3).text.split('\n名單｜領詩｜').length - 1, /2099T2 ════════\n\n（這一季暫時讀不到/.test(doc(s3).text)], [1, true]);
   const s2 = open(); s2.gas.buildChatSituation_ = (q) => { if (q === '2099T2') throw new Error('壞'); return '內容 ' + q; }; s2.gas.refreshChatStatusDoc_();
   check('★★★★★ 一季讀不到 ⇒ 照實寫明，其他季照寫', /2099T2 ════════\n\n（這一季暫時讀不到/.test(doc(s2).text) && /內容 2099T3/.test(doc(s2).text), doc(s2).text.slice(0, 600));
   s2.gas.buildChatSituation_ = (q) => '內容 ' + q; const late = s2.gas.buildChatStatusText_(Date.now(), Date.now() - 1); const t = late.text;

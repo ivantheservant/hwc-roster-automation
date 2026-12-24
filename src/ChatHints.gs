@@ -87,7 +87,26 @@ function chatSourceHint_(people, nameTC, was, sourceText) {
     if (wasKey && namesOf(p).some(function (n) { return chatKey_(n) === wasKey; })) return;
     if (others.indexOf(p.nameTC) === -1) others.push(p.nameTC);
   });
-  return others.length === 0 ? '' : '請核對：姓名是' + nameTC + '，但原文寫的是' + others.join('、');
+  if (others.length > 0) return '請核對：姓名是' + nameTC + '，但原文寫的是' + others.join('、');
+  const near = findChatNearName_(source, nameTC);
+  return near ? '請核對：原文寫「' + near + '」，和名單上的' + nameTC + '差一個字' : '';
+}
+
+/**
+ * 原文寫了一個和這個名字只差一個字的名字（AI 有時會自行改為名單上的人，而不問使用者）。
+ * 只看三個字或以上的中文名字。只是姓不同的，之前已當作部分姓名，不會來到這裏。**純函式。**
+ * @returns {string} 原文寫的那幾個字；空字串＝沒有
+ */
+function findChatNearName_(source, nameTC) {
+  const name = chatKey_(nameTC);
+  if (name.length < 3 || !/^[\u3400-\u9fff]+$/.test(name)) return '';
+  const text = chatKey_(source);
+  for (let i = 0; i + name.length <= text.length; i++) {
+    const part = text.slice(i, i + name.length);
+    if (!/^[\u3400-\u9fff]+$/.test(part)) continue;
+    if (part.split('').filter(function (c, k) { return c !== name.charAt(k); }).length === 1) return part;
+  }
+  return '';
 }
 
 /** 兩個字串相差多少個字母（加、減、改各算一個）。 */
