@@ -22227,6 +22227,14 @@ const MUTATIONS = [
     tests: ["tests/round128_tolerance.test.js"]
   },
   {
+    id: "z128_mailmoved",
+    why: "已完成的行移到上面之後寫成（沒有）",
+    file: "src/ChatMail.gs",
+    find: "lines: orMoved(flat(notHinted(finished)), finished) },",
+    replace: "lines: flat(notHinted(finished)) },",
+    tests: ["tests/round128_tolerance.test.js"]
+  },
+  {
     id: "z128_mailraw",
     why: "電郵問題行沒有原指令",
     file: "src/ChatMail.gs",

@@ -188,6 +188,14 @@ console.log('\n=== KD 改用姓名（文字處理） ===');
     check('★★★★★★ 前一批有問題 ⇒ 後一批「整批沒有執行」及原指令', body.indexOf('整批沒有執行。') !== -1 && body.indexOf('原指令：1｜名單－加入｜姓名=假己') !== -1, body);
   }
 
+  {
+    const s = open();
+    s.drop(s.batch([ADD('假戊', '假甲可以'), ADD('沒有這個人', '那位可以')]));
+    s.gas.chatInboxCheck_();
+    const body = s.mails[s.mails.length - 1].body;
+    check('★★★★★★ 已完成的行全部移到上面 ⇒ 指明在上面，不寫「（沒有）」', body.indexOf('【已完成的項目】\n見上面「請先核對姓名」。') !== -1, body);
+  }
+
   finished = true;
   console.log(fail ? `\n${fail} 項失敗` : '\n全部通過');
   process.exitCode = fail ? 1 : 0;

@@ -356,12 +356,14 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
     if (open.length > 0 && open.length === log.length && open.every(function (r) { return r.status === S.STOPPED; })) problems.unshift('整批沒有執行。');
   }
   const openTitle = rawRows ? '執行結果' : '需要處理的項目';
+  // 整段的行都移到「請先核對姓名」⇒ 指明在上面，不可以寫成「（沒有）」
+  const orMoved = function (lines, rows) { return lines.length === 0 && rows.some(function (r) { return hints[r.no]; }) ? ['見上面「請先核對姓名」。'] : lines; };
   return {
     templateId: CHAT_RESULT_TEMPLATE_ID, status: status, batchId: batchId,
     summary: '批次 ' + batchId + ' 共 ' + log.length + ' 項指令：' + parts.join('，') + '。',
     sections: (check.length ? [{ title: '請先核對姓名', lines: check }] : []).concat([
-      { title: openTitle, lines: problems.concat(missing.map(function (m) { return '仍然欠｜' + m; })) },
-      { title: '已完成的項目', lines: flat(notHinted(finished)) },
+      { title: openTitle, lines: orMoved(problems, open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) },
+      { title: '已完成的項目', lines: orMoved(flat(notHinted(finished)), finished) },
       { title: '這一季的進度', lines: progress },
       { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress).map(function (l) { return rawRows ? l.replace('「需要處理的項目」', '「執行結果」') : l; }) }]),
     note: '批次 ' + batchId + ' 的結果通知：' + status
