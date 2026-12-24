@@ -20766,8 +20766,8 @@ const MUTATIONS = [
     id: "z125_gc_missing",
     why: "沒有寫仍然欠",
     file: "src/ChatMail.gs",
-    find: "lines: problems.concat(missing.map(function (m) { return '仍然欠｜' + m; })) }",
-    replace: "lines: problems }",
+    find: "lines: orMoved(problems, open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) }",
+    replace: "lines: orMoved(problems, open) }",
     tests: ["tests/round125_gc_mail.test.js"]
   },
   {
