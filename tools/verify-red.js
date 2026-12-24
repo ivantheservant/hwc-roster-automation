@@ -19086,8 +19086,8 @@ const MUTATIONS = [
     id: "z123_ec_disabled",
     why: "沒有可執行的行，按鈕仍然可以按",
     file: "src/ui/ScriptChatCommand.html",
-    find: "n.run.disabled = ready === 0;",
-    replace: "n.run.disabled = false;",
+    find: "n.run.disabled = ready === 0 || unchecked;",
+    replace: "n.run.disabled = unchecked;",
     tests: ["tests/round123_ec_chat_window.test.js"]
   },
   {
@@ -20390,8 +20390,8 @@ const MUTATIONS = [
     id: "z125_ga_joblog",
     why: "結果沒有寫回紀錄",
     file: "src/ChatJob.gs",
-    find: "    writeChatLogResult_(quarterId, row);\n    if (step.done) {",
-    replace: "    if (step.done) {",
+    find: "    writeChatLogResult_(quarterId, row);\n",
+    replace: "",
     tests: ["tests/round125_ga_send.test.js"]
   },
   {
@@ -20766,8 +20766,8 @@ const MUTATIONS = [
     id: "z125_gc_missing",
     why: "沒有寫仍然欠",
     file: "src/ChatMail.gs",
-    find: "lines: flat(open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) }",
-    replace: "lines: flat(open) }",
+    find: "lines: problems.concat(missing.map(function (m) { return '仍然欠｜' + m; })) }",
+    replace: "lines: problems }",
     tests: ["tests/round125_gc_mail.test.js"]
   },
   {
