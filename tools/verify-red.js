@@ -22518,8 +22518,8 @@ const MUTATIONS = [
     id: "z130_ld_urgent",
     why: "因時間不夠未更新，仍要等十分鐘",
     file: "src/ChatStatusDoc.gs",
-    find: "const CHAT_STATUS_URGENT = '2';",
-    replace: "const CHAT_STATUS_URGENT = '1';",
+    find: "store.setProperty(CHAT_STATUS_DIRTY_PROP, CHAT_STATUS_URGENT); return null; }",
+    replace: "store.setProperty(CHAT_STATUS_DIRTY_PROP, '1'); return null; }",
     tests: ["tests/round130_ld_status_before_mail.test.js"]
   },
   {
