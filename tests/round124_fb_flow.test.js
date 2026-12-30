@@ -100,7 +100,7 @@ console.log('\n=== FB2 調整、接受、放棄 ===');
   sug.getRange(keyRow + 1, 4).setValue('假乙');
   const choice = run(both, ['請系統幫我調整', '檢查我的改動']);
   same('★★★★★★ 建議表和職事表都改過 ⇒ 失敗，之後的不執行', [choice.ok, st(choice)], [false, ['失敗', '未執行']]);
-  check('★★★★★ 寫明要先接受或放棄', /先寫「接受調整」或「放棄調整」/.test(choice.rows[0].reason), choice.rows[0]);
+  check('★★★★★ 寫明要先接受或放棄', /先寫「接受調整｜內容=全部」或「放棄調整」/.test(choice.rows[0].reason), choice.rows[0]);
 
   const zero = buildChatRosterScene(); zero.put(D[0], 'READ#1', '假丁'); zero.put(D[3], 'USHER#3', '假甲');
   zero.gas.apiSaveAndConfirmExecute(Q, { decisions: [], confirmedRequestRows: [] });

@@ -325,6 +325,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   const refuse = function (what, actions) { return answer(false, false, buildThreePartMessage_(what, '甚麼都沒有執行。', actions)); };
   if (!fingerprint || plan.fingerprint !== fingerprint) return refuse('核對之後，指令或系統的資料有改動。', ['請重新按〔核對〕，看過結果再執行']);
   const ready = plan.rows.filter(function (r) { return r.status === CHAT_STATUS.READY; });
+  if (plan.rows.length > 0 && plan.rows.every(function (r) { return r.status === CHAT_STATUS.SAME; })) return refuse('全部不用改，沒有改動任何資料。', ['不用再做；如果結果和你想的不同，請核對指令的寫法']);
   if (ready.length === 0) return refuse('沒有可以執行的指令。', ['把核對結果複製給 AI，請它改正']);
   if (plan.generate && plan.unresolved.length > 0 && options.generateAnyway !== true) {
     return refuse('這一季仍有 ' + plan.unresolved.length + ' 項不合格或有矛盾的指令未處理。', ['先處理那些指令，或者選擇照樣生成']);
@@ -338,6 +339,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
     if (plan.generate) return executeChatGenerate_(quarterId, plan, log, answer);
     const failed = runChatFlow_(quarterId, plan, log, runChatSteps_(built.state, plan, log));
     answerChatQueriesAgain_(quarterId, plan);
+    stopChatSameRows_(plan);
     log.save();
     const done = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.DONE; }).length;
     writeAuditLog_({ action: 'CHAT_COMMAND_EXECUTED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + ids.join('、'),
@@ -346,10 +348,22 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
     const waiting = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.WAITING; }).length;
     if (waiting > 0) return answer(true, true, '仍未執行，甚麼都沒有改動。請看清楚下面的影響；確定要做，就按結果寫的方法，用確認碼再貼一次。');
     const partial = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.PARTIAL; }).length;
-    if (!failed) return answer(true, true, '已執行 ' + done + ' 項。' + (partial ? '另有 ' + partial + ' 項要分段做，還未完成。' : ''));
+    const same = plan.rows.filter(function (r) { return r.status === CHAT_STATUS.SAME && !r.done; }).length;
+    if (!failed) return answer(true, true, '已執行 ' + done + ' 項。' + (partial ? '另有 ' + partial + ' 項要分段做，還未完成。' : '')
+      + (same > 0 ? '另有 ' + same + ' 項不用改，沒有改動。' : ''));
     return answer(false, true, buildThreePartMessage_('「' + failed.label + '」執行失敗：' + failed.what,
       done > 0 ? '已完成 ' + done + ' 項，其餘 ' + (ready.length - done) + ' 項沒有執行。' : '沒有任何一項完成。',
       ['看清楚下面每一行的狀態', '未做的，請 AI 用新的批次編號再寫一次']));
+  });
+}
+
+/** 「不用改」是因為另一行已經會做，而那一行最後沒有做到 ⇒ 這一行亦是未執行。 */
+function stopChatSameRows_(plan) {
+  plan.rows.filter(function (r) { return r.status === CHAT_STATUS.SAME && r.sameAs; }).forEach(function (r) {
+    const x = plan.rows.filter(function (o) { return o.key === r.sameAs; })[0];
+    if (x.done === CHAT_LOG_STATUS.DONE) return;
+    r.done = CHAT_LOG_STATUS.STOPPED;
+    r.reply = '要由' + chatRowRef_(r, x) + '一併做，但那一行沒有完成，所以這一行亦沒有執行';
   });
 }
 

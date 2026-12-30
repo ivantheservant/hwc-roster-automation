@@ -270,8 +270,8 @@ function apiChatSendResultMail(quarterId, batchId) {
   });
 }
 
-/** `apiChatSendResultMail()` 的內容（在鎖之內執行）。email＝提交這一批的人；source＝自動收件時寫明來自哪個檔案。 */
-function sendChatResultMail_(quarterId, batchId, email, source, rawRows) {
+/** `apiChatSendResultMail()` 的內容（在鎖之內執行）。email＝提交這一批的人；source＝自動收件時寫明來自哪個檔案；statusNote＝現況未更新的說明（只限自動收件，介面執行的由這裏判斷）。 */
+function sendChatResultMail_(quarterId, batchId, email, source, rawRows, statusNote) {
   const log = readChatLog_(quarterId).filter(function (r) { return r.batch === batchId; });
   const no = function (why) {
     writeAuditLog_({ action: 'CHAT_RESULT_MAIL_SKIPPED', targetSheet: SHEETS.CHAT_COMMAND_LOG, targetKey: quarterId + '|' + batchId, oldValue: '', newValue: '沒有寄出結果通知',
@@ -288,6 +288,8 @@ function sendChatResultMail_(quarterId, batchId, email, source, rawRows) {
   if (mailed.indexOf(batchId) !== -1) return { sent: false, message: '這一批的結果通知已經寄過，不會再寄' };
   const mail = buildChatResultMail_(quarterId, batchId, log, source ? (rawRows || {}) : null);
   if (source) mail.summary += source + '。';
+  const late = source ? statusNote : chatStatusUiNote_();
+  if (late) mail.sections.push({ title: CHAT_STATUS_DOC_NAME, lines: [late] });
   // 先記下才寄：寄出之後才出錯，亦不會寄第二次
   store.setProperty(CHAT_RESULT_MAILED_PROP_PREFIX + quarterId, JSON.stringify(mailed.concat([batchId]).slice(-500)));
   let note = '';
@@ -301,9 +303,11 @@ function sendChatResultMail_(quarterId, batchId, email, source, rawRows) {
 /** 一批的紀錄＋現時的資料 → 結果通知的內容。**只讀。** */
 function buildChatResultMail_(quarterId, batchId, log, rawRows) {
   const S = CHAT_LOG_STATUS;
-  const good = [S.DONE, CHAT_STATUS_TEXT.SAME, CHAT_STATUS_TEXT.ANSWER];
+  // 第一百三十輪批次 LA 組：「不用改」即是沒有執行過，不可以和已執行的混在一起說「完成」
+  const good = [S.DONE, CHAT_STATUS_TEXT.ANSWER];
   const finished = log.filter(function (r) { return good.indexOf(r.status) !== -1; });
-  const open = log.filter(function (r) { return good.indexOf(r.status) === -1; });
+  const same = log.filter(function (r) { return r.status === CHAT_STATUS_TEXT.SAME; });
+  const open = log.filter(function (r) { return good.indexOf(r.status) === -1 && same.indexOf(r) === -1; });
   const waiting = open.filter(function (r) { return r.status === S.WAITING; });
   let missing = [];
   let progress = [];
@@ -319,7 +323,7 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
   } finally {
     endSheetReadMemo_();
   }
-  const status = open.length === 0 ? '已完成' : (waiting.length === 0 && finished.length > 0 ? '部分完成' : '需要你處理');
+  const status = open.length === 0 ? (finished.length > 0 ? '已完成' : '沒有改動') : (waiting.length === 0 && finished.length > 0 ? '部分完成' : '需要你處理');
   // 第一百二十八輪：姓名和原文不符的行排在最前面
   const hints = {};
   if (state) {
@@ -339,7 +343,7 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
       ['　要執行，請回到 Gemini 說「確認」和確認碼 ' + code + '（執行指令之後 30 分鐘內有效）。不說，就不會執行。']);
   };
   const flat = function (rows) { return rows.reduce(function (all, r) { return all.concat(rowLines(r)); }, []); };
-  const parts = (finished.length ? ['完成 ' + finished.length + ' 項'] : []).concat(open.length ? ['需要處理 ' + open.length + ' 項'] : [], missing.length ? ['這一季仍然欠 ' + missing.length + ' 項資料'] : []);
+  const parts = (finished.length ? ['完成 ' + finished.length + ' 項'] : []).concat(same.length ? ['不用改 ' + same.length + ' 項（沒有改動）'] : [], open.length ? ['需要處理 ' + open.length + ' 項'] : [], missing.length ? ['這一季仍然欠 ' + missing.length + ' 項資料'] : []);
   const hinted = log.filter(function (r) { return hints[r.no]; });
   const check = hinted.reduce(function (all, r) {
     return all.concat(rowLines(r), ['　' + hints[r.no], r.status === S.DONE
@@ -354,6 +358,7 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
       return all.concat(rowLines(r), ['　原指令：' + scrubChatFixText_(rawRows[r.no] || chatLogCommandLine_(r))]);
     }, []);
     if (open.length > 0 && open.length === log.length && open.every(function (r) { return r.status === S.STOPPED; })) problems.unshift('整批沒有執行。');
+    if (open.length === 0) problems = ['沒有需要處理的項目。'];
   }
   const openTitle = rawRows ? '執行結果' : '需要處理的項目';
   // 整段的行都移到「請先核對姓名」⇒ 指明在上面，不可以寫成「（沒有）」
@@ -363,7 +368,8 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
     summary: '批次 ' + batchId + ' 共 ' + log.length + ' 項指令：' + parts.join('，') + '。',
     sections: (check.length ? [{ title: '請先核對姓名', lines: check }] : []).concat([
       { title: openTitle, lines: orMoved(problems, open).concat(missing.map(function (m) { return '仍然欠｜' + m; })) },
-      { title: '已完成的項目', lines: orMoved(flat(notHinted(finished)), finished) },
+      { title: '已完成的項目', lines: orMoved(flat(notHinted(finished)), finished) }
+    ], same.length ? [{ title: '不用改，沒有改動的項目', lines: orMoved(flat(notHinted(same)), same) }] : [], [
       { title: '這一季的進度', lines: progress },
       { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress).map(function (l) { return rawRows ? l.replace('「需要處理的項目」', '「執行結果」') : l; }) }]),
     note: '批次 ' + batchId + ' 的結果通知：' + status

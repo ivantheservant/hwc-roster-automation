@@ -61,12 +61,24 @@ function readChatRestoreRow_(r, known) {
   try {
     changed = (r.before ? JSON.parse(r.before) : []).concat((r.added ? JSON.parse(r.added) : []).map(function (a) { return Object.assign({ isNew: true }, a); }));
   } catch (err) { return no('改動的內容太多，沒有記錄；請在幹事介面處理'); }
-  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {
-    return no('已生成或已儲存的版本不會刪除；請用「' + CHAT_ACTION.START_POINT + '」或「' + CHAT_ACTION.RESET + '」');
+  // 要寫明用哪一版，照寫才可以執行：儲存出來的一版 ⇒ 之前的一版；職事表的格 ⇒ 當時那一版
+  const back = function (versionNo) { return chatTaughtLine_(CHAT_ACTION.START_POINT, chatVersionField_(versionNo)); };
+  const saved = changed.filter(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })[0];
+  if (saved) {
+    const versionNo = Number(String(saved.key).split('|')[1]);
+    return no('已生成或已儲存的版本不會刪除；請用' + (versionNo > 0 ? back(versionNo - 1) + '或' : '') + '「' + CHAT_ACTION.RESET + '」');
   }
   if (changed.some(function (c) { return !(c.isNew ? c.row : c.after); })) return no('執行時沒有記錄改動之後的值，不可以自動還原；請在幹事介面處理');
-  if (changed.some(function (c) { return !known(c.sheet); })) return no('職事表之後已儲存成新一版；請用「' + CHAT_ACTION.START_POINT + '」');
+  const gone = changed.filter(function (c) { return !known(c.sheet); })[0];
+  if (gone) return no('職事表之後已儲存成新一版；請用' + back(Number((/v(\d+)$/.exec(gone.sheet) || [])[1] || 0)));
   return { skip: '', changed: changed };
+}
+
+/** 「內容=第 N 版」。**純函式。** */
+function chatVersionField_(versionNo) {
+  const out = {};
+  out[CHAT_FIELDS.CONTENT] = '第 ' + versionNo + ' 版';
+  return out;
 }
 
 /** 可以還原的工作表：指令會寫的資料表，及最新一版的職事表。 */

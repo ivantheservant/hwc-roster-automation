@@ -130,7 +130,7 @@ console.log('\n=== EB3 混合批、紀錄 ===');
     '名單－加入｜姓名=假甲｜崗位=領詩｜原文=甲領詩', '不能服侍－加入｜姓名=假乙｜崗位=讀經｜日期=2099-01-25｜原文=乙 25/1'];
   const r = sc.run('請看：\n' + sc.batch(rows));
   same('★★★★★★ 只執行正確的行', r.rows.map((x) => x.statusText), ['已執行', '不合格', '不合格', '有矛盾', '有矛盾', '已執行', '不用改', '已執行']);
-  check('★★★★★ 全部可以執行的都完成 ⇒ ok，寫明項數', r.ok === true && r.message === '已執行 3 項。', r.message);
+  check('★★★★★ 全部可以執行的都完成 ⇒ ok，寫明項數', r.ok === true && r.message === '已執行 3 項。另有 1 項不用改，沒有改動。', r.message);
   same('★★★★★★ 有矛盾的不能服侍沒有寫入', sc.unav().map((x) => x[C.UNAVAILABLE.PERSON_ID]), ['P9702']);
   const log = sc.log();
   same('★★★★★★ 每一行都有紀錄', log.map((x) => [Number(x[L.LINE_NO]), x[L.STATUS]]), r.rows.map((x) => [x.no, x.statusText]));

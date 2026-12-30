@@ -9,7 +9,8 @@ const { buildUnavailableScene } = require('./unavailable_scene.js');
 const { seedSheet } = require('./mock_sheets_realistic.js');
 
 const CHAT_FILES = ['WebAppExclusions.gs', 'WebAppRoles.gs', 'WebAppEligibility.gs', 'EligibilitySheetEditor.gs', 'WebAppWeightEdit.gs',
-  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs', 'ChatSend.gs', 'ChatJob.gs', 'ChatDeliver.gs', 'ChatMail.gs', 'ChatHints.gs'];
+  'PreAssign.gs', 'StaffingCheck.gs', 'ChoirRule.gs', 'ChatCommandParse.gs', 'ChatCommand.gs', 'ChatCommandRun.gs', 'ChatCommandState.gs', 'ChatRoster.gs', 'ChatFlow.gs', 'ChatQuery.gs', 'ChatRestore.gs', 'ChatSend.gs', 'ChatJob.gs', 'ChatDeliver.gs', 'ChatMail.gs', 'ChatHints.gs',
+  'ChatInboxSource.gs', 'ChatStatusDoc.gs'];
 
 function buildChatScene(opts) {
   opts = opts || {};
@@ -25,7 +26,7 @@ function buildChatScene(opts) {
   // 未完成的工作記在 Script Properties：真的存取
   sc.props = {};
   g.PropertiesService = { getScriptProperties: () => ({
-    getProperty: (k) => (sc.props[k] === undefined ? null : sc.props[k]), setProperty: (k, v) => { sc.props[k] = String(v); }, deleteProperty: (k) => { delete sc.props[k]; } }) };
+    getProperty: (k) => (sc.props[k] === undefined ? null : sc.props[k]), setProperty: (k, v) => { if (Buffer.byteLength(String(v)) > 9 * 1024) throw new Error('Argument too large: value'); sc.props[k] = String(v); }, deleteProperty: (k) => { delete sc.props[k]; }, getKeys: () => Object.keys(sc.props) }) };
   const headerOf = (name) => { const sh = sc.ss.getSheetByName(name); return sh.getRange(2, 1, 1, sh.getLastColumn()).getValues()[0]; };
   const append = (name, rows) => sc.appendRows(sc.ss, name, headerOf(name), rows);
   const N = C.NAME_MAPPING;

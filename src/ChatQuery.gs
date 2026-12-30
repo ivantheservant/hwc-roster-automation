@@ -31,7 +31,7 @@ function resolveChatQueryRow_(state, out, bad) {
   if (out.action === A.ASK_EDIT) return resolveChatEditRow_(state, out, bad);
   if (out.action === A.LIST) return resolveChatListRow_(state, out, bad);
   if (state.versionNo < 0) return bad('這一季未有職事表，要先生成初稿');
-  if (String(f[F.NAME] || '').trim()) return bad('這個查詢不用寫姓名；要問某一個人可不可以，請用「' + A.ASK_EDIT + '」');
+  if (String(f[F.NAME] || '').trim()) return bad('這個查詢不用寫姓名；要問某一個人可不可以，請用' + chatTaughtLine_(A.ASK_EDIT, chatPickFields_(f, [F.NAME, F.POST, F.DATE])));
   const posts = resolveChatPosts_(state, f[F.POST], state.posts);
   if (posts.error) return bad(posts.error);
   const dates = resolveChatSundays_(state, f[F.DATE]);
@@ -39,6 +39,13 @@ function resolveChatQueryRow_(state, out, bad) {
   if (posts.all || posts.postIds.length !== 1 || dates.dates.length !== 1) return bad('每個主日、每個崗位要分開寫一行');
   out.postIds = posts.postIds;
   out.dates = dates.dates;
+  return out;
+}
+
+/** 只取幾個欄位。**純函式。** */
+function chatPickFields_(fields, keys) {
+  const out = {};
+  keys.forEach(function (k) { out[k] = fields[k]; });
   return out;
 }
 
@@ -112,7 +119,7 @@ function answerChatEditQueries_(state, rows, say) {
   const trial = rows.map(function (r) { return Object.assign({}, r, { action: CHAT_ACTION.EDIT, asked: r }); });
   evaluateChatRows_(state, trial).rows.forEach(function (t) {
     const head = t.status === S.READY ? ((t.tips || []).length ? '可以，但有提示：' : '可以：') : (t.status === S.SAME ? '' : '不可以：');
-    say(t.asked, head + t.reason + (t.status === S.CONFLICT ? '。要比較幾個人選，請用「' + CHAT_ACTION.WHO + '」' : ''));
+    say(t.asked, head + t.reason + (t.status === S.CONFLICT ? '。要比較幾個人選，請用' + chatTaughtLine_(CHAT_ACTION.WHO, chatPickFields_(t.fields, [CHAT_FIELDS.POST, CHAT_FIELDS.DATE])) : ''));
   });
 }
 

@@ -40,6 +40,17 @@ function chatKey_(text) {
   return normalizeIdInput_(text).replace(/\s+/g, '').toLowerCase();
 }
 
+/**
+ * 教人寫的一句指令：「動作｜姓名=…｜崗位=…」。欄位沒有內容就不寫。只寫動作名稱而欠了必要的欄位，照寫會被拒收。**純函式。**
+ * @param {string} action 動作
+ * @param {Object.<string, string>} fields {欄位: 內容}，欄位見 `CHAT_FIELDS`
+ * @returns {string}
+ */
+function chatTaughtLine_(action, fields) {
+  return '「' + [action].concat(Object.keys(fields).filter(function (k) { return String(fields[k] || '').trim(); })
+    .map(function (k) { return k + '=' + String(fields[k]).trim(); })).join('｜') + '」';
+}
+
 /** 一行文字：去掉行首行尾的空白、引用記號、粗體及程式碼記號，以及「\#」的反斜線。**純函式。** */
 function cleanChatLine_(line) {
   return String(line === null || line === undefined ? '' : line).replace(/[\u200b\u200c\u200d\ufeff]/g, '')

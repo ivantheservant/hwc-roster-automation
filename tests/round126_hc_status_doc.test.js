@@ -66,7 +66,7 @@ console.log('\n=== HC1 內容 ===');
   const row = (n, q) => ({ sheetRow: n, updatedAt: '2099-01-01 00:00:' + String(n).padStart(2, '0'), fileName: 'f' + n, batch: 'B' + n, logBatch: '', quarterId: q || '', status: '已完成', note: '' });
   same('★★★★★ 只列最近 10 項，由新至舊', g.listChatInboxRecent_(Array.from({ length: 14 }, (x, i) => row(i)), 10).map((r) => r.file).join(), 'f13,f12,f11,f10,f9,f8,f7,f6,f5,f4');
   g.listQuarterRowsForSelect_ = () => ['2097T1', '2097T2', '2097T3', '2097T4', '2098T1', '2098T2', '2098T3', '2098T4', '2099T1', '2099T2'].map((q) => ({ quarterId: q, startDate: q.slice(0, 4) + '-' + String(q.slice(5) * 3 - 2).padStart(2, '0') + '-01' }));
-  same('★★★★★★ 季度：現時及之後兩季，加最近提到的，最多四季', [g.listChatStatusQuarters_([], sc.TZ), g.listChatStatusQuarters_([row(1, '2097T1'), row(2, '2099T1'), row(3, '2097T2'), row(4, '不明')], sc.TZ)],
+  same('★★★★★★ 季度：現時及之後兩季，加最近提到的，最多四季', [g.listChatStatusQuarters_([], sc.TZ).list, g.listChatStatusQuarters_([row(1, '2097T1'), row(2, '2099T1'), row(3, '2097T2'), row(4, '不明')], sc.TZ).list],
     [['2098T4', '2099T1', '2099T2'], ['2097T2', '2099T1', '2098T4', '2099T2']]);
 }
 
@@ -135,7 +135,7 @@ console.log('\n=== HC5 甚麼時候更新 ===');
   tick(); g.buildChatSituation_ = build; age(sc, 11);
   same('★★★★★ 更新期間又有改動 ⇒ 下次再更新', tick(), 1);
   g.withMutationLock_('x', () => 1); age(sc, 11);
-  same('★★★★★★ 這一次已經用了很多時間 ⇒ 留待下次', [g.refreshChatStatusDocIfDue_(Date.now() - 160000, true), tick()], [null, 1]);
+  same('★★★★★★ 這一次已經用了很多時間 ⇒ 留待下次', [g.refreshChatStatusDocIfDue_(Date.now() - 210000, true), tick()], [null, 1]);
   sc.config('CHAT_INBOX_MODE', 'OFF'); g.resetChatInboxMirror_(); g.withMutationLock_('x', () => 1); age(sc, 11);
   same('★★★★★ 關閉 ⇒ 定時檢查不更新', tick(), 0);
   sc.user = SELF; const r = g.apiCheckChatInboxNow();
@@ -157,7 +157,7 @@ console.log('\n=== HC5 甚麼時候更新 ===');
   check('★★★★★ 一季讀不到 ⇒ 照實寫明，其他季照寫', /2099T2 ════════\n\n（這一季暫時讀不到/.test(doc(s2).text) && /內容 2099T3/.test(doc(s2).text), doc(s2).text.slice(0, 600));
   s2.gas.buildChatSituation_ = (q) => '內容 ' + q; const late = s2.gas.buildChatStatusText_(Date.now(), Date.now() - 1); const t = late.text;
   s2.gas.refreshChatStatusDoc_(Date.now() - 230000);
-  same('★★★★★★ 時間不夠而有欠 ⇒ 記下，下次補上；時間由整次執行開始計', [/這次時間不夠/.test(doc(s2).text), s2.props.CHAT_STATUS_DIRTY], [true, '1']);
+  same('★★★★★★ 時間不夠而有欠 ⇒ 記下，下次補上；時間由整次執行開始計', [/這次時間不夠/.test(doc(s2).text), s2.props.CHAT_STATUS_DIRTY], [true, '2']);
   s2.gas.refreshChatStatusDoc_(); same('★★★★★★ 齊全 ⇒ 不用再更新', [/這次時間不夠/.test(doc(s2).text), s2.props.CHAT_STATUS_DIRTY], [false, undefined]);
   const at = Date.parse('2099-01-02T03:04:05Z'); same('★★★★★ 文件寫的是開始讀取資料的時間', s2.gas.buildChatStatusText_(at, Infinity).text.split('\n')[1], '最後更新時間｜' + s2.gas.Utilities.formatDate(new Date(at), s2.TZ, 'yyyy-MM-dd HH:mm:ss'));
   check('★★★★★ 時間不夠 ⇒ 至少寫一季，並寫明哪幾季沒有列出', /內容 2099T1/.test(t) && !/內容 2099T2/.test(t) && /包括的季度｜2099T1（2099T2、2099T3 這次時間不夠，沒有列出）/.test(t), t.slice(0, 400));

@@ -153,8 +153,10 @@ console.log('\n=== HB4 只處理一次 ===');
   tick(sc);
   same('★★★★★★ 不同檔案、相同編號 ⇒ 照樣執行，紀錄用另一個編號；內容相同的檔案不執行', [rows(sc), sc.inboxLog()],
     [['B1|1|已執行|' + AMY, 'B1-2|1|已執行|' + AMY], ['職事表指令 一|1|B1|B1|已完成', '職事表指令 二|1|B1|B1-2|已完成', '職事表指令 三|0|||未執行']]);
-  check('★★★★★★ 電郵寫明檔案名稱及原來的編號', /檔案「職事表指令 二」；檔案內的批次編號是 B1，這一季已經用過，所以紀錄寫作 B1-2。/.test(sc.mails[1].body), sc.mails[1].body);
-  check('★★★★★★ 電郵寫明和哪一個檔案相同，寄給那個檔案的擁有人', sc.mails[2].to === BEN && /內容和檔案「職事表指令 一」完全相同/.test(sc.mails[2].body), sc.mails[2]);
+  // 第一百三十輪：結果在全部做完、更新現況之後才寄，所以不執行的通知排在前面
+  const mail = (re) => sc.mails.filter((m) => re.test(m.subject))[0] || { body: '' };
+  check('★★★★★★ 電郵寫明檔案名稱及原來的編號', /檔案「職事表指令 二」；檔案內的批次編號是 B1，這一季已經用過，所以紀錄寫作 B1-2。/.test(mail(/B1-2$/).body), sc.mails);
+  check('★★★★★★ 電郵寫明和哪一個檔案相同，寄給那個檔案的擁有人', mail(/未執行/).to === BEN && /內容和檔案「職事表指令 一」完全相同/.test(mail(/未執行/).body), sc.mails);
   const one = Object.values(sc.drive.files).filter((f) => f.name === '職事表指令 一')[0];
   sc.drive.edit(one.id, one.text + '\n謝謝', AMY); tick(sc);
   same('★★★★★★ 同一檔案改了其他文字 ⇒ 指令不再做', sc.log().length, 2);

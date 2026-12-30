@@ -10,6 +10,10 @@
  *
  * ── 不會做兩次 ────────────────────────────────────────────────────
  *   每一批開始之前先寫「執行中」。之後拿到鎖而仍然見到「執行中」，即是上一次中途停了：不重做，通知提交人核對。
+ *
+ * ── 先更新現況，才寄出結果 ────────────────────────────────────────
+ *   提交人收到結果就會開新對話，那時 AI 讀到的「職事表現況」要是新的。所以全部批次做完、放了鎖，先更新一次現況，再逐封寄出。
+ *   等候寄出的結果記在 Script Properties：更新途中超過時限而停止，下一次檢查會補寄。
  */
 
 const CHAT_INBOX_TRIGGER_FUNCTION = 'chatInboxCheck_';
@@ -21,6 +25,10 @@ const CHAT_INBOX_MIRROR_MS = 60 * 60 * 1000;
 const CHAT_INBOX_WAIT_MS = 30 * 60 * 1000;
 /** 開始之後過了這段時間，就不再開始新的一批或一段（單次執行上限六分鐘，一次生成約三分鐘）。 */
 const CHAT_INBOX_START_LIMIT_MS = 90 * 1000;
+/** 等候寄出的結果，每批一個：{at, quarterId, batch, error}。沒有電郵，寄出時由 `ChatInboxLog` 讀回。 */
+const CHAT_INBOX_UNSENT_PREFIX = 'CHAT_INBOX_UNSENT_';
+/** 過了這段時間仍未寄出，即是那次執行已經停止（單次執行上限六分鐘）。 */
+const CHAT_INBOX_UNSENT_MS = 10 * 60 * 1000;
 /** Script Properties 一格最多 9 KB。 */
 const CHAT_INBOX_SEEN_MAX = 90;
 
@@ -71,23 +79,84 @@ function withChatInboxActor_(email, fn) {
 /** 定時觸發器呼叫的函式。出錯只記錄，下一次再試。 */
 function chatInboxCheck_() {
   const started = new Date().getTime();
+  const mails = [];
+  let r = null;
   try {
-    const r = runChatInboxCheck_(false);
-    if (r.open) refreshChatStatusDocIfDue_(started, r.handled > 0);
-    return r;
+    sendChatInboxLeftovers_(started);
+    r = runChatInboxCheck_(false, mails);
   } catch (err) {
     log_('ERROR', '自動收件檢查失敗：' + err.message);
     writeChatInboxState_(Object.assign(readChatInboxState_(), { lastAt: new Date().getTime(), lastText: '檢查失敗：' + chatOneLine_(err.message) }));
-    return null;
   }
+  finishChatInboxCheck_(started, mails, !!r && r.open, !!r && r.handled > 0);
+  return r;
+}
+
+/**
+ * 一次檢查的最後部分（已放鎖）：先更新現況，才寄出這次各批的結果。不拋錯：已完成的動作不受影響。
+ * @param {number} started 這一次執行開始的時間
+ * @param {{rec: Object, error: string}[]} mails 等候寄出的結果
+ * @param {boolean} open 要不要更新現況
+ * @param {boolean} now true＝不用等相隔時間
+ * @returns {?Object} `refreshChatStatusDocIfDue_()` 的結果
+ */
+function finishChatInboxCheck_(started, mails, open, now) {
+  let doc = null;
+  try {
+    if (open) doc = refreshChatStatusDocIfDue_(started, now);
+  } catch (err) {
+    log_('WARN', '更新「' + CHAT_STATUS_DOC_NAME + '」時出錯：' + err.message);
+    doc = { updated: false, quarters: [], error: chatOneLine_(err.message) };
+  }
+  sendChatInboxResults_(mails, function (rec) { return chatStatusMailNote_(doc, rec.quarterId); });
+  return doc;
+}
+
+/** 逐封寄出結果，寄出（或寄不到而已記錄）就不再等候。不拋錯。 */
+function sendChatInboxResults_(mails, noteOf) {
+  if (mails.length === 0) return;
+  const store = PropertiesService.getScriptProperties();
+  // 寄出結果會寫寄出紀錄，但不會改變現況的內容，所以不用因此再更新一次
+  withChatStatusQuiet_(function () {
+    withMutationLockOrContinue_('自動收件：寄出結果', 20000, function () {
+      mails.forEach(function (m) {
+        store.deleteProperty(chatInboxUnsentKey_(m.rec));   // 先清除才寄：寄出之後才出錯，亦不會寄第二次
+        try { sendChatInboxResult_(m.rec, m.error, noteOf(m.rec)); } catch (err) { log_('WARN', '自動收件：批次 ' + m.rec.logBatch + ' 的結果寄不到：' + err.message); }
+      });
+    });
+  });
+}
+
+function chatInboxUnsentKey_(rec) { return CHAT_INBOX_UNSENT_PREFIX + rec.quarterId + '_' + rec.logBatch; }
+
+/** 上次執行中途停止而未寄出的結果：立即寄出，不等更新現況（可能就是停在那裏）。不拋錯：補寄不到，亦不可以令之後的檢查停下來。 */
+function sendChatInboxLeftovers_(started) {
+  try { sendChatInboxLeftoversNow_(started); } catch (err) { log_('WARN', '自動收件：補寄上次的結果時出錯：' + err.message); }
+}
+
+function sendChatInboxLeftoversNow_(started) {
+  const store = PropertiesService.getScriptProperties();
+  const left = store.getKeys().filter(function (k) { return k.indexOf(CHAT_INBOX_UNSENT_PREFIX) === 0; })
+    .map(function (k) { return Object.assign({ key: k }, JSON.parse(store.getProperty(k) || '{}')); })
+    .filter(function (x) { return x.at && started - x.at > CHAT_INBOX_UNSENT_MS; });
+  if (left.length === 0) return;
+  const log = readChatInboxLog_();
+  const mails = [];
+  left.forEach(function (x) {
+    const rec = log.filter(function (r) { return r.quarterId === x.quarterId && r.logBatch === x.batch && !isChatInboxRowOpen_(r); })[0];
+    if (rec) mails.push({ rec: Object.assign(rec, { raw: {} }), error: x.error });
+    else store.deleteProperty(x.key);   // 仍是「執行中」的，由 closeBrokenChatInbox_() 通知
+  });
+  sendChatInboxResults_(mails, function (rec) { return chatStatusMailNote_(null, rec.quarterId); });
 }
 
 /**
  * 檢查一次。
  * @param {boolean} manual true＝有人按〔現在檢查一次〕：收件關閉時亦檢查這一次
+ * @param {Object[]} mails 做完的批次加在這裏，等候寄出結果（見 `finishChatInboxCheck_()`）
  * @returns {{text: string, handled: number, open: boolean}} handled＝處理了多少批（或不可以執行的檔案）；open＝正在收件
  */
-function runChatInboxCheck_(manual) {
+function runChatInboxCheck_(manual, mails) {
   const started = new Date().getTime();
   const state = readChatInboxState_();
   if (manual || !state.cfg || started - state.cfgAt > CHAT_INBOX_MIRROR_MS) {
@@ -120,7 +189,7 @@ function runChatInboxCheck_(manual) {
   const rest = waiting.length ? '；另有 ' + waiting.length + ' 個檔案仍未寫完，下次再看' : '';
   if (todo.length === 0 && !state.active) return finish((files.length ? '沒有新的檔案' : '沒有指令檔案') + rest);
 
-  const work = { started: started, state: state, seen: seen, handled: 0, held: [] };
+  const work = { started: started, state: state, seen: seen, handled: 0, held: [], mails: mails };
   const got = withMutationLockIfFree_('自動收件', function () { return processChatInbox_(todo, work, manual); });
   if (!got.locked) work.held = todo.map(function (f) { return { file: f, why: '一直有另一個動作在進行' }; });
   tellChatInboxHeld_(work, files);
@@ -228,8 +297,8 @@ function stopChatInboxFile_(file, status, note, next, tell) {
   if (failed) writeChatInboxLog_(Object.assign(rec, { note: note + '（通知沒有寄出：' + failed + '）' }));
 }
 
-/** 寄一封通知給檔案擁有人（已核對在名單內）。回傳寄不到的原因；空字串＝已寄出。 */
-function mailChatInboxNotice_(file, status, what, next, commands) {
+/** 寄一封通知給檔案擁有人（已核對在名單內）。statusNote＝現況未更新的說明（可以不寫）。回傳寄不到的原因；空字串＝已寄出。 */
+function mailChatInboxNotice_(file, status, what, next, commands, statusNote) {
   const error = chatMailToError_(file.owner);
   if (error) return error;
   const ids = (file.batches || []).map(function (b) { return b.id; }).filter(Boolean);
@@ -239,7 +308,7 @@ function mailChatInboxNotice_(file, status, what, next, commands) {
     sendChatSelfMail_(quarter, file.owner, { templateId: CHAT_RESULT_TEMPLATE_ID, status: status, batchId: ids.join('、') || '未能讀取',
       summary: '檔案「' + file.name + '」：' + what,
       sections: [{ title: '需要處理的項目', lines: [what] }].concat(commands && commands.length ? [{ title: '執行結果', lines: ['整批沒有執行。'].concat(commands) }] : [],
-        [{ title: '下一步可以做甚麼', lines: [next] }]),
+        [{ title: '下一步可以做甚麼', lines: [next] }], statusNote ? [{ title: CHAT_STATUS_DOC_NAME, lines: [statusNote] }] : []),
       note: '自動收件：檔案「' + file.name + '」' + status });
     return '';
   } catch (err) {
@@ -331,7 +400,7 @@ function runChatInboxBatch_(file, batch, rec, prev, work) {
       });
     });
   } catch (err) {
-    finishChatInboxBatch_(rec, '執行時出錯：' + chatOneLine_(err.message));
+    finishChatInboxBatch_(rec, '執行時出錯：' + chatOneLine_(err.message), work);
     return true;
   }
   return continueChatInbox_(rec, work);
@@ -347,7 +416,7 @@ function continueChatInbox_(rec, work) {
       });
     });
   } catch (err) {
-    finishChatInboxBatch_(rec, '執行時出錯：' + chatOneLine_(err.message));
+    finishChatInboxBatch_(rec, '執行時出錯：' + chatOneLine_(err.message), work);
     return true;
   }
   const job = mine();
@@ -355,7 +424,7 @@ function continueChatInbox_(rec, work) {
     writeChatInboxLog_(Object.assign(rec, { status: CHAT_INBOX_STATUS.PARTIAL }));
     return false;
   }
-  finishChatInboxBatch_(rec, job ? '「' + job.action + '」過了 30 分鐘仍未做完，已經停止' : '');
+  finishChatInboxBatch_(rec, job ? '「' + job.action + '」過了 30 分鐘仍未做完，已經停止' : '', work);
   return true;
 }
 
@@ -367,8 +436,8 @@ function closeBrokenChatInbox_(rec) {
     '請在幹事介面〔貼上指令〕按〔最近的批次〕，看清楚哪些已經做了；未做的，請 AI 用新的批次編號再提交。');
 }
 
-/** 由 `ChatCommandLog` 得出這一批的結果，寫入紀錄，並把結果電郵給提交人。error＝中途出錯的原因。 */
-function finishChatInboxBatch_(rec, error) {
+/** 由 `ChatCommandLog` 得出這一批的結果，寫入紀錄，並登記等候寄出結果。error＝中途出錯的原因。 */
+function finishChatInboxBatch_(rec, error, work) {
   const S = CHAT_INBOX_STATUS;
   const L = CHAT_LOG_STATUS;
   const rows = readChatLog_(rec.quarterId).filter(function (r) { return r.batch === rec.logBatch; });
@@ -381,14 +450,22 @@ function finishChatInboxBatch_(rec, error) {
   const bad = [CHAT_STATUS_TEXT.BAD, CHAT_STATUS_TEXT.CONFLICT].map(function (s) { return { name: s, count: rows.filter(function (r) { return r.status === s; }).length }; })
     .filter(function (x) { return x.count > 0; }).map(function (x) { return x.name + ' ' + x.count + ' 項'; }).join('、');
   if (bad && rec.note.indexOf(bad) === -1) rec.note = rec.note.replace(/。$/, '') + '；' + bad;
+  // 先登記才寫紀錄：兩者之間停了，紀錄仍是「執行中」，會由 closeBrokenChatInbox_() 通知
+  PropertiesService.getScriptProperties().setProperty(chatInboxUnsentKey_(rec), JSON.stringify({ at: new Date().getTime(), quarterId: rec.quarterId, batch: rec.logBatch, error: String(error || '').slice(0, 1000) }));   // 一格最多 9 KB
   writeChatInboxLog_(rec);
+  work.mails.push({ rec: rec, error: error });
+}
+
+/** 把一批的結果電郵給提交人。statusNote＝現況未更新的說明；空字串＝已更新。 */
+function sendChatInboxResult_(rec, error, statusNote) {
+  const rows = readChatLog_(rec.quarterId).filter(function (r) { return r.batch === rec.logBatch; });
   const source = '指令來自檔案「' + rec.fileName + '」' + (rec.logBatch === rec.batch ? '' : '；檔案內的批次編號是 ' + rec.batch + '，這一季已經用過，所以紀錄寫作 ' + rec.logBatch);
   let failed = '';
   if (rows.length === 0 || error) {
     failed = mailChatInboxNotice_({ name: rec.fileName, owner: rec.submitter, batches: [{ id: rec.logBatch, quarterId: rec.quarterId }] }, rec.status, '批次 ' + rec.logBatch + '：' + rec.note + '。',
-      '請在幹事介面〔貼上指令〕按〔最近的批次〕，看清楚哪些已經做了。' + CHAT_INBOX_AGAIN_TEXT);
+      '請在幹事介面〔貼上指令〕按〔最近的批次〕，看清楚哪些已經做了。' + CHAT_INBOX_AGAIN_TEXT, null, statusNote);
   } else {
-    const mail = sendChatResultMail_(rec.quarterId, rec.logBatch, rec.submitter, source, rec.raw);
+    const mail = sendChatResultMail_(rec.quarterId, rec.logBatch, rec.submitter, source, rec.raw, statusNote);
     if (!mail.sent) failed = mail.message;
   }
   if (failed) writeChatInboxLog_(Object.assign(rec, { note: rec.note + '（通知沒有寄出：' + failed + '）' }));
@@ -481,9 +558,15 @@ function apiCloseChatInbox() {
 function apiCheckChatInboxNow() {
   assertWebAppRequestAllowed_();
   const started = new Date().getTime();
-  const r = runChatInboxCheck_(true);
+  const mails = [];
+  sendChatInboxLeftovers_(started);
+  let r;
+  try { r = runChatInboxCheck_(true, mails); } catch (err) {
+    finishChatInboxCheck_(started, mails, false, false);   // 之前已做完的批次，結果照樣寄出
+    throw err;
+  }
   const hasFolder = !!readChatInboxState_().cfg.folderId;
-  const doc = hasFolder ? refreshChatStatusDocIfDue_(started, true) : null;
+  const doc = finishChatInboxCheck_(started, mails, hasFolder, true);
   return { ok: true, handled: r.handled, docError: doc ? doc.error : '',
     message: r.text + '。' + (doc ? (doc.error ? '「' + CHAT_STATUS_DOC_NAME + '」：' + doc.error + '。' : '「' + CHAT_STATUS_DOC_NAME + '」已更新。') : hasFolder ? '這次用時較長，「' + CHAT_STATUS_DOC_NAME + '」仍未更新；請再按一次〔現在檢查一次〕。' : '') };
 }

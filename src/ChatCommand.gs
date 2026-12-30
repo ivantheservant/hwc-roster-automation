@@ -560,8 +560,10 @@ function simulateChatRoles_(sim, rows) {
     if (mine.length === 0) { sim.refuse(r, CHAT_STATUS.BAD, r.nameTC + '現時沒有' + label(r) + '身分'); return; }
     const lift = planChatLift_(r, mine);
     if (lift.notYet) { sim.refuse(r, CHAT_STATUS.BAD, r.nameTC + '的' + label(r) + '身分由 ' + lift.notYet + ' 才開始，不可以在 ' + r.from + ' 結束'); return; }
-    if (lift.unchanged || taken[r.personId + r.content]) { sim.say(r, true, r.nameTC + '的' + label(r) + '身分在 ' + r.from + ' 或之前已經結束'); return; }
-    taken[r.personId + r.content] = true;
+    const first = taken[r.personId + r.content];
+    if (first && first.from !== r.from) { refuseChatTogether_(sim, [r, first], '同一個人同一個身分，解除的日期不同'); return; }
+    if (lift.unchanged || first) { sim.say(r, true, r.nameTC + '的' + label(r) + '身分在 ' + r.from + ' 或之前已經結束'); return; }
+    taken[r.personId + r.content] = r;
     payload.updates = payload.updates.concat(lift.updates);
     sim.say(r, false, r.nameTC + '的' + label(r) + '身分做到 ' + r.from + ' 為止（當日仍然是' + label(r) + '）');
   });
@@ -615,10 +617,12 @@ function simulateChatExclusions_(sim, rows) {
       return;
     }
     if (r.to) { sim.refuse(r, CHAT_STATUS.BAD, '解除限制只寫解除日，不用寫一段日期'); return; }
+    const other = mine.map(function (v) { return taken[v.id]; }).filter(function (x) { return x && x.from !== r.from; })[0];
+    if (other) { refuseChatTogether_(sim, [r, other], '同一個人同一個崗位，解除的日期不同'); return; }
     const lift = planChatLift_(r, mine.filter(function (v) { return !taken[v.id]; }));
     if (lift.notYet) { sim.refuse(r, CHAT_STATUS.BAD, r.nameTC + '的限制由 ' + lift.notYet + ' 才開始，不可以在 ' + r.from + ' 解除'); return; }
     if (lift.unchanged) { sim.say(r, true, r.nameTC + '在 ' + r.from + ' 之後沒有暫時不做' + names + '的限制'); return; }
-    lift.updates.forEach(function (u) { taken[u.id] = true; });
+    lift.updates.forEach(function (u) { taken[u.id] = r; });
     payload.updates = payload.updates.concat(lift.updates);
     sim.say(r, false, '解除' + r.nameTC + '暫時不做' + chatPostNames_(state, mine.map(function (v) { return v.postId; })
       .filter(function (id, i, all) { return all.indexOf(id) === i; })) + '的限制，解除日 ' + r.from + '（當日仍然不排，翌日起可以再排）');
@@ -676,7 +680,7 @@ function simulateChatUnavailable_(sim, rows) {
     const todo = changedBy[r.key];
     const skipped = r.dates.length - (todo ? todo.length : 0);
     if (!todo) {
-      sim.say(r, true, r.nameTC + ' ' + chatDateNames_(r.dates) + (isAdd(r) ? '已經登記了不能服侍' : '本來沒有登記不能服侍'));
+      sim.say(r, true, r.nameTC + ' ' + chatDateNames_(r.dates) + (isAdd(r) ? '已經登記了不能服侍' : '本來沒有登記不能服侍' + (r.allPosts ? '' : '（' + names + '）')));
     } else {
       sim.say(r, false, r.nameTC + ' ' + chatDateNames_(todo.sort()) + (isAdd(r) ? '不能服侍（' + names + '）' : '取消不能服侍（' + names + '）')
         + (skipped > 0 ? '；另外 ' + skipped + ' 個主日已經是這樣' : ''));

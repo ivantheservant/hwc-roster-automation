@@ -15,6 +15,7 @@
 const CHAT_EMPTY_CELL_WORDS = ['未填', '留空', '未能安排', '沒有人', '空白', '空格', '待確認'];
 
 const CHAT_USE_UI_FOR_RULE_TEXT = '如果確實要這樣安排，請在幹事介面處理';
+const CHAT_WAS_ONE_TEXT = '「原本」只可以寫一個人；清除其中一位，寫「姓名=（留空）｜原本=被清除的人」；換人，寫「姓名=新的人｜原本=被換走的人」；要改兩位，就分兩行寫';
 const CHAT_HARD_RULE_PREFIX_TEXT = '違反「一定遵守」的規則：';
 const CHAT_OFFICIAL_SENT_TIP_TEXT = '這一季已正式發出，儲存之後請按第 3 步〔變動的人〕，寄給有變動的人';
 
@@ -159,6 +160,22 @@ function isChatCellPerson_(state, now, was) {
 }
 
 /**
+ * 「原本」是不是寫了多於一人。整段文字就是某一格現時的內容（講員、獻花可以寫自由文字）、或者是名單上一個人的名字 ⇒ 不是。
+ * 「和」「及」、空格亦可能是名字的一部分，所以每一段都要是認得的人才算。**純函式。**
+ * @param {Object} state 現有資料
+ * @param {{personId: string, name: string}[]} now 這個崗位現時的每一格
+ * @param {string} was 「原本」寫的文字
+ * @returns {boolean}
+ */
+function isChatWasSeveral_(state, now, was) {
+  if (!was || now.some(function (x) { return isChatCellPerson_(state, x, was); }) || !resolveChatPerson_(state, was).error) return false;
+  const split = function (re) { return was.split(re).map(function (x) { return x.trim(); }).filter(Boolean); };
+  if (split(/[、,，;；\/／&＆+＋\n]/).length > 1) return true;
+  const known = function (x) { return !resolveChatPerson_(state, x).error || now.some(function (c) { return isChatCellPerson_(state, c, x); }); };
+  return [/和|及|與|跟/, /\s+/].some(function (re) { const parts = split(re); return parts.length > 1 && parts.every(known); });
+}
+
+/**
  * 改動之後新出現的違反。**純函式。**
  * 次數上限掛在那個人最後一格，換了格就會移位，所以按人比較，而且次數有增加才算。
  * @param {{resolved: Object, violations: Object[]}} before 改動之前
@@ -204,6 +221,8 @@ function judgeChatEdits_(state, rows, context, sim) {
 
   rows.forEach(function (r) {
     r.cellKey = '';
+    r.alreadyKey = '';
+    r.sameAs = '';
     r.tips = [];
     const date = r.dates[0];
     const postId = r.postIds[0];
@@ -218,11 +237,13 @@ function judgeChatEdits_(state, rows, context, sim) {
       return r.clear ? !x.name : (r.personId ? x.personId === r.personId : !x.personId && chatCellKey_(x.name) === chatCellKey_(r.freeText));
     };
     const was = String(r.fields[CHAT_FIELDS.WAS] || '').trim();
+    // 第一百三十輪批次 LA 組：寫「姓名=留下的人、原本=兩個人」，以前判為「已經是這樣，不用改」，要清除的人其實沒有清除
+    if (!isChatEmptyCellText_(was, labels) && isChatWasSeveral_(state, now, was)) { refuse(CHAT_WAS_ONE_TEXT + '。' + nowText); return; }
     const twin = edits.filter(function (e) {
       return e.serviceDate === date && e.postId === postId && e.row.clear === r.clear && e.row.personId === r.personId && e.row.freeText === r.freeText
         && chatCellKey_(e.row.fields[CHAT_FIELDS.WAS] || '') === chatCellKey_(was);
     })[0];
-    if (twin) { sim.say(r, true, '和' + chatRowRef_(r, twin.row) + '相同'); return; }
+    if (twin) { r.sameAs = twin.row.key; sim.say(r, true, '和' + chatRowRef_(r, twin.row) + '相同'); return; }
     const wasEmpty = isChatEmptyCellText_(was, labels);
     const firstFree = function () {
       return now.map(function (x, i) { return !x.name && !taken[keys[i]]; }).indexOf(true);
@@ -235,15 +256,23 @@ function judgeChatEdits_(state, rows, context, sim) {
     } else if (!r.clear) {
       at = firstFree();
     }
+    if (at === -1 && was && !wasEmpty) {
+      const same = rows.filter(function (x) { return x !== r && x.cellKey && x.dates[0] === date && x.postIds[0] === postId; })
+        .filter(function (x) { return isChatCellPerson_(state, now[keys.indexOf(x.cellKey)], was); });
+      if (same.length > 0) { refuseChatTogether_(sim, [r].concat(same), '改同一格（' + cellName + '）'); return; }
+    }
     // 已經是這樣（例如同工已經在試算表改了）⇒ 不用改，不當作「原本」寫錯
     const already = now.map(isTarget).indexOf(true);
-    if (!r.clear && already !== -1 && (at === -1 || !was || at === already)) { sim.say(r, true, cellName + '已經是' + now[already].name); return; }
-    if (r.clear && (wasEmpty || filled.length === 0)) { sim.say(r, true, cellName + '本來沒有人'); return; }
+    if (!r.clear && already !== -1 && (at === -1 || !was || at === already)) {
+      r.alreadyKey = keys[already];
+      sim.say(r, true, cellName + '已經是' + now[already].name);
+      return;
+    }
+    if (r.clear && filled.length === 0) { sim.say(r, true, cellName + '本來沒有人'); return; }
     if (at === -1) {
-      if (was && !wasEmpty) {
-        const same = rows.filter(function (x) { return x !== r && x.cellKey && x.dates[0] === date && x.postIds[0] === postId; })
-          .filter(function (x) { return isChatCellPerson_(state, now[keys.indexOf(x.cellKey)], was); });
-        if (same.length > 0) { refuseChatTogether_(sim, [r].concat(same), '改同一格（' + cellName + '）'); return; }
+      if (r.clear && wasEmpty) {
+        refuse(nowText + '；要清除，就在「原本」寫明被清除的人');
+      } else if (was && !wasEmpty) {
         refuse('原本不是' + was + '：' + nowText);
       } else if (keys.length > 1) {
         refuse(nowText + (filled.length === keys.length ? '，沒有空位' : '') + '；請寫明「原本」是哪一位');
@@ -268,6 +297,11 @@ function judgeChatEdits_(state, rows, context, sim) {
     if (!r.clear && flags.some(function (id) { return STRUCTURAL_NA_RULE_IDS.concat(SPECIAL_SKIP_RULE_IDS).indexOf(id) !== -1; })) {
       r.tips.push('這一週本來不設這個崗位');
     }
+  });
+
+  // 一行說「已經是這個人」，另一行同時把這個人換走 ⇒ 執行之後他就不在，不可以說不用改
+  rows.forEach(function (r) {
+    if (r.alreadyKey && taken[r.alreadyKey]) refuseChatTogether_(sim, [r, taken[r.alreadyKey]], '一行寫' + r.nameTC + '，一行把' + r.nameTC + '換走');
   });
 
   const live = edits.filter(function (e) { return !sim.refused[e.row.key]; });

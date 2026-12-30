@@ -30,7 +30,7 @@ const CHAT_SEND_KIND_TEXT = { REVIEW: '審閱本', OFFICIAL: '正式發出', RES
 function readChatSendNames_(action, text) {
   const names = normalizeIdInput_(text).split(/[、,;；，]/).map(function (x) { return x.trim(); }).filter(Boolean);
   if (action !== CHAT_ACTION.SEND_PICK) {
-    return names.length ? { error: '「' + action + '」的收件人由系統計算，不用寫姓名；只寄給某幾個人，請用「' + CHAT_ACTION.SEND_PICK + '」' } : { names: null };
+    return names.length ? { error: '「' + action + '」的收件人由系統計算，不用寫姓名；只寄給某幾個人，請用「' + CHAT_ACTION.SEND_PICK + '｜' + CHAT_FIELDS.NAME + '=' + names.join('、') + '」' } : { names: null };
   }
   if (names.length === 0) return { error: '沒有寫明寄給誰；要寫「姓名=甲、乙」' };
   if (names.some(function (n) { return n.indexOf('@') !== -1; })) return { error: '收件人只可以寫姓名，不可以寫電郵地址' };

@@ -19454,8 +19454,8 @@ const MUTATIONS = [
     id: "z124_fb_release",
     why: "儲存寫了內容仍然執行",
     file: "src/ChatFlow.gs",
-    find: "  if (content) return bad('「' + out.action + '」不用寫內容；",
-    replace: "  if (false) return bad('「' + out.action + '」不用寫內容；",
+    find: "  if (content) return bad(chatNoContentText_(out.action));",
+    replace: "  if (false) return bad(chatNoContentText_(out.action));",
     tests: ["tests/round124_fb_flow.test.js"]
   },
   {
@@ -20030,8 +20030,8 @@ const MUTATIONS = [
     id: "z124_fd_version",
     why: "已儲存的版本沒有寫明不會刪除",
     file: "src/ChatRestore.gs",
-    find: "  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) {\n",
-    replace: "  if (changed.some(function (c) { return c.sheet === SHEETS.ROSTER_VERSIONS; })) { return { skip: '', changed: null };\n",
+    find: "  if (saved) {\n",
+    replace: "  if (saved) { return { skip: '', changed: null };\n",
     tests: ["tests/round124_fd_restore.test.js"]
   },
   {
@@ -21622,7 +21622,7 @@ const MUTATIONS = [
     id: "z126_hc_gap",
     why: "有改動就即刻更新",
     file: "src/ChatStatusDoc.gs",
-    find: " || (last && time - last.at < CHAT_STATUS_GAP_MS)",
+    find: " || (dirty !== CHAT_STATUS_URGENT && last && time - last.at < CHAT_STATUS_GAP_MS)",
     replace: "",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
@@ -21630,7 +21630,7 @@ const MUTATIONS = [
     id: "z126_hc_idle",
     why: "沒有改動亦更新",
     file: "src/ChatStatusDoc.gs",
-    find: "(!store.getProperty(CHAT_STATUS_DIRTY_PROP) || ",
+    find: "(!dirty || ",
     replace: "(",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
@@ -21702,16 +21702,16 @@ const MUTATIONS = [
     id: "z126_hc_open",
     why: "關閉之後仍然更新",
     file: "src/ChatInbox.gs",
-    find: "    if (r.open) refresh",
-    replace: "    if (true) refresh",
+    find: "finishChatInboxCheck_(started, mails, !!r && r.open, ",
+    replace: "finishChatInboxCheck_(started, mails, true, ",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
   {
     id: "z126_hc_handled",
     why: "處理完指令沒有即時更新",
     file: "src/ChatInbox.gs",
-    find: "refreshChatStatusDocIfDue_(started, r.handled > 0);",
-    replace: "refreshChatStatusDocIfDue_(started, false);",
+    find: "!!r && r.open, !!r && r.handled > 0);",
+    replace: "!!r && r.open, false);",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
   {
@@ -21918,7 +21918,7 @@ const MUTATIONS = [
     id: "z126_he_dirty",
     why: "欠了的季度下次沒有補上",
     file: "src/ChatStatusDoc.gs",
-    find: "    if (built.skipped.length) store.setProperty(CHAT_STATUS_DIRTY_PROP, '1');\n",
+    find: "    if (built.skipped.length) store.setProperty(CHAT_STATUS_DIRTY_PROP, runStarted && started - runStarted > CHAT_STATUS_LATE_MS ? CHAT_STATUS_URGENT : '1');\n",
     replace: "",
     tests: ["tests/round126_hc_status_doc.test.js"]
   },
@@ -22310,8 +22310,8 @@ const MUTATIONS = [
     id: "z128_mailmoved",
     why: "已完成的行移到上面之後寫成（沒有）",
     file: "src/ChatMail.gs",
-    find: "lines: orMoved(flat(notHinted(finished)), finished) },",
-    replace: "lines: flat(notHinted(finished)) },",
+    find: "lines: orMoved(flat(notHinted(finished)), finished) }",
+    replace: "lines: flat(notHinted(finished)) }",
     tests: ["tests/round128_tolerance.test.js"]
   },
   {
@@ -22345,7 +22345,231 @@ const MUTATIONS = [
     find: "CHAT_INBOX_AGAIN_TEXT, chatRawLines_(batch));",
     replace: "CHAT_INBOX_AGAIN_TEXT);",
     tests: ["tests/round128_tolerance.test.js"]
-  }
+  },
+  {
+    id: "z130_la_several",
+    why: "原本寫兩個人仍然說不用改",
+    file: "src/ChatRoster.gs",
+    find: "isChatWasSeveral_(state, now, was)) {",
+    replace: "false) {",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_several_word",
+    why: "「甲和乙」不當作兩個人",
+    file: "src/ChatRoster.gs",
+    find: "return parts.length > 1 && parts.every(known);",
+    replace: "return false;",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_cell_text",
+    why: "一格的文字本身有頓號，被當作幾個人",
+    file: "src/ChatRoster.gs",
+    find: "now.some(function (x) { return isChatCellPerson_(state, x, was); }) || !resolve",
+    replace: "!resolve",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_clear_named",
+    why: "清除時原本寫未填而有人，說本來沒有人",
+    file: "src/ChatRoster.gs",
+    find: "if (r.clear && filled.length === 0) {",
+    replace: "if (r.clear && (wasEmpty || filled.length === 0)) {",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_taken",
+    why: "一行說已經是他，另一行把他換走，兩行都照做",
+    file: "src/ChatRoster.gs",
+    find: "if (r.alreadyKey && taken[r.alreadyKey])",
+    replace: "if (false)",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_lift_group",
+    why: "同一身分解除日期不同，第二行說不用改",
+    file: "src/ChatCommand.gs",
+    find: "if (first && first.from !== r.from)",
+    replace: "if (false)",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_lift_pause",
+    why: "同一限制解除日期不同，第二行說不用改",
+    file: "src/ChatCommand.gs",
+    find: "    if (other) { refuseChatTogether_",
+    replace: "    if (false) { refuseChatTogether_",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_same_stop",
+    why: "相同的一行失敗，這一行仍然說不用改",
+    file: "src/ChatCommandRun.gs",
+    find: "    stopChatSameRows_(plan);\n",
+    replace: "",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_same_text",
+    why: "畫面不寫另有幾項不用改",
+    file: "src/ChatCommandRun.gs",
+    find: "(same > 0 ? '另有 '",
+    replace: "(false ? '另有 '",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_mail_same",
+    why: "不用改的行混在已完成",
+    file: "src/ChatMail.gs",
+    find: "const good = [S.DONE, CHAT_STATUS_TEXT.ANSWER];",
+    replace: "const good = [S.DONE, CHAT_STATUS_TEXT.SAME, CHAT_STATUS_TEXT.ANSWER];",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_mail_none",
+    why: "全部不用改仍然寫已完成",
+    file: "src/ChatMail.gs",
+    find: "(finished.length > 0 ? '已完成' : '沒有改動')",
+    replace: "'已完成'",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_la_mail_empty",
+    why: "全部完成時執行結果寫（沒有）",
+    file: "src/ChatMail.gs",
+    find: "    if (open.length === 0) problems = ['沒有需要處理的項目。'];\n",
+    replace: "",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_lb_accept",
+    why: "教人只寫接受調整",
+    file: "src/ChatFlow.gs",
+    find: "const CHAT_ACCEPT_ALL_TEXT = '「接受調整｜內容=全部」';",
+    replace: "const CHAT_ACCEPT_ALL_TEXT = '「接受調整」';",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_lb_taught",
+    why: "教人寫的指令沒有欄位",
+    file: "src/ChatCommandParse.gs",
+    find: "return String(fields[k] || '').trim(); })",
+    replace: "return false; })",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_lc_ignored",
+    why: "略去了內容沒有註明",
+    file: "src/ChatFlow.gs",
+    find: "if (r.ignored) res.reply +=",
+    replace: "if (false) res.reply +=",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_lc_limit",
+    why: "限制範圍的內容靜靜略去",
+    file: "src/ChatFlow.gs",
+    find: "if (CHAT_ADJUST_LIMIT_RE.test(plain) || ",
+    replace: "if (",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_lc_fields",
+    why: "指定日期、崗位靜靜略去",
+    file: "src/ChatFlow.gs",
+    find: "return written(k) && !whole(written(k));",
+    replace: "return false;",
+    tests: ["tests/round130_la_silent_skip.test.js"]
+  },
+  {
+    id: "z130_ld_order",
+    why: "先寄結果才更新現況",
+    file: "src/ChatInbox.gs",
+    find: "    if (open) doc = refreshChatStatusDocIfDue_(started, now);\n",
+    replace: "    sendChatInboxResults_(mails.splice(0), function () { return ''; });\n    if (open) doc = refreshChatStatusDocIfDue_(started, now);\n",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_quiet",
+    why: "寄出結果令現況又要再更新",
+    file: "src/ChatStatusDoc.gs",
+    find: "  if (chatStatusQuiet_) return;\n",
+    replace: "",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_note_quarter",
+    why: "文件不包括這一季，電郵沒有註明",
+    file: "src/ChatStatusDoc.gs",
+    find: "doc.updated && doc.quarters.indexOf(quarterId) !== -1",
+    replace: "doc.updated",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_note_ui",
+    why: "介面執行的一批沒有註明",
+    file: "src/ChatMail.gs",
+    find: "const late = source ? statusNote : chatStatusUiNote_();",
+    replace: "const late = statusNote;",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_urgent",
+    why: "因時間不夠未更新，仍要等十分鐘",
+    file: "src/ChatStatusDoc.gs",
+    find: "const CHAT_STATUS_URGENT = '2';",
+    replace: "const CHAT_STATUS_URGENT = '1';",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_limit",
+    why: "用時限額改回 150 秒",
+    file: "src/ChatStatusDoc.gs",
+    find: "const CHAT_STATUS_LIMIT_MS = 200 * 1000;",
+    replace: "const CHAT_STATUS_LIMIT_MS = 150 * 1000;",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_left",
+    why: "中途停止的結果沒有補寄",
+    file: "src/ChatInbox.gs",
+    find: "  try { sendChatInboxLeftoversNow_(started); }",
+    replace: "  try { }",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_left_early",
+    why: "仍在執行就代寄",
+    file: "src/ChatInbox.gs",
+    find: "x.at && started - x.at > CHAT_INBOX_UNSENT_MS",
+    replace: "x.at",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_skipped",
+    why: "沒有列出的季度沒有標題",
+    file: "src/ChatStatusDoc.gs",
+    find: "skipped.map(function (q) {\n      return '",
+    replace: "[].map(function (q) {\n      return '",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_cut",
+    why: "超過四季的靜靜漏去",
+    file: "src/ChatStatusDoc.gs",
+    find: "chosen.cut.length ? [",
+    replace: "false ? [",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z130_ld_long_error",
+    why: "錯誤訊息很長，記不下而沒有寄出",
+    file: "src/ChatInbox.gs",
+    find: "error: String(error || '').slice(0, 1000) }",
+    replace: "error: String(error || '') }",
+    tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
 ];
 
 /**

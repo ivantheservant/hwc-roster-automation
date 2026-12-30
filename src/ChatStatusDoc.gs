@@ -6,19 +6,23 @@
  *
  * ── 甚麼時候更新 ──────────────────────────────────────────────────
  *   介面的改動完成之後只記下「要更新」，由下一次定時檢查去做，不會令介面變慢；自動收件處理完、每日自動排程亦會更新。
- *   更新失敗只記錄，不影響原本的動作。
+ *   更新失敗只記錄，不影響原本的動作；結果電郵會註明現況未更新。
  */
 
 const CHAT_STATUS_DOC_PROP = 'CHAT_STATUS_DOC_ID';
 const CHAT_STATUS_DIRTY_PROP = 'CHAT_STATUS_DIRTY';
-/** 最近一次更新的結果：{at, seconds, length, error}。 */
+/** CHAT_STATUS_DIRTY 的內容：'1'＝有改動，相隔足夠時間才更新；這個值＝上次是因為時間不夠，下一次檢查立即補上。 */
+const CHAT_STATUS_URGENT = '2';
+/** 最近一次更新的結果：{at, seconds, length, error, updated, quarters, skipped}。 */
 const CHAT_STATUS_RESULT_PROP = 'CHAT_STATUS_RESULT';
 const CHAT_STATUS_MAX_QUARTERS = 4;
 const CHAT_STATUS_RECENT = 10;
 /** 只因為介面有改動而更新：兩次之間最少相隔這麼久。 */
 const CHAT_STATUS_GAP_MS = 10 * 60 * 1000;
-/** 同一次執行已經用了這段時間，就留待下次才更新。 */
-const CHAT_STATUS_LIMIT_MS = 150 * 1000;
+/** 同一次執行已經用了這段時間，就留待下次才更新。更新至少要寫一季（約 40 秒），之後還要核對文件和寄出結果，單次執行上限六分鐘。 */
+const CHAT_STATUS_LIMIT_MS = 200 * 1000;
+/** 開始更新之前已經用了這段時間而有季度未列出 ⇒ 重新開始就可能夠時間，下一次檢查立即補上。 */
+const CHAT_STATUS_LATE_MS = 30 * 1000;
 /** 同一次執行用了這段時間，就不再加入下一季（一季約 40 秒，單次執行上限六分鐘）；欠的季度下次補上。 */
 const CHAT_STATUS_FILL_MS = 220 * 1000;
 /** 這些行各季不同，就算剛好相同，亦照樣寫在該季之下；其餘各季相同的行只寫一次。 */
@@ -27,8 +31,17 @@ const CHAT_STATUS_SHARED_SECTIONS = ['參考資料', '現時資料'];
 const CHAT_STATUS_SHARED_TITLE = '各季相同的資料';
 const CHAT_STATUS_WARNING_TEXT = '這份文件由系統產生，不要修改；每次更新都會整份重寫，在這裏改的內容不會儲存，亦不會影響職事表。';
 
+/** 這段期間放鎖不用記下要更新（同一次執行之內有效）。 */
+let chatStatusQuiet_ = false;
+
+function withChatStatusQuiet_(fn) {
+  chatStatusQuiet_ = true;
+  try { return fn(); } finally { chatStatusQuiet_ = false; }
+}
+
 /** 有改動完成（放鎖時呼叫）：記下要更新。未有現況文件 ⇒ 不用記。 */
 function markChatStatusDirty_() {
+  if (chatStatusQuiet_) return;
   const store = PropertiesService.getScriptProperties();
   if (store.getProperty(CHAT_STATUS_DOC_PROP) && !store.getProperty(CHAT_STATUS_DIRTY_PROP)) store.setProperty(CHAT_STATUS_DIRTY_PROP, '1');
 }
@@ -37,6 +50,23 @@ function markChatStatusDirty_() {
 function readChatStatusResult_() {
   const text = PropertiesService.getScriptProperties().getProperty(CHAT_STATUS_RESULT_PROP);
   return text ? JSON.parse(text) : null;
+}
+
+/**
+ * 結果電郵的一句：這一批的改動仍未寫入現況。空字串＝已經寫入。**純函式。**
+ * @param {?Object} doc `refreshChatStatusDoc_()` 的結果；null＝這次沒有更新
+ */
+function chatStatusMailNote_(doc, quarterId) {
+  if (doc && doc.updated && doc.quarters.indexOf(quarterId) !== -1) return '';
+  const why = !doc ? '這次用時較長' : (doc.updated ? '文件已更新，但不包括這一季' : doc.error);
+  return '「' + CHAT_STATUS_DOC_NAME + '」仍未更新（' + why + '）。指令的結果不受影響，系統稍後會再更新；在此之前開新對話，AI 讀到的可能是舊資料，請先看文件最上面的「最後更新時間」。';
+}
+
+/** 在介面執行的一批：不會令畫面等候更新，只註明。未有現況文件，或者已經更新 ⇒ 空字串。**只讀。** */
+function chatStatusUiNote_() {
+  const store = PropertiesService.getScriptProperties();
+  return store.getProperty(CHAT_STATUS_DOC_PROP) && store.getProperty(CHAT_STATUS_DIRTY_PROP)
+    ? chatStatusMailNote_({ updated: false, error: '在介面執行的指令，由下一次自動檢查更新' }, '') : '';
 }
 
 /**
@@ -50,8 +80,9 @@ function refreshChatStatusDocIfDue_(started, now) {
   const last = readChatStatusResult_();
   const time = new Date().getTime();
   const first = !store.getProperty(CHAT_STATUS_DOC_PROP);
-  if (!now && !first && (!store.getProperty(CHAT_STATUS_DIRTY_PROP) || (last && time - last.at < CHAT_STATUS_GAP_MS))) return null;
-  if (time - started > CHAT_STATUS_LIMIT_MS) { store.setProperty(CHAT_STATUS_DIRTY_PROP, '1'); return null; }
+  const dirty = store.getProperty(CHAT_STATUS_DIRTY_PROP);
+  if (!now && !first && (!dirty || (dirty !== CHAT_STATUS_URGENT && last && time - last.at < CHAT_STATUS_GAP_MS))) return null;
+  if (time - started > CHAT_STATUS_LIMIT_MS) { store.setProperty(CHAT_STATUS_DIRTY_PROP, CHAT_STATUS_URGENT); return null; }
   return refreshChatStatusDoc_(started);
 }
 
@@ -64,11 +95,11 @@ function refreshChatStatusDocDaily_(started) {
   }
 }
 
-/** 更新現況文件。不拋錯，結果寫入 Script Properties。runStarted＝這一次執行開始的時間（不寫＝現在）。@returns {{at: number, seconds: number, length: number, error: string}} */
+/** 更新現況文件。不拋錯，結果寫入 Script Properties。runStarted＝這一次執行開始的時間（不寫＝現在）。@returns {{at: number, seconds: number, length: number, error: string, updated: boolean, quarters: string[], skipped: string[]}} updated＝已寫入並核對；quarters＝列出了的季度 */
 function refreshChatStatusDoc_(runStarted) {
   const store = PropertiesService.getScriptProperties();
   const started = new Date().getTime();
-  const out = { at: started, seconds: 0, length: 0, error: '' };
+  const out = { at: started, seconds: 0, length: 0, error: '', updated: false, quarters: [], skipped: [] };
   try {
     const cfg = readChatInboxConfig_();
     if (!cfg.folderId) return Object.assign(out, { error: '未有交收資料夾' });
@@ -79,10 +110,11 @@ function refreshChatStatusDoc_(runStarted) {
     store.deleteProperty(CHAT_STATUS_DIRTY_PROP);   // 先清除：讀資料期間再有改動，會再記下
     const built = buildChatStatusText_(started, (runStarted || started) + CHAT_STATUS_FILL_MS);
     const text = built.text;
-    if (built.skipped.length) store.setProperty(CHAT_STATUS_DIRTY_PROP, '1');
+    if (built.skipped.length) store.setProperty(CHAT_STATUS_DIRTY_PROP, runStarted && started - runStarted > CHAT_STATUS_LATE_MS ? CHAT_STATUS_URGENT : '1');
     Drive.Files.update({ name: CHAT_STATUS_DOC_NAME }, docId, Utilities.newBlob(text, CHAT_INBOX_MIME.TEXT, CHAT_STATUS_DOC_NAME), { fields: 'id' });
     out.length = text.length;
     if (chatPlainText_(exportChatDocText_(docId)) !== chatPlainText_(text)) throw new Error('寫入之後核對，內容和系統的不同');
+    Object.assign(out, { updated: true, quarters: built.listed, skipped: built.skipped });
     const extra = listChatStatusCopies_(cfg.folderId, docId);
     if (extra > 0) out.error = '資料夾內另有 ' + extra + ' 個以「' + CHAT_STATUS_DOC_NAME + '」開頭的檔案，AI 可能讀錯；請人手刪除';
   } catch (err) {
@@ -151,14 +183,15 @@ function getChatStatusDoc_(id) { return Drive.Files.get(id, { fields: 'id,name,t
  * 整份文件。**只讀。**
  * @param {number} started 開始更新的時間；寫在文件內的就是這個時間，之後的改動未必包括在內
  * @param {number} until 過了這個時間就不再加入下一季（至少有一季）
- * @returns {{text: string, skipped: string[]}} skipped＝時間不夠，沒有列出的季度
+ * @returns {{text: string, listed: string[], skipped: string[]}} listed＝列出了而讀得到的季度；skipped＝時間不夠，沒有列出的季度
  */
 function buildChatStatusText_(started, until) {
   beginSheetReadMemo_();
   try {
     const timezone = getConfig_(CONFIG_KEYS.SYS_TIMEZONE, DEFAULTS.TIMEZONE);
     const log = readChatInboxLog_();
-    const quarters = listChatStatusQuarters_(log, timezone);
+    const chosen = listChatStatusQuarters_(log, timezone);
+    const quarters = chosen.list;
     const parts = [];
     const skipped = [];
     quarters.forEach(function (q) {
@@ -175,13 +208,16 @@ function buildChatStatusText_(started, until) {
     const shared = splitChatSharedLines_(parts);
     let rules;
     try { rules = listChatRuleLines_(timezone); } catch (err) { rules = ['（暫時讀不到，請在幹事介面查看）']; }
-    return { skipped: skipped, text: scrubChatText_([
+    return { skipped: skipped, listed: parts.filter(function (p) { return p.ok; }).map(function (p) { return p.quarterId; }), text: scrubChatText_([
       [CHAT_STATUS_DOC_NAME, '最後更新時間｜' + Utilities.formatDate(new Date(started), timezone, 'yyyy-MM-dd HH:mm:ss'), CHAT_STATUS_WARNING_TEXT,
-        '這份文件包括的季度｜' + quarters.filter(function (q) { return skipped.indexOf(q) === -1; }).join('、') + (skipped.length ? '（' + skipped.join('、') + ' 這次時間不夠，沒有列出）' : '')].join('\n'),
+        '這份文件包括的季度｜' + quarters.filter(function (q) { return skipped.indexOf(q) === -1; }).join('、') + (skipped.length ? '（' + skipped.join('、') + ' 這次時間不夠，沒有列出）' : '')]
+        .concat(chosen.cut.length ? ['沒有列出的季度｜' + chosen.cut.join('、') + '（文件最多列出 ' + CHAT_STATUS_MAX_QUARTERS + ' 季；要看就請同工在幹事介面查看）'] : []).join('\n'),
       '【最近處理結果】\n' + (listChatInboxRecent_(log, CHAT_STATUS_RECENT).map(function (r) { return [r.at, r.file, r.batch, r.quarterId, r.status, r.note].filter(Boolean).join('｜'); }).join('\n') || '（沒有）'),
       '【規則】\n' + rules.join('\n')
     ].concat(shared.lines.length ? ['【' + CHAT_STATUS_SHARED_TITLE + '】\n' + shared.lines.join('\n')] : [], shared.texts.map(function (text, i) {
       return '════════ ' + parts[i].quarterId + ' ════════\n\n' + text;
+    }), skipped.map(function (q) {
+      return '════════ ' + q + ' ════════\n\n（這次時間不夠，沒有列出這一季；不是沒有資料，系統稍後會補上。現在要看，請在幹事介面查看）';
     })).join('\n\n')) + '\n' };
   } finally {
     endSheetReadMemo_();
@@ -234,7 +270,7 @@ function listChatInboxRecent_(log, limit) {
   });
 }
 
-/** 要列出的季度：現時、之後兩季，再加最近自動收件提到的，最多四季；最近提到的排在前面。**只讀。** */
+/** 要列出的季度：現時、之後兩季，再加最近自動收件提到的，最多四季；最近提到的排在前面。cut＝超過四季而沒有列出的。**只讀。** @returns {{list: string[], cut: string[]}} */
 function listChatStatusQuarters_(log, timezone) {
   const today = Utilities.formatDate(new Date(), timezone, 'yyyy-MM-dd');
   const all = listQuarterRowsForSelect_(timezone).filter(function (x) { return x.quarterId && x.startDate; }).sort(function (a, b) { return a.startDate < b.startDate ? -1 : 1; });
@@ -244,5 +280,6 @@ function listChatStatusQuarters_(log, timezone) {
   const asked = listChatInboxRecent_(log, CHAT_STATUS_RECENT).map(function (r) { return r.quarterId; }).filter(function (q) { return ids.indexOf(q) !== -1; });
   const unique = function (list) { return list.filter(function (q, i) { return list.indexOf(q) === i; }); };
   const picked = unique(near.concat(asked)).slice(0, CHAT_STATUS_MAX_QUARTERS);
-  return unique(asked.concat(near)).filter(function (q) { return picked.indexOf(q) !== -1; });
+  const wanted = unique(asked.concat(near));
+  return { list: wanted.filter(function (q) { return picked.indexOf(q) !== -1; }), cut: wanted.filter(function (q) { return picked.indexOf(q) === -1; }) };
 }

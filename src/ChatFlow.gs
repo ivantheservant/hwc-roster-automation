@@ -16,6 +16,8 @@
 
 const CHAT_CONFIRM_SECONDS = 30 * 60;
 const CHAT_CONFIRM_CACHE_PREFIX = 'chat_confirm_';
+/** 教人接受全部建議時的寫法。只寫「接受調整」會不合格（沒有寫明接受哪些格），所以一定要連內容。 */
+const CHAT_ACCEPT_ALL_TEXT = '「接受調整｜內容=全部」';
 
 /** 第 2 步的動作（資料及「改職事表」之後執行）。 */
 function chatFlowActions_() {
@@ -54,7 +56,41 @@ function resolveChatFlowRow_(state, out, bad) {
   if (chatTwoStepActions_().indexOf(out.action) !== -1) return resolveChatTwoStep_(state, out, content, bad);
   if (chatDeliveryActions_().indexOf(out.action) !== -1) return resolveChatDelivery_(state, out, content, bad);
   if (out.action === A.ACCEPT) return resolveChatAccept_(state, out, content, bad);
-  if (content) return bad('「' + out.action + '」不用寫內容；違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則不可以經指令放行，' + CHAT_USE_UI_FOR_RULE_TEXT);
+  if (out.action === A.ADJUST) return resolveChatAdjust_(state, out, content, bad);
+  if (content) return bad(chatNoContentText_(out.action));
+  return out;
+}
+
+function chatNoContentText_(action) {
+  return '「' + action + '」不用寫內容；違反「' + CHAT_RULE_LEVEL_TEXT.HARD + '」的規則不可以經指令放行，' + CHAT_USE_UI_FOR_RULE_TEXT;
+}
+
+/** 這些寫法等於整季，不是限制範圍。 */
+const CHAT_WHOLE_QUARTER_RE = /(全部|所有|全季|整季|整個季度|整份|每一?個|每一?格)的?(主日|日期|崗位|職事表|職事|季度|人|格)?/g;
+/** 內容有這些字眼 ⇒ 看來是指定日期、範圍，或者有額外要求。 */
+const CHAT_ADJUST_LIMIT_RE = /\d|第[一二三四五六七八九十]|[一二三四五六七八九十]+(月|日|號|週|周|個|格|位)|月|週|周|星期|禮拜|主日|日期|只|僅|淨是|單是|除了|除去|以外|之外|不要|不用|不可|不能|不得|不好|不改|不動|不想|勿|別|避免|保留|保持|維持|優先|指定|限|某|上半|下半|前半|後半|only|except|week|month|sunday|keep|without/i;
+
+/**
+ * 第一百三十輪批次 LC 組：請系統幫我調整——永遠是整季。無關重要的內容略去，並在結果註明；看來是限制範圍的不可以靜靜略去。**純函式。**
+ */
+function resolveChatAdjust_(state, out, content, bad) {
+  const F = CHAT_FIELDS;
+  const whole = function (text) { return chatKey_(text).replace(CHAT_WHOLE_QUARTER_RE, '') === ''; };
+  if (/放行|照樣|強行|強制|無視|不理|忽略|略過/.test(content)) return bad(chatNoContentText_(out.action));
+  // 只寫這一季的名稱（2099T1、2099 年第 1 季、第一季）不是限制；寫另一季就是
+  const n = Number(state.quarterId.slice(5));
+  const thisQuarter = new RegExp('(' + state.quarterId.slice(0, 4) + '\\s*年?\\s*)?(T\\s*' + n + '(?!\\d)|第\\s*(' + n + '|' + '一二三四'.charAt(n - 1) + ')\\s*季度?)', 'gi');
+  const plain = normalizeIdInput_(content).replace(thisQuarter, '').replace(CHAT_WHOLE_QUARTER_RE, '');
+  const names = state.people.reduce(function (all, p) { return all.concat(p.nameTC, p.nameEN, p.aliases); }, []).concat(state.posts.map(function (p) { return p.postNameTC; })).filter(Boolean);
+  const written = function (k) { return String(out.fields[k] || '').trim(); };
+  const limits = [F.NAME, F.POST, F.DATE, F.WAS].filter(function (k) { return written(k) && !whole(written(k)); })
+    .map(function (k) { return k + '=' + written(k); });
+  if (CHAT_ADJUST_LIMIT_RE.test(plain) || names.some(function (n) { return findChatNameSpans_(plain.toLowerCase(), n).length > 0; })) limits.push(F.CONTENT + '=' + content);
+  if (limits.length > 0) {
+    return bad('寫了「' + limits.join('｜') + '」，看來是要限制範圍；這個動作一定是調整整季，不支援指定日期、崗位、姓名或其他條件。要調整整季，就只寫「' + out.action + '」；只想改某幾格，就用「'
+      + CHAT_ACTION.EDIT + '」，每格寫一行，連姓名、崗位和日期');
+  }
+  if (content) out.ignored = '內容「' + clipChatSource_(content) + '」沒有使用：這個動作不用寫內容，系統照常調整整季';
   return out;
 }
 
@@ -144,7 +180,7 @@ function planChatFlow_(state, rows, done, batches, total) {
     if (r.action === A.CHECK) { say(CHAT_STATUS.READY, '檢查職事表的改動（只供查看，不會改動任何資料）'); return; }
     if (r.action === A.ADJUST) {
       const pending = describePendingAutoConfirm_(countPendingSubmissionsForQuarterSafe_(state.quarterId));
-      say(CHAT_STATUS.READY, '產生建議版本；正式職事表不會改動，要再寫「' + A.ACCEPT + '」才會採用' + (pending ? '。提示：' + pending : ''));
+      say(CHAT_STATUS.READY, '產生建議版本；正式職事表不會改動，要再寫' + CHAT_ACCEPT_ALL_TEXT + '才會採用' + (r.ignored ? '。' + r.ignored : '') + (pending ? '。提示：' + pending : ''));
       return;
     }
     const broken = before.filter(function (x) { return x.status === CHAT_STATUS.BAD || x.status === CHAT_STATUS.CONFLICT; });
@@ -154,8 +190,12 @@ function planChatFlow_(state, rows, done, batches, total) {
       return;
     }
     if (r.action === A.ACCEPT) { planChatAccept_(state, r, done, ready, say, bad); return; }
-    if (ready(A.ADJUST)) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再寫「' + A.ACCEPT + '」或「' + A.DISCARD + '」'); return; }
-    if (ready(A.ACCEPT)) { say(CHAT_STATUS.SAME, '接受調整已經會儲存成新一版，不用再儲存'); return; }
+    if (ready(A.ADJUST)) { bad('同一批有「' + A.ADJUST + '」；要先看過建議，再寫' + CHAT_ACCEPT_ALL_TEXT + '或「' + A.DISCARD + '」'); return; }
+    if (ready(A.ACCEPT)) {
+      r.sameAs = before.filter(function (x) { return x.action === A.ACCEPT && x.status === CHAT_STATUS.READY; })[0].key;
+      say(CHAT_STATUS.SAME, '接受調整已經會儲存成新一版，不用再儲存');
+      return;
+    }
     const texts = {};
     done.payload.roster.cells.forEach(function (c) { texts[c.key] = c.text; });
     const check = checkChatBeforeSave_(state, done, texts);
@@ -448,7 +488,11 @@ function runChatFlowRow_(quarterId, r) {
   }
   if (chatDeliveryActions_().indexOf(r.action) !== -1) return startChatJob_(quarterId, r, r.jobData, '已開始');
   if (r.action === A.CHECK) return runChatCheck_(quarterId);
-  if (r.action === A.ADJUST) return runChatAdjust_(quarterId);
+  if (r.action === A.ADJUST) {
+    const res = runChatAdjust_(quarterId);
+    if (r.ignored) res.reply += '。' + r.ignored;
+    return res;
+  }
   if (r.action === A.ACCEPT) return runChatAccept_(quarterId, r.acceptCells);
   return runChatSave_(quarterId);
 }
@@ -477,7 +521,7 @@ function runChatAdjust_(quarterId) {
   const A = CHAT_ACTION;
   const r = apiBuildSuggestion_locked_(quarterId, '', []);
   if (r.needsChoice) {
-    return { ok: false, reply: '現有的建議表和職事表都改過，系統不可以代為選擇用哪一張；請先寫「' + A.ACCEPT + '」或「' + A.DISCARD + '」，或者在幹事介面按〔請系統幫我調整〕選擇' };
+    return { ok: false, reply: '現有的建議表和職事表都改過，系統不可以代為選擇用哪一張；請先寫' + CHAT_ACCEPT_ALL_TEXT + '或「' + A.DISCARD + '」，或者在幹事介面按〔請系統幫我調整〕選擇' };
   }
   if (r.nothingToDo) return { ok: true, reply: '職事表沒有未儲存的改動，系統亦找不到需要調整的地方，所以沒有建立建議表' };
   if (!r.ok) return { ok: false, reply: r.message };
@@ -489,7 +533,7 @@ function runChatAdjust_(quarterId) {
   r.manualOutcomes.forEach(function (o) { why[at(o)] = o.text; });
   const cellLine = function (label, textOf) { return function (x) { return label + '｜' + chatFlowCellName_(x) + '｜' + chatOneLine_(textOf(x)); }; };
   const system = cells.filter(function (c) { return c.system; }).length;
-  return { ok: true, reply: '建議版本已經做好，系統建議改 ' + system + ' 格；正式職事表沒有改動。要採用就寫「' + A.ACCEPT + '」，不採用就寫「' + A.DISCARD + '」',
+  return { ok: true, reply: '建議版本已經做好，系統建議改 ' + system + ' 格；正式職事表沒有改動。全部採用就寫' + CHAT_ACCEPT_ALL_TEXT + '，不採用就寫「' + A.DISCARD + '」',
     lines: cells.map(function (c) { return chatSuggestionLine_(context, c, why[at(c)]); }).concat(
       r.remaining.map(cellLine('仍然違反規則', function (v) { return v.personName + '：' + v.reason; })),
       r.undecidedNames.map(chatUnknownNameLine_),

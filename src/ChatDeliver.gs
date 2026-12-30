@@ -25,7 +25,7 @@ function resolveChatDelivery_(state, out, content, bad) {
   if (out.action === A.MAIL_ME) return resolveChatMailMe_(state, out, content, bad);
   const names = normalizeIdInput_(out.fields[CHAT_FIELDS.NAME] || '').split(/[、,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
   if (content) return bad('「' + out.action + '」不用寫內容');
-  if (names.length > 0 && out.action === A.MAKE_PDF) return bad('「' + out.action + '」是全部人一起產生，不用寫姓名；只要某幾個人的，請用「' + A.MAKE_PAPER + '」');
+  if (names.length > 0 && out.action === A.MAKE_PDF) return bad('「' + out.action + '」是全部人一起產生，不用寫姓名；只要某幾個人的，請用' + chatTaughtLine_(A.MAKE_PAPER, chatPickFields_(out.fields, [CHAT_FIELDS.NAME])));
   if (names.length > 0 && out.action === A.DOWNLOAD) return bad('「' + out.action + '」是全表，不用寫姓名');
   out.paperNames = names;
   return out;
