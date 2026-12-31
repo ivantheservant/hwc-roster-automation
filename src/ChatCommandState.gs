@@ -146,10 +146,13 @@ function listChatStatusLines_(state, cells) {
   out.push('第 4 步 紙本｜' + (hasVersion ? mark(noEmail.length === 0) + '｜' + noEmail.length + ' 位要紙本' : '⬜'));
 
   if (hasVersion) {
+    // 第一百三十一輪批次 MC 組：排不到人的格由已儲存的一版計算。有未儲存的改動，就寫明是哪一版，並另外列出連改動計算未有人的格（和「檢查我的改動」同一支函式）
+    const title = '排不到人的格' + (save.hasWork ? '（已儲存的第 ' + state.versionNo + ' 版）' : '');
     const follow = readRosterFollowUpSafe_(q, state.versionNo);
-    if (follow.error) out.push('排不到人的格｜暫時查不到');
-    else if ((follow.gaps || []).length === 0) out.push('排不到人的格｜沒有');
-    else follow.gaps.forEach(function (g) { out.push('排不到人的格｜' + g.label.replace('　', ' ') + '｜' + g.reason); });
+    if (follow.error) out.push(title + '｜暫時查不到');
+    else if ((follow.gaps || []).length === 0) out.push(title + '｜沒有');
+    else follow.gaps.forEach(function (g) { out.push(title + '｜' + g.label.replace('　', ' ') + '｜' + g.reason); });
+    if (save.hasWork) out.push.apply(out, listChatUnsavedBlankLines_(state));
   }
   const roles = chatLiveBatchRows_(state, state.roleSpec, state.roleRows).filter(function (v) { return chatOverlapsQuarter_(state, v); });
   Object.keys(ROLE_LABELS_TC).forEach(function (code) {
@@ -162,6 +165,22 @@ function listChatStatusLines_(state, cells) {
     .map(function (row) { return String(row[COLUMNS.NAME_MAPPING.NAME_TC] || '').trim(); });
   out.push('系統管理員｜' + (admins.join('、') || '（系統帳戶不屬於人員名單上任何一位；需要找系統管理員時，請問負責職事表的同工）'));
   return out;
+}
+
+/** 連未儲存的改動計算，仍未有人的格，每格一行。**只讀。** */
+function listChatUnsavedBlankLines_(state) {
+  const title = '未有人的格（連未儲存的改動）｜';
+  try {
+    const st = chatRosterStateOf_(chatPlainContext_(state), {});
+    const names = {};
+    st.context.posts.forEach(function (p) { names[p.postId] = p.postNameTC; });
+    const blanks = listGenuineBlankCells_(st.resolved.state, st.context);
+    return blanks.length === 0 ? [title + '沒有']
+      : blanks.map(function (b) { return title + chatFlowCellName_({ serviceDate: b.serviceDate, postNameTC: names[b.postId] || b.postId, slotIndex: b.slotIndex }); });
+  } catch (err) {
+    log_('WARN', '現況：查不到未儲存的改動之中未有人的格：' + err.message);
+    return [title + '暫時查不到'];
+  }
 }
 
 /** 身分、暫時不做的一行是否和這一季有重疊。**純函式。** */

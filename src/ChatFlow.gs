@@ -18,6 +18,8 @@ const CHAT_CONFIRM_SECONDS = 30 * 60;
 const CHAT_CONFIRM_CACHE_PREFIX = 'chat_confirm_';
 /** 教人接受全部建議時的寫法。只寫「接受調整」會不合格（沒有寫明接受哪些格），所以一定要連內容。 */
 const CHAT_ACCEPT_ALL_TEXT = '「接受調整｜內容=全部」';
+/** 檢查過改動，全部沒有問題。結果電郵的「下一步」亦由這一句分辨。 */
+const CHAT_CHECK_CLEAR_TEXT = '全部沒有問題，可以儲存';
 
 /** 第 2 步的動作（資料及「改職事表」之後執行）。 */
 function chatFlowActions_() {
@@ -456,7 +458,7 @@ function runChatFlow_(quarterId, plan, log, failed) {
     }
     let res;
     try { res = runChatFlowRow_(quarterId, r); } catch (err) { res = { ok: false, reply: err.message }; }
-    r.done = res.ok ? (res.waiting ? CHAT_LOG_STATUS.WAITING : (res.running ? CHAT_LOG_STATUS.PARTIAL : CHAT_LOG_STATUS.DONE)) : CHAT_LOG_STATUS.FAILED;
+    r.done = !res.ok ? CHAT_LOG_STATUS.FAILED : (res.same ? CHAT_STATUS_TEXT.SAME : (res.waiting ? CHAT_LOG_STATUS.WAITING : (res.running ? CHAT_LOG_STATUS.PARTIAL : CHAT_LOG_STATUS.DONE)));
     r.reply = chatOneLine_(res.reply);
     r.lines = res.lines || [];
     if (res.before) { r.before = res.before; r.added = res.added; }
@@ -468,7 +470,7 @@ function runChatFlow_(quarterId, plan, log, failed) {
   return stop;
 }
 
-/** 一個動作。回傳 {ok, reply, lines, versionNo（新一版）, waiting（等候確認）, running（已登記，之後分段做）}。 */
+/** 一個動作。回傳 {ok, reply, lines, versionNo（新一版）, same（執行時才知道沒有東西要做：寫「不用改」，不可以算作已執行）, waiting（等候確認）, running（已登記，之後分段做）}。 */
 function runChatFlowRow_(quarterId, r) {
   const A = CHAT_ACTION;
   if (chatTwoStepActions_().indexOf(r.action) !== -1) {
@@ -510,7 +512,7 @@ function runChatCheck_(quarterId) {
   const todo = c.unresolved.filter(function (u) { return !u.checked; }).length + c.violations.filter(function (v) { return !v.checked && !v.released; }).length;
   const cells = c.changes.map(function (x) { return '改動｜' + chatFlowCellName_(x) + '｜' + x.fromName + ' → ' + x.toName; });
   return { ok: true, reply: (c.changes.length ? '改了 ' + c.changes.length + ' 格' : '沒有改過任何一格')
-      + (c.allClear ? (c.changes.length ? '，全部沒有問題，可以儲存' : '，職事表沒有問題') : '；要留意的有 ' + todo + ' 項，未有人的有 ' + c.blanks.length + ' 格'),
+      + (c.allClear ? (c.changes.length ? '，' + CHAT_CHECK_CLEAR_TEXT : '，職事表沒有問題') : '；要留意的有 ' + todo + ' 項，未有人的有 ' + c.blanks.length + ' 格'),
     lines: cells.concat(c.violations.map(chatRuleLine_), c.unresolved.map(chatUnknownNameLine_),
       c.blanks.map(function (b) { return '未有人｜' + chatFlowCellName_(b) + (b.note ? '｜' + b.note : ''); }),
       c.combinedWaiting.map(function (b) { return '等候通知｜' + chatFlowCellName_(b) + '｜' + (b.waitText || c.combinedWaitText); })) };
@@ -549,7 +551,7 @@ function runChatAccept_(quarterId, cells) {
   const versionNo = findLatestVersionNo_(quarterId);
   if (cells.left.length > 0) revertChatSuggestionCells_(quarterId, versionNo, cells);
   const r = apiAcceptSuggestion_locked_(quarterId);
-  if (r.nothingToDo) return { ok: true, reply: r.message };
+  if (r.nothingToDo) return { ok: true, same: true, reply: r.message };
   if (!r.ok) return { ok: false, reply: r.message };
   return describeChatNewVersion_(quarterId, r, '已接受調整，儲存成第 ' + r.versionNo + ' 版',
     r.publishFailed ? '公開連結未能更新：' + r.publishError : '');
@@ -577,7 +579,8 @@ function revertChatSuggestionCells_(quarterId, versionNo, cells) {
 function runChatSave_(quarterId) {
   const r = apiSaveAndConfirmExecute_locked_(quarterId, { decisions: [], cellDecisions: [], confirmedRequestRows: [] });
   if (!r.ok) return { ok: false, reply: r.message };
-  if (!r.versionCreated) return { ok: true, reply: r.message };
+  // 第一百三十一輪批次 MB 組：沒有改動 ⇒「不用改」。介面那一句教人按哪個按鈕，指令的結果用自己的寫法
+  if (!r.versionCreated) return { ok: true, same: true, reply: '沒有改動需要儲存，沒有建立新版本；最新仍然是第 ' + findLatestVersionNo_(quarterId) + ' 版' };
   const publish = publishPublicRosterAfterSave_(quarterId);
   return describeChatNewVersion_(quarterId, r, '已儲存成第 ' + r.versionNo + ' 版', publish.ok ? '' : '公開連結未能更新：' + publish.message);
 }

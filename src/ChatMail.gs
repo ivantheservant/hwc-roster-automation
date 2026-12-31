@@ -358,8 +358,10 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
       return all.concat(rowLines(r), ['　原指令：' + scrubChatFixText_(rawRows[r.no] || chatLogCommandLine_(r))]);
     }, []);
     if (open.length > 0 && open.length === log.length && open.every(function (r) { return r.status === S.STOPPED; })) problems.unshift('整批沒有執行。');
-    if (open.length === 0) problems = ['沒有需要處理的項目。'];
   }
+  // 第一百三十一輪批次 MC 組：在介面執行的一批，亦不可以寫「（沒有）」。下面接着列出仍然欠的資料，就不可以說甚麼都不用處理
+  if (open.length === 0 && missing.length === 0) problems = ['沒有需要處理的項目。'];
+  else if (open.length === 0 && rawRows) problems = ['這一批指令沒有需要處理的項目，但這一季仍然欠以下資料：'];
   const openTitle = rawRows ? '執行結果' : '需要處理的項目';
   // 整段的行都移到「請先核對姓名」⇒ 指明在上面，不可以寫成「（沒有）」
   const orMoved = function (lines, rows) { return lines.length === 0 && rows.some(function (r) { return hints[r.no]; }) ? ['見上面「請先核對姓名」。'] : lines; };
@@ -371,7 +373,7 @@ function buildChatResultMail_(quarterId, batchId, log, rawRows) {
       { title: '已完成的項目', lines: orMoved(flat(notHinted(finished)), finished) }
     ], same.length ? [{ title: '不用改，沒有改動的項目', lines: orMoved(flat(notHinted(same)), same) }] : [], [
       { title: '這一季的進度', lines: progress },
-      { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress).map(function (l) { return rawRows ? l.replace('「需要處理的項目」', '「執行結果」') : l; }) }]),
+      { title: '下一步可以做甚麼', lines: listChatNextSteps_(state, open, missing, progress, finished).map(function (l) { return rawRows ? l.replace('「需要處理的項目」', '「執行結果」') : l; }) }]),
     note: '批次 ' + batchId + ' 的結果通知：' + status
   };
 }
@@ -383,8 +385,34 @@ function chatLogCommandLine_(r) {
     .filter(function (x) { return x[1]; }).map(function (x) { return x[0] + '=' + x[1]; })).join('｜');
 }
 
-/** 下一步的建議。progress＝`listChatStatusLines_()`，和介面同一個來源。**純函式。** */
-function listChatNextSteps_(state, open, missing, progress) {
+/** 這一批最後一次檢查或調整；沒有 ⇒ undefined。**純函式。** */
+function lastChatReview_(finished) {
+  return finished.filter(function (r) { return r.action === CHAT_ACTION.CHECK || r.action === CHAT_ACTION.ADJUST; }).pop();
+}
+
+/** 這一批剛做好建議版本：下一步是接受或放棄，不論職事表有沒有未儲存的改動。其他情況 ⇒ 空字串。**純函式。** */
+function chatAdjustedNextStep_(finished) {
+  const last = lastChatReview_(finished);
+  return last && last.action === CHAT_ACTION.ADJUST && last.reply.indexOf(CHAT_ACCEPT_ALL_TEXT) !== -1
+    ? '看過「已完成的項目」內系統的建議：全部採用就寫' + CHAT_ACCEPT_ALL_TEXT + '，不採用就寫「' + CHAT_ACTION.DISCARD + '」。' : '';
+}
+
+/**
+ * 有未儲存的改動時的下一步。這一批剛檢查過，就不可以再叫人檢查。**純函式。**
+ * @param {Object[]} finished 這一批已完成的行
+ * @param {Object[]} open 這一批未完成的行
+ */
+function chatUnsavedNextStep_(finished, open) {
+  const A = CHAT_ACTION;
+  const last = lastChatReview_(finished);
+  if (!last) return '職事表有未儲存的改動，可以寫「' + A.CHECK + '」，沒有問題就寫「' + A.SAVE + '」。';
+  if (open.some(function (r) { return r.action === A.SAVE; })) return '改正以上的問題之後，再寫「' + A.SAVE + '」。';
+  if (last.action === A.ADJUST || last.reply.indexOf(CHAT_CHECK_CLEAR_TEXT) !== -1) return '改動已經檢查過，沒有問題，可以寫「' + A.SAVE + '」。';
+  return '改動已經檢查過，結果在「已完成的項目」。想系統填補未有人的格、處理要留意的地方，就寫「' + A.ADJUST + '」；照現時的安排，就寫「' + A.SAVE + '」。';
+}
+
+/** 下一步的建議。progress＝`listChatStatusLines_()`，和介面同一個來源；finished＝這一批已完成的行。**純函式。** */
+function listChatNextSteps_(state, open, missing, progress, finished) {
   const S = CHAT_LOG_STATUS;
   const A = CHAT_ACTION;
   const out = [];
@@ -395,8 +423,10 @@ function listChatNextSteps_(state, open, missing, progress) {
   if (!state) return out;
   if (state.versionNo < 0) {
     out.push(missing.length > 0 ? '補齊仍然欠的資料，之後請 Gemini 寫「' + A.GENERATE + '」。' : '資料齊全，可以請 Gemini 寫「' + A.GENERATE + '」。');
+  } else if (chatAdjustedNextStep_(finished)) {
+    out.push(chatAdjustedNextStep_(finished));
   } else if (step(2).indexOf('有未儲存的改動') > 0 && step(2).indexOf('沒有未儲存') === -1) {
-    out.push('職事表有未儲存的改動，可以寫「' + A.CHECK + '」，沒有問題就寫「' + A.SAVE + '」。');
+    out.push(chatUnsavedNextStep_(finished, open));
   } else if (step(3).indexOf('⬜') !== -1) {
     out.push('職事表已經儲存；可以寫「' + A.SEND_COMMITTEE + '」請堂委審閱，或者寫「' + A.SEND_ALL + '」正式發出。');
   } else {

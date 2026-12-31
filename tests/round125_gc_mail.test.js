@@ -145,7 +145,7 @@ console.log('\n=== GC4 結果通知的內容 ===');
   check('★★★★ 有東西欠', owed.length > 0 && /仍然欠 \d+ 項資料/.test(e.mails[0].body), owed);
   const u = scene(); u.put(D[0], 'READ#1', '假戊');
   go(u, '檢查我的改動', 'B5'); u.gas.apiChatSendResultMail(Q, 'B5');
-  check('★★★★ 有未儲存的改動 ⇒ 下一步是儲存', /有未儲存的改動，可以寫「檢查我的改動」，沒有問題就寫「儲存」/.test(partOf(u.mails[0].body, '下一步可以做甚麼')), partOf(u.mails[0].body, '下一步可以做甚麼'));
+  check('★★★★ 剛檢查過、仍有要留意的 ⇒ 下一步是調整或儲存，不再叫人檢查', /想系統填補未有人的格、處理要留意的地方，就寫「請系統幫我調整」；照現時的安排，就寫「儲存」/.test(partOf(u.mails[0].body, '下一步可以做甚麼')), partOf(u.mails[0].body, '下一步可以做甚麼'));
 }
 
 console.log('\n=== GC5 收件人、只寄一次 ===');

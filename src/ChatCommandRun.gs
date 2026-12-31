@@ -348,7 +348,9 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
     const waiting = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.WAITING; }).length;
     if (waiting > 0) return answer(true, true, '仍未執行，甚麼都沒有改動。請看清楚下面的影響；確定要做，就按結果寫的方法，用確認碼再貼一次。');
     const partial = ready.filter(function (r) { return r.done === CHAT_LOG_STATUS.PARTIAL; }).length;
-    const same = plan.rows.filter(function (r) { return r.status === CHAT_STATUS.SAME && !r.done; }).length;
+    // 執行時才知道沒有東西要做的（例如儲存，但沒有改動），亦是「不用改」
+    const same = plan.rows.filter(function (r) { return r.done === CHAT_STATUS_TEXT.SAME || (r.status === CHAT_STATUS.SAME && !r.done); }).length;
+    if (!failed && done === 0 && partial === 0 && same > 0) return answer(true, true, same + ' 項不用改，沒有改動任何資料。');
     if (!failed) return answer(true, true, '已執行 ' + done + ' 項。' + (partial ? '另有 ' + partial + ' 項要分段做，還未完成。' : '')
       + (same > 0 ? '另有 ' + same + ' 項不用改，沒有改動。' : ''));
     return answer(false, true, buildThreePartMessage_('「' + failed.label + '」執行失敗：' + failed.what,
@@ -361,7 +363,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
 function stopChatSameRows_(plan) {
   plan.rows.filter(function (r) { return r.status === CHAT_STATUS.SAME && r.sameAs; }).forEach(function (r) {
     const x = plan.rows.filter(function (o) { return o.key === r.sameAs; })[0];
-    if (x.done === CHAT_LOG_STATUS.DONE) return;
+    if (x.done === CHAT_LOG_STATUS.DONE || x.done === CHAT_STATUS_TEXT.SAME) return;
     r.done = CHAT_LOG_STATUS.STOPPED;
     r.reply = '要由' + chatRowRef_(r, x) + '一併做，但那一行沒有完成，所以這一行亦沒有執行';
   });

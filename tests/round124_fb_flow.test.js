@@ -122,7 +122,7 @@ console.log('\n=== FB3 儲存 ===');
   const L = sc.C.CHAT_COMMAND_LOG;
   same('★★★★★ 紀錄新一版的編號', JSON.parse(sc.log()[0][L.ADDED]), [{ sheet: sc.S.ROSTER_VERSIONS, key: Q + '|2' }]);
   const again = run(sc, ['儲存']);
-  check('★★★★★ 沒有改動 ⇒ 不建立新一版', again.ok && /沒有偵測到任何改動/.test(again.rows[0].reason) && latest(sc) === 2, again.rows[0]);
+  check('★★★★★ 沒有改動 ⇒ 不建立新一版', again.ok && again.rows[0].statusText === '不用改' && /沒有改動需要儲存，沒有建立新版本/.test(again.rows[0].reason) && latest(sc) === 2, again.rows[0]);
 
   const hard = buildChatRosterScene(); dirty(hard);
   const p = plan(hard, ['儲存']).rows[0];

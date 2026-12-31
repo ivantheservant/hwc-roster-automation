@@ -347,6 +347,9 @@ function apiSyncPeopleFromHwcas(options) {
   try {
     lock = LockService.getDocumentLock();
     if (!lock.tryLock(0)) return { ok: true, skipped: 'locked', updated: 0, notice: '' };
+    // 第一百三十一輪批次 MA 組：自動收件仍未做完 ⇒ 一樣略過
+    const other = typeof otherMutationRun_ === 'function' ? otherMutationRun_() : null;
+    if (other && other.auto) { lock.releaseLock(); return { ok: true, skipped: 'locked', updated: 0, notice: '' }; }
   } catch (err) {
     return { ok: true, skipped: 'locked', updated: 0, notice: '' };
   }

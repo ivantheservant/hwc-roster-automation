@@ -182,6 +182,10 @@ console.log('\n=== AD3 每日排程 ===');
   const log = [];
   m.log_ = (level, msg) => log.push(level + ' ' + msg);
   m.SpreadsheetApp = { flush: () => {} };
+  // 第一百三十一輪批次 MA 組：拿到鎖之後會在 Script Properties 留下「正在執行」的記號
+  const props = {};
+  m.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) };
+  m.Utilities = { getUuid: () => 'u1' };
   const waits = [];
   m.LockService = { getDocumentLock: () => ({ tryLock: (ms) => { waits.push(ms); return true; }, releaseLock: () => log.push('release') }) };
   let nested = null;

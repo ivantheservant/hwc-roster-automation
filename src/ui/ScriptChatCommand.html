@@ -300,7 +300,7 @@
       const titles = [];
       rows.forEach((r) => { if (titles.indexOf(r.statusText) === -1) titles.push(r.statusText); });
       titles.sort((a, b) => (a === '已執行' ? 1 : 0) - (b === '已執行' ? 1 : 0)).forEach((t) =>
-        list(t, rows.filter((r) => r.statusText === t).map((r) => chatRowParts_(r, true)), t === '已執行' ? '' : 'warnbox'));
+        list(t, rows.filter((r) => r.statusText === t).map((r) => chatRowParts_(r, true)), t === '已執行' || t === '不用改' ? '' : 'warnbox'));
     });
     list('仍然欠', plan.missing);
     return out;

@@ -22438,8 +22438,8 @@ const MUTATIONS = [
     id: "z130_la_mail_empty",
     why: "全部完成時執行結果寫（沒有）",
     file: "src/ChatMail.gs",
-    find: "    if (open.length === 0) problems = ['沒有需要處理的項目。'];\n",
-    replace: "",
+    find: "  if (open.length === 0 && missing.length === 0) problems = ['沒有需要處理的項目。'];\n  else if (open.length === 0 && rawRows) ",
+    replace: "  if (false) ",
     tests: ["tests/round130_la_silent_skip.test.js"]
   },
   {
@@ -22569,6 +22569,262 @@ const MUTATIONS = [
     find: "error: String(error || '').slice(0, 1000) }",
     replace: "error: String(error || '') }",
     tests: ["tests/round130_ld_status_before_mail.test.js"]
+  },
+  {
+    id: "z131_ma_inbox",
+    why: "鎖失效之後，自動收件和仍在執行的一批同時處理",
+    file: "src/MutationLock.gs",
+    find: "if (lock && otherMutationRun_()) {",
+    replace: "if (false) {",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_ui",
+    why: "自動收件仍在執行，介面的按鈕照樣可以改資料",
+    file: "src/MutationLock.gs",
+    find: "  if (other && other.auto) {\n    lock.releaseLock();\n    throw",
+    replace: "  if (false) {\n    lock.releaseLock();\n    throw",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_ui_all",
+    why: "一個人的動作被終止之後，其他人要等記號過期",
+    file: "src/MutationLock.gs",
+    find: "  if (other && other.auto) {\n    lock.releaseLock();\n    throw",
+    replace: "  if (other) {\n    lock.releaseLock();\n    throw",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_max_short",
+    why: "記號只有效 10 分鐘：慢的一批又被當作中斷",
+    file: "src/MutationLock.gs",
+    find: "const MUTATION_RUN_MAX_MS = 35 * 60 * 1000;",
+    replace: "const MUTATION_RUN_MAX_MS = 10 * 60 * 1000;",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_max_long",
+    why: "記號有效太久：真的停止了亦不通知",
+    file: "src/MutationLock.gs",
+    find: "const MUTATION_RUN_MAX_MS = 35 * 60 * 1000;",
+    replace: "const MUTATION_RUN_MAX_MS = 350 * 60 * 1000;",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_clear",
+    why: "做完沒有清除記號",
+    file: "src/MutationLock.gs",
+    find: "    clearMutationRun_();\n",
+    replace: "",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_keep",
+    why: "等不到而照做的動作蓋過另一次執行的記號",
+    file: "src/MutationLock.gs",
+    find: "  if (!other) writeMutationRun_(actionName, auto);",
+    replace: "  writeMutationRun_(actionName, auto);",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_wait",
+    why: "每日排程不等候仍在執行的動作",
+    file: "src/MutationLock.gs",
+    find: "      while (other && new Date().getTime() < until) { ",
+    replace: "      while (false) { ",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_future",
+    why: "時間不對的記號令系統一直不能用",
+    file: "src/MutationLock.gs",
+    find: "Math.abs(new Date().getTime() - Number(run.at)) < MUTATION_RUN_MAX_MS",
+    replace: "new Date().getTime() - Number(run.at) < MUTATION_RUN_MAX_MS",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_broken",
+    why: "看不懂的記號令動作出錯",
+    file: "src/MutationLock.gs",
+    find: "  try { run = JSON.parse(text); } catch (err) { log_('WARN', '看不懂正在執行的記號，當作沒有：' + err.message); }",
+    replace: "  run = JSON.parse(text);",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_read_fail",
+    why: "讀不到記號，自動收件照樣處理",
+    file: "src/MutationLock.gs",
+    find: "    if (lock) lock.releaseLock();\n    lock = null;\n",
+    replace: "",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_hwcas",
+    why: "自動收件仍在執行，出席系統同步照樣寫入",
+    file: "src/WebAppHwcas.gs",
+    find: "if (other && other.auto) { lock.releaseLock(); return",
+    replace: "if (false) { lock.releaseLock(); return",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_held",
+    why: "正在執行的檔案被通知「等了超過 30 分鐘仍未執行」",
+    file: "src/ChatInbox.gs",
+    find: "const running = readChatInboxLog_().filter(isChatInboxRowOpen_).map(function (r) { return r.fileId; });",
+    replace: "const running = [];",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_active",
+    why: "兩次檢查交錯，抹去「有一批未完成」",
+    file: "src/ChatInbox.gs",
+    find: "    if (!processed) state.active = readChatInboxState_().active;\n",
+    replace: "",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_ma_claim",
+    why: "補寄過的結果再寄一次",
+    file: "src/ChatInbox.gs",
+    find: "if (store.getProperty(key) === null) {",
+    replace: "if (false) {",
+    tests: ["tests/round131_ma_slow_run.test.js"]
+  },
+  {
+    id: "z131_mb_save",
+    why: "儲存而沒有改動，算作已執行",
+    file: "src/ChatFlow.gs",
+    find: "  if (!r.versionCreated) return { ok: true, same: true,",
+    replace: "  if (!r.versionCreated) return { ok: true,",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_accept",
+    why: "接受調整而沒有不同，算作已執行",
+    file: "src/ChatFlow.gs",
+    find: "  if (r.nothingToDo) return { ok: true, same: true,",
+    replace: "  if (r.nothingToDo) return { ok: true,",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_failed",
+    why: "儲存失敗寫成不用改",
+    file: "src/ChatFlow.gs",
+    find: "r.done = !res.ok ? CHAT_LOG_STATUS.FAILED : (res.same",
+    replace: "r.done = res.same === undefined && !res.ok ? CHAT_STATUS_TEXT.SAME : (res.same",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_count",
+    why: "訊息沒有算執行時才知道的「不用改」",
+    file: "src/ChatCommandRun.gs",
+    find: "return r.done === CHAT_STATUS_TEXT.SAME || (r.status",
+    replace: "return (r.status",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_zero",
+    why: "一項都沒有執行，仍寫「已執行 0 項」",
+    file: "src/ChatCommandRun.gs",
+    find: "    if (!failed && done === 0 && partial === 0 && same > 0) return",
+    replace: "    if (false) return",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_follow",
+    why: "前一行不用改，後一行變成未執行",
+    file: "src/ChatCommandRun.gs",
+    find: "x.done === CHAT_LOG_STATUS.DONE || x.done === CHAT_STATUS_TEXT.SAME) return;",
+    replace: "x.done === CHAT_LOG_STATUS.DONE) return;",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mb_color",
+    why: "「不用改」用警告的顏色",
+    file: "src/ui/ScriptChatCommand.html",
+    find: "t === '已執行' || t === '不用改' ? '' : 'warnbox'",
+    replace: "t === '已執行' ? '' : 'warnbox'",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_version",
+    why: "排不到人的格沒有寫明是哪一版",
+    file: "src/ChatCommandState.gs",
+    find: "(save.hasWork ? '（已儲存的第 ' + state.versionNo + ' 版）' : '')",
+    replace: "''",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_blank",
+    why: "沒有列出未儲存的改動之中未有人的格",
+    file: "src/ChatCommandState.gs",
+    find: "    if (save.hasWork) out.push.apply(out, listChatUnsavedBlankLines_(state));\n",
+    replace: "",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_blank_none",
+    why: "沒有空格時不寫",
+    file: "src/ChatCommandState.gs",
+    find: "    return blanks.length === 0 ? [title + '沒有']",
+    replace: "    return blanks.length === 0 ? []",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_blank_error",
+    why: "查不到時當作沒有",
+    file: "src/ChatCommandState.gs",
+    find: "    return [title + '暫時查不到'];",
+    replace: "    return [title + '沒有'];",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_next_check",
+    why: "剛檢查過，下一步仍叫人檢查",
+    file: "src/ChatMail.gs",
+    find: "  if (!last) return '職事表有未儲存的改動",
+    replace: "  if (true) return '職事表有未儲存的改動",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_next_adjust",
+    why: "剛調整過，下一步沒有教接受或放棄",
+    file: "src/ChatMail.gs",
+    find: "  } else if (chatAdjustedNextStep_(finished)) {",
+    replace: "  } else if (false) {",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_next_clear",
+    why: "檢查沒有問題，下一步仍叫人調整",
+    file: "src/ChatMail.gs",
+    find: "  if (last.action === A.ADJUST || last.reply.indexOf(CHAT_CHECK_CLEAR_TEXT) !== -1)",
+    replace: "  if (false)",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_next_save",
+    why: "儲存不合格，下一步直接叫人儲存",
+    file: "src/ChatMail.gs",
+    find: "  if (open.some(function (r) { return r.action === A.SAVE; }))",
+    replace: "  if (false)",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_ui_none",
+    why: "介面執行的一批寫「（沒有）」",
+    file: "src/ChatMail.gs",
+    find: "  if (open.length === 0 && missing.length === 0) problems",
+    replace: "  if (rawRows && open.length === 0 && missing.length === 0) problems",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
+  },
+  {
+    id: "z131_mc_missing",
+    why: "仍然欠資料，卻寫沒有需要處理的項目",
+    file: "src/ChatMail.gs",
+    find: "  else if (open.length === 0 && rawRows) problems = ['這一批指令沒有需要處理的項目，但這一季仍然欠以下資料：'];",
+    replace: "  else if (open.length === 0 && rawRows) problems = ['沒有需要處理的項目。'];",
+    tests: ["tests/round131_mb_mail_wording.test.js"]
   },
 ];
 

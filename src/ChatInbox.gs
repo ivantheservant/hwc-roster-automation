@@ -9,7 +9,9 @@
  *   它只在這個檔案內使用，名稱以底線結尾，網頁呼叫不到，做完一定還原。各個 api 照樣按名單核對這個人。
  *
  * ── 不會做兩次 ────────────────────────────────────────────────────
- *   每一批開始之前先寫「執行中」。之後拿到鎖而仍然見到「執行中」，即是上一次中途停了：不重做，通知提交人核對。
+ *   每一批開始之前先寫「執行中」。之後可以開始處理而仍然見到「執行中」，即是上一次中途停了：不重做，通知提交人核對。
+ *   第一百三十一輪批次 MA 組：「可以開始處理」＝拿到鎖，而且沒有另一次執行的記號（`MutationLock.gs` 的 `MUTATION_RUN_PROP`）。
+ *   只靠鎖不可以：試算表很慢時，一次執行可以超過十分鐘，鎖會先失效。
  *
  * ── 先更新現況，才寄出結果 ────────────────────────────────────────
  *   提交人收到結果就會開新對話，那時 AI 讀到的「職事表現況」要是新的。所以全部批次做完、放了鎖，先更新一次現況，再逐封寄出。
@@ -23,11 +25,11 @@ const CHAT_INBOX_SEEN_PROP = 'CHAT_INBOX_SEEN';
 const CHAT_INBOX_MIRROR_MS = 60 * 60 * 1000;
 /** 檔案未寫完、系統一直忙：過了這段時間才通知提交人。 */
 const CHAT_INBOX_WAIT_MS = 30 * 60 * 1000;
-/** 開始之後過了這段時間，就不再開始新的一批或一段（單次執行上限六分鐘，一次生成約三分鐘）。 */
+/** 開始之後過了這段時間，就不再開始新的一批或一段（Google 文件寫單次執行上限六分鐘，一次生成約三分鐘）。 */
 const CHAT_INBOX_START_LIMIT_MS = 90 * 1000;
 /** 等候寄出的結果，每批一個：{at, quarterId, batch, error}。沒有電郵，寄出時由 `ChatInboxLog` 讀回。 */
 const CHAT_INBOX_UNSENT_PREFIX = 'CHAT_INBOX_UNSENT_';
-/** 過了這段時間仍未寄出，即是那次執行已經停止（單次執行上限六分鐘）。 */
+/** 過了這段時間仍未寄出，就由之後的檢查補寄。那次執行可能仍在更新現況，所以寄出之前要先取去登記（見 `sendChatInboxResults_()`），同一個結果不會寄兩次。 */
 const CHAT_INBOX_UNSENT_MS = 10 * 60 * 1000;
 /** Script Properties 一格最多 9 KB。 */
 const CHAT_INBOX_SEEN_MAX = 90;
@@ -120,7 +122,9 @@ function sendChatInboxResults_(mails, noteOf) {
   withChatStatusQuiet_(function () {
     withMutationLockOrContinue_('自動收件：寄出結果', 20000, function () {
       mails.forEach(function (m) {
-        store.deleteProperty(chatInboxUnsentKey_(m.rec));   // 先清除才寄：寄出之後才出錯，亦不會寄第二次
+        const key = chatInboxUnsentKey_(m.rec);
+        if (store.getProperty(key) === null) { log_('INFO', '自動收件：批次 ' + m.rec.logBatch + ' 的結果已經由另一次檢查寄出'); return; }
+        store.deleteProperty(key);   // 先清除才寄：寄出之後才出錯，亦不會寄第二次
         try { sendChatInboxResult_(m.rec, m.error, noteOf(m.rec)); } catch (err) { log_('WARN', '自動收件：批次 ' + m.rec.logBatch + ' 的結果寄不到：' + err.message); }
       });
     });
@@ -163,7 +167,9 @@ function runChatInboxCheck_(manual, mails) {
     state.cfg = readChatInboxConfig_();
     state.cfgAt = started;
   }
-  const finish = function (text, handled) {
+  // processed＝這一次真的處理過（在鎖之內）。否則「有沒有未完成的一批」以最新的為準：期間可能有另一次執行寫過，不可以用開始時讀到的蓋過它
+  const finish = function (text, handled, processed) {
+    if (!processed) state.active = readChatInboxState_().active;
     state.lastAt = started;
     state.lastSeconds = Math.round((new Date().getTime() - started) / 100) / 10;
     state.lastText = text;
@@ -193,18 +199,22 @@ function runChatInboxCheck_(manual, mails) {
   const got = withMutationLockIfFree_('自動收件', function () { return processChatInbox_(todo, work, manual); });
   if (!got.locked) work.held = todo.map(function (f) { return { file: f, why: '一直有另一個動作在進行' }; });
   tellChatInboxHeld_(work, files);
-  writeChatInboxSeen_(seen, files);
   if (!got.locked) return finish('有另一個動作正在進行，下次再試' + rest);
+  writeChatInboxSeen_(seen, files);
   return finish(got.value || ((work.handled ? '處理了 ' + work.handled + ' 項' : '沒有新的檔案') + (work.held.length ? '；' + work.held.length + ' 個檔案要等下次' : '')
-    + (state.active ? '；有一批仍未做完，下次繼續' : '') + rest), work.handled);
+    + (state.active ? '；有一批仍未做完，下次繼續' : '') + rest), work.handled, true);
 }
 
-/** 等候太久的檔案：通知提交人一次。 */
+/** 等候太久的檔案：通知提交人一次。正在執行的檔案不算等候。 */
 function tellChatInboxHeld_(work, files) {
   const told = {};
-  files.forEach(function (f) { if (work.state.told[f.id]) told[f.id] = 1; });
+  const was = Object.assign({}, readChatInboxState_().told, work.state.told);   // 期間另一次檢查可能已經通知過
+  files.forEach(function (f) { if (was[f.id]) told[f.id] = 1; });
   work.state.told = told;
-  const late = work.held.filter(function (h) { return !told[h.file.id] && work.started - new Date(h.file.modifiedTime).getTime() > CHAT_INBOX_WAIT_MS; });
+  let late = work.held.filter(function (h) { return !told[h.file.id] && work.started - new Date(h.file.modifiedTime).getTime() > CHAT_INBOX_WAIT_MS; });
+  if (late.length === 0) return;
+  const running = readChatInboxLog_().filter(isChatInboxRowOpen_).map(function (r) { return r.fileId; });
+  late = late.filter(function (h) { return running.indexOf(h.file.id) === -1; });
   if (late.length === 0) return;
   withMutationLockOrContinue_('自動收件：通知提交人', 20000, function () {
     late.forEach(function (h) {
@@ -428,7 +438,7 @@ function continueChatInbox_(rec, work) {
   return true;
 }
 
-/** 上一次執行到一半停了：不重做，只通知。 */
+/** 上一次執行到一半停了：不重做，只通知。只可以在鎖之內、確定沒有另一次執行仍在進行時呼叫（見 `withMutationLockIfFree_()`）。 */
 function closeBrokenChatInbox_(rec) {
   Object.assign(rec, { status: CHAT_INBOX_STATUS.BROKEN, note: '執行到一半停止了，多數是超過單次執行的時間上限；已做的部分沒有還原，系統亦不會自動重做' });
   writeChatInboxLog_(rec);
