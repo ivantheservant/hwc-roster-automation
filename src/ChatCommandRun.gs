@@ -98,6 +98,22 @@ function listChatUnresolved_(log) {
   });
 }
 
+/** 未處理的指令最多列出這樣多項。 */
+const CHAT_UNRESOLVED_LISTED = 10;
+
+/**
+ * 逐項寫明仍未處理的是甚麼。第一百三十二輪批次 NC 組：只寫「仍有 9 項」，提交人和 AI 都不知道是哪 9 項。**純函式。**
+ * @param {Object[]} rows `listChatUnresolved_()` 的結果
+ * @returns {string} 例如「（1）某人 7 月 9 日不在（B5）；（2）…」
+ */
+function describeChatUnresolved_(rows) {
+  const listed = rows.slice(0, CHAT_UNRESOLVED_LISTED).map(function (r, i) {
+    const what = chatOneLine_(r.sourceText).slice(0, 40) || [r.action, r.nameTC, r.post, r.date].filter(Boolean).join(' ');
+    return '（' + (i + 1) + '）' + what + '（' + r.batch + '）';
+  });
+  return listed.join('；') + (rows.length > listed.length ? '；另有 ' + (rows.length - listed.length) + ' 項' : '');
+}
+
 /**
  * 開始執行之前，把這次的全部行寫入紀錄。
  * @returns {{save: function()}} save＝把各行現時的狀態寫回去
@@ -328,7 +344,7 @@ function executeChatCommands_(quarterId, text, fingerprint, options) {
   if (plan.rows.length > 0 && plan.rows.every(function (r) { return r.status === CHAT_STATUS.SAME; })) return refuse('全部不用改，沒有改動任何資料。', ['不用再做；如果結果和你想的不同，請核對指令的寫法']);
   if (ready.length === 0) return refuse('沒有可以執行的指令。', ['把核對結果複製給 AI，請它改正']);
   if (plan.generate && plan.unresolved.length > 0 && options.generateAnyway !== true) {
-    return refuse('這一季仍有 ' + plan.unresolved.length + ' 項不合格或有矛盾的指令未處理。', ['先處理那些指令，或者選擇照樣生成']);
+    return refuse('這一季仍有 ' + plan.unresolved.length + ' 項不合格或有矛盾的指令未處理：' + describeChatUnresolved_(plan.unresolved) + '。', ['先處理那些指令，或者選擇照樣生成']);
   }
 
   const ids = plan.batches.filter(function (b) { return b.hash && !b.repeated && !b.error; }).map(function (b) { return b.id; });

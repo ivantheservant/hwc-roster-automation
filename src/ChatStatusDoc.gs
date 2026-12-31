@@ -16,6 +16,15 @@ const CHAT_STATUS_URGENT = '2';
 /** 最近一次更新的結果：{at, seconds, length, error, updated, quarters, skipped}。 */
 const CHAT_STATUS_RESULT_PROP = 'CHAT_STATUS_RESULT';
 const CHAT_STATUS_MAX_QUARTERS = 4;
+/** 第一百三十二輪批次 NB 組：對話長了，AI 會忘記寫法；它每一次都要讀這份文件，所以在最上面再提醒。系統收件時亦會核對，不是只靠這幾行。 */
+const CHAT_STATUS_HOWTO_TITLE = 'AI 助手每一次回答之前先看';
+const CHAT_STATUS_HOWTO_LINES = [
+  '改動名單、不能服侍、暫時不做、身分、預先安排、詩班獻詩、合堂主日、排表偏好或職事表之前，先用普通說話列出全部改動，問「全部正確嗎？」，然後停下來等用戶回覆。用戶一開始已經說明要改甚麼，亦要先列出。',
+  '用戶回覆確定之後才建立檔案，並且在第一行寫「' + CHAT_REPLY_KEY + '=」，一字不改抄下用戶看過清單之後的回覆。用戶的回覆有新的改動，就重新列出全部，再問一次；不可以自己代用戶寫「確定」。',
+  '系統會核對這一項：沒有寫，或者不是表示確定，整批都不會執行。',
+  '只用這份文件回答，不要搜尋 Gmail 或其他檔案。用香港書面語簡短回答，先寫結果；不用提檔案名稱、批次編號或指令寫法。',
+  '如果你沒有收到「職事表助手」的寫法說明，不要建立檔案，請用戶開新對話，第一句寫「職事表」。'
+];
 const CHAT_STATUS_RECENT = 10;
 /** 只因為介面有改動而更新：兩次之間最少相隔這麼久。 */
 const CHAT_STATUS_GAP_MS = 10 * 60 * 1000;
@@ -212,6 +221,7 @@ function buildChatStatusText_(started, until) {
       [CHAT_STATUS_DOC_NAME, '最後更新時間｜' + Utilities.formatDate(new Date(started), timezone, 'yyyy-MM-dd HH:mm:ss'), CHAT_STATUS_WARNING_TEXT,
         '這份文件包括的季度｜' + quarters.filter(function (q) { return skipped.indexOf(q) === -1; }).join('、') + (skipped.length ? '（' + skipped.join('、') + ' 這次時間不夠，沒有列出）' : '')]
         .concat(chosen.cut.length ? ['沒有列出的季度｜' + chosen.cut.join('、') + '（文件最多列出 ' + CHAT_STATUS_MAX_QUARTERS + ' 季；要看就請同工在幹事介面查看）'] : []).join('\n'),
+      '【' + CHAT_STATUS_HOWTO_TITLE + '】\n' + CHAT_STATUS_HOWTO_LINES.join('\n'),
       '【最近處理結果】\n' + (listChatInboxRecent_(log, CHAT_STATUS_RECENT).map(function (r) { return [r.at, r.file, r.batch, r.quarterId, r.status, r.note].filter(Boolean).join('｜'); }).join('\n') || '（沒有）'),
       '【規則】\n' + rules.join('\n')
     ].concat(shared.lines.length ? ['【' + CHAT_STATUS_SHARED_TITLE + '】\n' + shared.lines.join('\n')] : [], shared.texts.map(function (text, i) {
@@ -266,7 +276,7 @@ function splitChatSharedLines_(parts) {
 /** 最近幾次自動收件的結果，由新至舊；不包括提交人的電郵。**純函式。** */
 function listChatInboxRecent_(log, limit) {
   return log.slice().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : (a.updatedAt > b.updatedAt ? -1 : b.sheetRow - a.sheetRow); }).slice(0, limit).map(function (r) {
-    return { at: r.updatedAt, file: r.fileName, batch: r.logBatch ? '批次 ' + r.logBatch : (r.batch ? '批次 ' + r.batch : ''), quarterId: r.quarterId, status: r.status, note: chatOneLine_(r.note).slice(0, 200) };
+    return { at: r.updatedAt, file: r.fileName, batch: r.logBatch ? '批次 ' + r.logBatch : (r.batch ? '批次 ' + r.batch : ''), quarterId: r.quarterId, status: r.status, note: chatOneLine_(r.note).slice(0, 500) };
   });
 }
 

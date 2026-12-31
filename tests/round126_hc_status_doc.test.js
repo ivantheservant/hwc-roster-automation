@@ -51,7 +51,8 @@ console.log('\n=== HC1 內容 ===');
   check('★★★★★★ 每季內容加上「各季相同的資料」，和〔複製現況〕逐行相同（不包括規則）', body.length > 500 && ['2099T1', '2099T2', '2099T3'].every((q) => JSON.stringify(linesOf(quarterText(q)).concat(shared).sort()) === JSON.stringify(linesOf(noTime(g.buildChatSituation_(q, { withoutRules: true }))))), quarterText(Q));
   same('★★★★★★ 名單、人員、動作只寫一次；抽走了的季度寫明在哪裏看', [text.split('\n名單｜領詩｜').length - 1, text.split('\n人員（').length - 1, text.split('\n可用的動作｜').length - 1, text.split(NOTE).length - 1], [1, 1, 1, 6]);
   check('★★★★★★ 主日、不能服侍等各季自己的資料，就算剛好相同亦留在該季', !shared.some((l) => /^(主日|不能服侍|預先安排|詩班獻詩|合堂主日|排表偏好)｜/.test(l)) && ['2099T1', '2099T2', '2099T3'].every((q) => ['主日', '不能服侍', '預先安排', '詩班獻詩', '合堂主日', '排表偏好'].every((k) => quarterText(q).indexOf('\n' + k + '｜') !== -1)), shared);
-  check('★★★★★★ 比每季照寫短', text.length < ['2099T1', '2099T2', '2099T3'].reduce((n, q) => n + g.buildChatSituation_(q, { withoutRules: true }).length, 0), text.length);
+  // 第一百三十二輪：最上面固定的提醒不是季度資料，不計
+  check('★★★★★★ 比每季照寫短', text.length - (g.CHAT_STATUS_HOWTO_TITLE + g.CHAT_STATUS_HOWTO_LINES.join('\n')).length - 5 < ['2099T1', '2099T2', '2099T3'].reduce((n, q) => n + g.buildChatSituation_(q, { withoutRules: true }).length, 0), text.length);
   const S = g.splitChatSharedLines_; const one = (a, b) => ({ ok: true, text: '【參考資料】\n' + a + '\n\n【現時資料】\n' + b });
   same('★★★★★★ 有一季不同 ⇒ 留在各季；有一季讀不到 ⇒ 該季照原文，不影響其他季', [S([one('人員｜甲', '名單｜甲'), one('人員｜甲', '名單｜乙')]), S([one('人員｜甲', '名單｜甲'), { ok: false, text: '讀不到' }, one('人員｜甲', '名單｜甲')])],
     [{ lines: ['人員｜甲'], texts: ['【參考資料】\n' + NOTE + '\n\n【現時資料】\n名單｜甲', '【參考資料】\n' + NOTE + '\n\n【現時資料】\n名單｜乙'] },

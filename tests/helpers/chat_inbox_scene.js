@@ -37,7 +37,10 @@ function buildChatInboxScene(opts) {
     sc.config('CHAT_INBOX_FOLDER_ID', FOLDER);
   }
   // 放一個指令檔；text 可以是指令的一行或多行（陣列 ⇒ 自動加批次）
-  sc.drop = (text, o) => sc.drive.add(Object.assign({ name: '職事表指令 ' + (sc.drive.n + 1), parent: FOLDER, owner: AMY, text: text }, o || {}));
+  // 第一百三十二輪批次 NA 組：AI 交來的改動要有提交人的回覆。預設已經確定；測試「未確定」就用 sc.dropAs。
+  sc.said = (text, reply) => text.replace(/(#指令｜[^\n]*?操作者=[^\s｜#]+)/g, (m, head) => head + '｜他的回覆=' + reply);
+  sc.dropAs = (text, o) => sc.drive.add(Object.assign({ name: '職事表指令 ' + (sc.drive.n + 1), parent: FOLDER, owner: AMY, text: text }, o || {}));
+  sc.drop = (text, o) => sc.dropAs(sc.said(text, '確定'), o);
   sc.inboxLog = () => g.readChatInboxLog_().map((r) => [r.fileName, r.seq, r.batch, r.logBatch, r.status].join('|'));
   return sc;
 }

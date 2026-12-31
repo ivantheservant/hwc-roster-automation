@@ -36,6 +36,7 @@ const CHAT_INBOX_SEEN_MAX = 90;
 
 const CHAT_INBOX_STATUS = { RUNNING: '執行中', PARTIAL: '未完成', DONE: '已完成', OPEN: '需要處理', WAITING: '等候確認', FAILED: '失敗', STOPPED: '未執行', BROKEN: '中斷' };
 const CHAT_GENERATE_ANYWAY_TEXT = '有未確定仍然生成';
+const CHAT_INBOX_ASK_FIRST_TEXT = '回到 Gemini，請它把全部改動列出來給你看。沒有問題就回覆「確定」，它會再交一次；不對就直接告訴它要改甚麼。';
 const CHAT_INBOX_AGAIN_TEXT = '改正之後，請 AI 用新的批次編號再提交一次。';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -378,6 +379,15 @@ function runChatInboxBatch_(file, batch, rec, prev, work) {
     Object.assign(rec, { status: S.STOPPED, note: '整批沒有執行：' + bad });
     writeChatInboxLog_(rec);
     const failed = mailChatInboxNotice_(Object.assign({}, file, { batches: [batch] }), S.STOPPED, '批次 ' + batch.id + ' 整批沒有執行：' + bad + '。', CHAT_INBOX_AGAIN_TEXT, chatRawLines_(batch));
+    if (failed) writeChatInboxLog_(Object.assign(rec, { note: rec.note + '（通知沒有寄出：' + failed + '）' }));
+    return true;
+  }
+  // 第一百三十二輪批次 NA 組：AI 談了幾句之後會忘記先問。提交人未確定過的改動，一定由系統擋住，不可以只靠 AI 記得。
+  const unasked = chatAskFirstProblem_(batch);
+  if (unasked) {
+    Object.assign(rec, { status: S.STOPPED, note: unasked });
+    writeChatInboxLog_(rec);
+    const failed = mailChatInboxNotice_(Object.assign({}, file, { batches: [batch] }), S.STOPPED, unasked + '。', CHAT_INBOX_ASK_FIRST_TEXT, chatRawLines_(batch));
     if (failed) writeChatInboxLog_(Object.assign(rec, { note: rec.note + '（通知沒有寄出：' + failed + '）' }));
     return true;
   }

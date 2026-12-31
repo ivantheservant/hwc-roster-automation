@@ -128,7 +128,7 @@ console.log('\n=== HB3 不可以執行的檔案 ===');
   sc.drive.edit(f.id, text.replace(/\n#完.*/, ''), AMY, 31); tick(sc);
   check('★★★★★★ 超過 30 分鐘 ⇒ 通知提交人一次，不執行', sc.log().length === 0 && sc.mails.length === 1 && /欠最後一行「#完」/.test(sc.mails[0].body), sc.mails);
   tick(sc); same('★★★★ 不重複通知', sc.mails.length, 1);
-  sc.drive.edit(f.id, text, AMY); tick(sc);
+  sc.drive.edit(f.id, sc.said(text, '確定'), AMY); tick(sc);
   same('★★★★★★ 之後寫完 ⇒ 照樣執行', [rows(sc), sc.mails.length], [['B1|1|已執行|' + AMY], 2]);
   sc.drop('請幫我改職事表', { ago: 40, owner: BEN }); tick(sc);
   check('★★★★★ 沒有「#指令」⇒ 通知一次', sc.mails.length === 3 && sc.mails[2].to === BEN && /沒有「#指令」/.test(sc.mails[2].body));
@@ -160,7 +160,7 @@ console.log('\n=== HB4 只處理一次 ===');
   const one = Object.values(sc.drive.files).filter((f) => f.name === '職事表指令 一')[0];
   sc.drive.edit(one.id, one.text + '\n謝謝', AMY); tick(sc);
   same('★★★★★★ 同一檔案改了其他文字 ⇒ 指令不再做', sc.log().length, 2);
-  sc.drive.edit(one.id, one.text + '\n' + sc.batch([UNAV], 'B2'), AMY); tick(sc);
+  sc.drive.edit(one.id, one.text + '\n' + sc.said(sc.batch([UNAV], 'B2'), '確定'), AMY); tick(sc);
   same('★★★★★ 同一檔案多了一批 ⇒ 只做新的一批', rows(sc).slice(2), ['B2|1|已執行|' + AMY]);
 }
 

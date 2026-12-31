@@ -242,9 +242,14 @@ function isChatInboxTextUnfinished_(batches) {
   return batches.length === 0 || batches.some(function (b) { return b.unfinished; });
 }
 
-/** 整個檔案的內容摘要：同一批次編號、季度及指令 ⇒ 相同；操作者及其他文字不計。 */
+/**
+ * 整個檔案的內容摘要：同一批次編號、季度及指令 ⇒ 相同；操作者及其他文字不計。
+ * 第一百三十二輪批次 NA 組：因為未確定而不執行的檔案另外標明，之後得到確定再交同樣的內容，才不會當作重複。
+ */
 function chatInboxFileHash_(batches) {
-  return chatHash_(JSON.stringify(batches.map(function (b) { return [b.id, b.quarterId, b.error, chatBatchHash_(b)]; })));
+  return chatHash_(JSON.stringify(batches.map(function (b) {
+    return [b.id, b.quarterId, b.error, chatBatchHash_(b)].concat(chatAskFirstProblem_(b) ? ['未確定'] : []);
+  })));
 }
 
 // ─────────────────────────────────────────────────────────────────────

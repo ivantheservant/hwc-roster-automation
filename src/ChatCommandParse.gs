@@ -3,7 +3,7 @@
  *
  * 同工用 Gemini 等 AI 把要做的事寫成固定格式的指令，連同整個 AI 回覆一併貼上：
  *
- *   #指令｜B1｜2030T1｜操作者=某同工
+ *   #指令｜B1｜2030T1｜操作者=某同工｜他的回覆=確定
  *   1｜名單－加入｜姓名=甲乙｜崗位=錄影｜原文=乙可以幫手錄影
  *   #完｜B1｜最後編號 1
  *
@@ -30,6 +30,15 @@ const CHAT_ACTION = {
 
 /** 這些字眼出現在動作名稱裏，就是想改規則或系統設定。 */
 const CHAT_FORBIDDEN_ACTION_WORDS = ['規則', '設定', '權限', '系統', '觸發', '測試模式', '範本', 'config', 'setting', 'rule'];
+
+/**
+ * 第一百三十二輪批次 NA 組：會改動輸入資料或職事表內容的動作。AI 要先列出全部改動，得到提交人確定，才可以交給系統。
+ * 其他動作不在這裡：查詢和電郵給自己不會改動資料；生成、檢查、調整、接受、儲存是他直接叫 AI 做的一個動作；寄出、還原、重設要四位數字。
+ */
+const CHAT_ASK_FIRST_ACTIONS = ['LIST_ADD', 'LIST_REMOVE', 'UNAV_ADD', 'UNAV_CANCEL', 'EXCL_ADD', 'EXCL_LIFT', 'ROLE_ADD', 'ROLE_LIFT',
+  'PREASSIGN', 'CHOIR', 'COMBINED', 'WEIGHT', 'EDIT'].map(function (k) { return CHAT_ACTION[k]; });
+/** 「#指令」一行的項目：AI 照抄提交人看過清單之後的回覆。 */
+const CHAT_REPLY_KEY = '他的回覆';
 
 const CHAT_FORBIDDEN_ACTION_TEXT = '指令不可以更改規則或系統設定，請聯絡系統管理員';
 const CHAT_UNSUPPORTED_ACTION_TEXT = '這個動作仍未支援，請在幹事介面做';
@@ -101,6 +110,60 @@ function parseChatRow_(no, parts) {
 }
 
 /**
+ * 「#指令」一行季度之後的部分：操作者，以及提交人的回覆（`CHAT_REPLY_KEY`）。**純函式。**
+ * @param {string[]} parts 以「｜」分開的各段
+ * @returns {{operator: string, said: string}}
+ */
+function splitChatHead_(parts) {
+  let said = '';
+  const rest = parts.filter(function (part) {
+    const m = /^\s*([^=＝]+?)\s*[=＝]([\s\S]*)$/.exec(part);
+    if (!m || m[1].replace(/\s+/g, '') !== CHAT_REPLY_KEY) return true;
+    said = m[2].trim();
+    return false;
+  });
+  const op = /[=＝]([\s\S]*)$/.exec(rest.join('｜'));
+  return { operator: op ? op[1].trim() : '', said: said };
+}
+
+/** 表示確定的字眼。用戶會用口語回答，所以口語字眼亦要認得。 */
+const CHAT_AGREE_RE = /交給系統|全部正確|沒問題|可以|確定|確認|正確|同意|照做|照辦|照加|加入|提交|執行|交啦|冇錯|goahead|confirmed|confirm|correct|right|yeah|yes|yep|sure|okay|ok|係|是|對|啱|岩|好|得|👍|✅|👌|🆗/gu;
+/** 確定時常見的陪襯字眼，沒有新的改動。順帶叫系統檢查、調整、儲存等動作，不是改動清單。 */
+const CHAT_AGREE_FILLER_RE = /麻煩|謝謝|多謝|唔該晒|唔該|辛苦|幫我|現在|立即|即刻|馬上|清楚|改動|更改|更新|清單|內容|以上|上面|全部|所有|這樣|這些|就這|咁樣|gemini|thankyou|thanks|please|pls|doit|之後|然後|跟住|跟著|順便|做完|完成後|一併|一齊|一起|同埋|檢查|調整|儲存|生成初稿|生成|初稿|製作|系統|職事表|週報|word|pdf|all|it|is|that|go|[先都晒就照按做辦改咁的嘅了啦喇呀啊吧嚕囉喎架㗎哦嗯你我請去並那嗰也埋同和及讓叫幫個份要他她佢們]/gu;
+
+/**
+ * 這句說話是不是**只**表示確定。取走表示確定的字眼和陪襯字眼之後，不可以還有其他內容：
+ * 「確定」「係，冇問題」「5 項全部正確」「OK 照 B12 做」是；「司琴改為某人」「確定，另外 8 月 6 日改為乙」「不對」不是。
+ * 寧可多問一次，亦不可以把更正當作確定。**純函式。**
+ * @param {string} text 提交人的原話
+ * @returns {boolean}
+ */
+function isChatAgreement_(text) {
+  const t = normalizeIdInput_(text).toLowerCase().replace(/\bb\d+(?:t\d+)?(?:-\d+)*/g, '')
+    .replace(/(?:這|第)?\s*(?:\d+|[一二兩三四五六七八九十]+)\s*(?:項|個|行|樣|格)/g, '').replace(/[?？]/g, '嗎')
+    .replace(/[^\p{L}\p{N}\p{Extended_Pictographic}]/gu, '')
+    .replace(/(?:完全)?(?:沒有|沒|冇|無)(?:甚麼|什麼|乜嘢|乜)?(?:問題|錯誤|錯|其他|補充)(?:了|喇|啦)?|無誤|(?:不用|不需要|唔使|唔駛)(?:再)?(?:改|問)(?:了|喇|啦)?/g, '好');
+  if (t === '' || t.length > 40) return false;
+  let left = t.replace(CHAT_AGREE_RE, '');
+  if (left === t) return false;
+  // 「確定取消」：清單本身是取消；單單「取消」不是確定
+  if (/確定|確認/.test(t)) left = left.replace(/取消/g, '');
+  return left.replace(CHAT_AGREE_FILLER_RE, '') === '';
+}
+
+/**
+ * 這一批由 AI 直接交來（沒有人在幹事介面看過），而系統看不到提交人確定過 ⇒ 不可以執行的原因；空字串＝可以。**純函式。**
+ * @param {{said: string, rows: Object[]}} batch 批次
+ * @returns {string}
+ */
+function chatAskFirstProblem_(batch) {
+  const n = batch.rows.filter(function (r) { return CHAT_ASK_FIRST_ACTIONS.indexOf(r.action) !== -1; }).length;
+  if (n === 0 || isChatAgreement_(batch.said)) return '';
+  return batch.said ? '你的回覆「' + chatOneLine_(batch.said).slice(0, 30) + '」不是表示確定，所以這 ' + n + ' 項改動沒有執行'
+    : '系統看不到你確定過這 ' + n + ' 項改動，所以沒有執行';
+}
+
+/**
  * 由任意文字抽出全部指令批次，並核對每一批是否完整。**純函式。**
  * @param {string} text 使用者貼上的文字
  * @returns {{id: string, quarterId: string, operator: string, rows: Object[], error: string}[]}
@@ -115,7 +178,7 @@ function extractChatBatches_(text) {
     open = null;
   };
   const start = function (id) {
-    const b = { id: id, quarterId: '', operator: '', rows: [], error: '' };
+    const b = { id: id, quarterId: '', operator: '', said: '', rows: [], error: '' };
     batches.push(b);
     return b;
   };
@@ -128,8 +191,9 @@ function extractChatBatches_(text) {
       close('欠「#完」這一行，可能未複製完整');
       open = start(normalizeIdInput_(parts[1]).toUpperCase());
       open.quarterId = normalizeIdInput_(parts[2]).toUpperCase();
-      const op = /[=＝]([\s\S]*)$/.exec(parts.slice(3).join('｜'));
-      open.operator = op ? op[1].trim() : '';
+      const head3 = splitChatHead_(parts.slice(3));
+      open.operator = head3.operator;
+      open.said = head3.said;
       if (!open.id) open.error = '「#指令」這一行沒有批次編號';
       else if (!open.quarterId) open.error = '「#指令」這一行沒有季度';
       return;

@@ -21118,8 +21118,8 @@ const MUTATIONS = [
     id: "z126_ha_hash",
     why: "批次編號不同當作相同檔案",
     file: "src/ChatInboxSource.gs",
-    find: "id, b.quarterId, b.error, chatBatchHash_(b)];",
-    replace: "none, b.quarterId, b.error, chatBatchHash_(b)];",
+    find: "return [b.id, b.quarterId, b.error, chatBatchHash_(b)].concat(",
+    replace: "return [b.quarterId, b.error, chatBatchHash_(b)].concat(",
     tests: ["tests/round126_ha_inbox_source.test.js"]
   },
   {
@@ -22826,6 +22826,110 @@ const MUTATIONS = [
     replace: "  else if (open.length === 0 && rawRows) problems = ['沒有需要處理的項目。'];",
     tests: ["tests/round131_mb_mail_wording.test.js"]
   },
+  {
+    id: "z132_na_gate",
+    why: "未確定的改動照樣執行",
+    file: "src/ChatInbox.gs",
+    find: "  if (unasked) {\n",
+    replace: "  if (false) {\n",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_said_kept",
+    why: "他的回覆混在操作者之內",
+    file: "src/ChatCommandParse.gs",
+    find: "    said = m[2].trim();\n    return false;",
+    replace: "    said = m[2].trim();\n    return true;",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_correction",
+    why: "更正當作確定",
+    file: "src/ChatCommandParse.gs",
+    find: "  return left.replace(CHAT_AGREE_FILLER_RE, '') === '';",
+    replace: "  return true;",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_question",
+    why: "疑問當作確定",
+    file: "src/ChatCommandParse.gs",
+    find: ".replace(/[?？]/g, '嗎')",
+    replace: "",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_any_reply",
+    why: "有寫回覆就當作確定",
+    file: "src/ChatCommandParse.gs",
+    find: "n === 0 || isChatAgreement_(batch.said)",
+    replace: "n === 0 || batch.said",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_query",
+    why: "只有查詢亦要先確定",
+    file: "src/ChatCommandParse.gs",
+    find: "  if (n === 0 || isChat",
+    replace: "  if (isChat",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_list",
+    why: "漏了改職事表",
+    file: "src/ChatCommandParse.gs",
+    find: "'PREASSIGN', 'CHOIR', 'COMBINED', 'WEIGHT', 'EDIT']",
+    replace: "'PREASSIGN', 'CHOIR', 'COMBINED', 'WEIGHT']",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_twin",
+    why: "確定之後再交，當作重複檔案",
+    file: "src/ChatInboxSource.gs",
+    find: ".concat(chatAskFirstProblem_(b) ? ['未確定'] : [])",
+    replace: "",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_twin_words",
+    why: "換了說法再交，會做第二次",
+    file: "src/ChatInboxSource.gs",
+    find: "chatAskFirstProblem_(b) ? ['未確定'] : []",
+    replace: "[b.said]",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_na_cancel",
+    why: "單單取消當作確定",
+    file: "src/ChatCommandParse.gs",
+    find: "if (/確定|確認/.test(t)) left",
+    replace: "if (true) left",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_nb_howto",
+    why: "現況文件沒有提醒",
+    file: "src/ChatStatusDoc.gs",
+    find: "      '【' + CHAT_STATUS_HOWTO_TITLE + '】\\n' + CHAT_STATUS_HOWTO_LINES.join('\\n'),\n",
+    replace: "",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_nc_which",
+    why: "只寫有幾項未處理，不寫是哪幾項",
+    file: "src/ChatCommandRun.gs",
+    find: "未處理：' + describeChatUnresolved_(plan.unresolved) + '。'",
+    replace: "未處理。'",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z132_nc_more",
+    why: "多過十項時不寫另有幾項",
+    file: "src/ChatCommandRun.gs",
+    find: "(rows.length > listed.length ? '；另有 '",
+    replace: "(false ? '；另有 '",
+    tests: ["tests/round132_na_ask_first.test.js"]
+  }
 ];
 
 /**
