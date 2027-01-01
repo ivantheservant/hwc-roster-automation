@@ -25,6 +25,10 @@ const CHAT_INBOX_SEEN_PROP = 'CHAT_INBOX_SEEN';
 const CHAT_INBOX_MIRROR_MS = 60 * 60 * 1000;
 /** 檔案未寫完、系統一直忙：過了這段時間才通知提交人。 */
 const CHAT_INBOX_WAIT_MS = 30 * 60 * 1000;
+/** 第一百三十三輪批次 OB 組：檔案有內容而找不到一批指令，多數是 AI 的寫法不對，不是仍在寫入。早些告訴提交人，他才知道改動沒有做；之後寫好了，照樣會執行。 */
+const CHAT_INBOX_BROKEN_MS = 5 * 60 * 1000;
+const CHAT_INBOX_BROKEN_TEXT = '檔案的寫法不對，沒有「#指令」這一行，系統不知道要做甚麼，所以沒有執行';
+const CHAT_INBOX_NEW_CHAT_TEXT = '你要求的改動沒有做。請在 Gemini 按 New chat 開新對話，第一句寫「職事表」，再說一次要改甚麼。';
 /** 開始之後過了這段時間，就不再開始新的一批或一段（Google 文件寫單次執行上限六分鐘，一次生成約三分鐘）。 */
 const CHAT_INBOX_START_LIMIT_MS = 90 * 1000;
 /** 等候寄出的結果，每批一個：{at, quarterId, batch, error}。沒有電郵，寄出時由 `ChatInboxLog` 讀回。 */
@@ -184,13 +188,15 @@ function runChatInboxCheck_(manual, mails) {
   const seen = readChatInboxSeen_();
   const waiting = [];
   const todo = files.filter(function (f) { return seen[f.id] !== f.modifiedTime; }).filter(function (f) {
-    const old = started - new Date(f.modifiedTime).getTime() > CHAT_INBOX_WAIT_MS;
+    const age = started - new Date(f.modifiedTime).getTime();
+    const old = age > CHAT_INBOX_WAIT_MS;
     let text = null;
     try { text = readChatInboxText_(f); } catch (err) { f.readError = '讀不到檔案內容：' + chatOneLine_(err.message); }
     if (text === null && !(f.readError && old)) { waiting.push(f); return false; }
     f.batches = extractChatBatches_(text || '');
     f.unfinished = isChatInboxTextUnfinished_(f.batches);
-    if (f.unfinished && !old) { waiting.push(f); return false; }   // 仍在寫入，不用打開主試算表
+    f.broken = f.batches.length === 0 ? chatOneLine_(text || '').replace(/^\ufeff/, '').trim() : '';   // 有內容，但沒有一批指令
+    if (f.unfinished && !old && !(f.broken && age > CHAT_INBOX_BROKEN_MS)) { waiting.push(f); return false; }   // 仍在寫入，不用打開主試算表
     return true;
   });
   const rest = waiting.length ? '；另有 ' + waiting.length + ' 個檔案仍未寫完，下次再看' : '';
@@ -269,6 +275,7 @@ function processChatInboxFile_(file, work) {
     return stop(CHAT_INBOX_STATUS.STOPPED, trust.error, '為安全起見，這個檔案不會執行。請在 AI 再說一次「提交」，用新的批次編號建立新的檔案；檔案建立之後，請不要讓其他人修改。', trust.tellOwner);
   }
   if (file.readError) return stop(CHAT_INBOX_STATUS.STOPPED, file.readError, '請在 AI 再說一次「提交」，建立新的檔案。', true);
+  if (file.broken) return stop(CHAT_INBOX_STATUS.STOPPED, CHAT_INBOX_BROKEN_TEXT, CHAT_INBOX_NEW_CHAT_TEXT, true);
   if (file.unfinished) {
     const why = file.batches.length === 0 ? '檔案內沒有「#指令」' : '檔案未寫完，欠最後一行「#完」';
     return stop(CHAT_INBOX_STATUS.STOPPED, why, '等了 30 分鐘仍然不完整，所以沒有執行。請在 AI 再說一次「提交」，建立新的檔案。', true);
@@ -304,7 +311,8 @@ function stopChatInboxFile_(file, status, note, next, tell) {
   const rec = { fileId: file.id, fileName: file.name, submitter: file.owner, createdAt: file.createdTime, seq: 0, batch: '', quarterId: '', logBatch: '', status: status, note: note, hash: hash, fileHash: '' };
   writeChatInboxLog_(rec);
   if (!tell) return;
-  const failed = mailChatInboxNotice_(file, status, note + '。', next, (file.batches || []).reduce(function (all, b) { return all.concat(chatRawLines_(b)); }, []));
+  const failed = mailChatInboxNotice_(file, status, note + '。', next,
+    file.broken ? ['檔案的內容：' + file.broken.slice(0, 200)] : (file.batches || []).reduce(function (all, b) { return all.concat(chatRawLines_(b)); }, []));
   if (failed) writeChatInboxLog_(Object.assign(rec, { note: note + '（通知沒有寄出：' + failed + '）' }));
 }
 

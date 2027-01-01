@@ -21158,7 +21158,7 @@ const MUTATIONS = [
     id: "z126_hb_blank",
     why: "仍在寫入就打開主試算表",
     file: "src/ChatInbox.gs",
-    find: "    if (f.unfinished && !old) { waiting.push(f); return false; }",
+    find: "    if (f.unfinished && !old && !(f.broken && age > CHAT_INBOX_BROKEN_MS)) { waiting.push(f); return false; }",
     replace: "    if (false) { waiting.push(f); return false; }",
     tests: ["tests/round126_hb_inbox_run.test.js"]
   },
@@ -21166,7 +21166,7 @@ const MUTATIONS = [
     id: "z126_hb_early",
     why: "沒有等 30 分鐘就通知",
     file: "src/ChatInbox.gs",
-    find: "    const old = started - new Date(f.modifiedTime).getTime() > CHAT_INBOX_WAIT_MS;",
+    find: "    const old = age > CHAT_INBOX_WAIT_MS;",
     replace: "    const old = true;",
     tests: ["tests/round126_hb_inbox_run.test.js"]
   },
@@ -22929,6 +22929,78 @@ const MUTATIONS = [
     find: "(rows.length > listed.length ? '；另有 '",
     replace: "(false ? '；另有 '",
     tests: ["tests/round132_na_ask_first.test.js"]
+  },
+  {
+    id: "z133_oa_open",
+    why: "失去「#」的開始一行讀不到",
+    file: "src/ChatCommandParse.gs",
+    find: "parts[2]))) return 'open';",
+    replace: "parts[2]))) return '';",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_oa_end",
+    why: "失去「#」的結尾一行讀不到",
+    file: "src/ChatCommandParse.gs",
+    find: "test(head) ? 'end' : '';",
+    replace: "test(head) ? '' : '';",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_oa_quarter",
+    why: "沒有季度亦當作一批",
+    file: "src/ChatCommandParse.gs",
+    find: " && CHAT_LOOSE_QUARTER_RE.test(normalizeIdInput_(parts[2]))",
+    replace: "",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_oa_batch",
+    why: "沒有批次編號亦當作一批",
+    file: "src/ChatCommandParse.gs",
+    find: "  if (!CHAT_LOOSE_BATCH_RE.test(normalizeIdInput_(parts[1]))) return '';\n",
+    replace: "",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_oa_one_line",
+    why: "擠在一行就讀不到",
+    file: "src/ChatCommandParse.gs",
+    find: ".replace(CHAT_LOOSE_MARK_SPLIT_RE, '\\n')",
+    replace: "",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_ob_early",
+    why: "寫法不對亦要等 30 分鐘",
+    file: "src/ChatInbox.gs",
+    find: " && !(f.broken && age > CHAT_INBOX_BROKEN_MS)",
+    replace: "",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_ob_writing",
+    why: "仍在寫入就當作寫法不對",
+    file: "src/ChatInbox.gs",
+    find: "!(f.broken && age > CHAT_INBOX_BROKEN_MS)",
+    replace: "!f.broken",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_ob_text",
+    why: "通知不寫檔案內容",
+    file: "src/ChatInbox.gs",
+    find: "file.broken ? ['檔案的內容：' + file.broken.slice(0, 200)] : ",
+    replace: "",
+    tests: ["tests/round133_oa_loose_file.test.js"]
+  },
+  {
+    id: "z133_oc_said",
+    why: "現況文件的寫法漏了用戶的回覆",
+    file: "src/ChatStatusDoc.gs",
+    find: "操作者=同工｜' + CHAT_REPLY_KEY + '=」",
+    replace: "操作者=同工」",
+    tests: ["tests/round133_oa_loose_file.test.js"]
   }
 ];
 

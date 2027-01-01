@@ -73,7 +73,31 @@ function cleanChatLine_(line) {
 function splitChatLines_(text) {
   const names = Object.keys(CHAT_ACTION).map(function (k) { return CHAT_ACTION[k].split('－').join('\\s*[-－—–−‐‑﹣]\\s*'); }).join('|');
   const row = new RegExp('(\\s)([0-9０-９]+\\s*[.、)）]?\\s*[｜|]\\s*(?:' + names + ')\\s*(?=[｜|]|\\s|$))', 'g');
-  return String(text || '').replace(/\s(?=\\*[#＃]\s*(?:指令|完)\s*[｜|]\s*[A-Za-z0-9])/g, '\n').replace(row, '\n$2').split(/[\r\n\u000b\u2028\u2029]+/);
+  return String(text || '').replace(/\s(?=\\*[#＃]\s*(?:指令|完)\s*[｜|]\s*[A-Za-z0-9])/g, '\n').replace(CHAT_LOOSE_MARK_SPLIT_RE, '\n').replace(row, '\n$2').split(/[\r\n\u000b\u2028\u2029]+/);
+}
+
+/**
+ * 第一百三十三輪批次 OA 組：Gemini 寫入 Google 文件時，「# 指令」會變成標題而失去「#」；有時又把標記寫成「職事表指令」。
+ * 批次編號和季度（或者最後編號）都寫得齊全，意思就不會弄錯，當作「#指令」「#完」；欠其中一項就不可以猜，照舊不執行。
+ */
+const CHAT_LOOSE_MARK_SPLIT_RE = /(?<![#＃\\])\s(?=[#＃]*\s*(?:(?:職事表)?指令\s*[｜|]\s*B\d[\w-]*\s*[｜|]\s*\d{4}T[1-4]\b|完\s*[｜|]\s*B\d[\w-]*\s*[｜|]\s*最後編號))/gi;
+const CHAT_LOOSE_BATCH_RE = /^B\d[\w-]*$/i;
+const CHAT_LOOSE_QUARTER_RE = /^\d{4}T[1-4]$/i;
+const CHAT_LOOSE_OPEN_RE = /^#*(?:職事表)?指令$/;
+const CHAT_LOOSE_END_RE = /^#*完$/;
+
+/**
+ * 這一行是一批的開始、結尾，還是其他。**純函式。**
+ * @param {string[]} parts 以「｜」分開的各段
+ * @returns {string} 'open'、'end' 或空字串
+ */
+function readChatMark_(parts) {
+  const head = parts[0].replace(/\s+/g, '').replace(/＃/g, '#');
+  if (head === '#指令') return 'open';
+  if (head === '#完') return 'end';
+  if (!CHAT_LOOSE_BATCH_RE.test(normalizeIdInput_(parts[1]))) return '';
+  if (CHAT_LOOSE_OPEN_RE.test(head) && CHAT_LOOSE_QUARTER_RE.test(normalizeIdInput_(parts[2]))) return 'open';
+  return CHAT_LOOSE_END_RE.test(head) ? 'end' : '';   // 欠最後編號，checkChatBatchEnd_() 會擋住
 }
 
 /** 動作名稱：各種橫線一律當作「－」，去掉空白。**純函式。** */
@@ -186,8 +210,8 @@ function extractChatBatches_(text) {
     const line = cleanChatLine_(raw);
     if (line === '') return;
     const parts = line.split(/[｜|]/);
-    const head = parts[0].replace(/\s+/g, '').replace(/^＃/, '#');
-    if (head === '#指令') {
+    const mark = readChatMark_(parts);
+    if (mark === 'open') {
       close('欠「#完」這一行，可能未複製完整');
       open = start(normalizeIdInput_(parts[1]).toUpperCase());
       open.quarterId = normalizeIdInput_(parts[2]).toUpperCase();
@@ -198,7 +222,7 @@ function extractChatBatches_(text) {
       else if (!open.quarterId) open.error = '「#指令」這一行沒有季度';
       return;
     }
-    if (head === '#完') {
+    if (mark === 'end') {
       const id = normalizeIdInput_(parts[1]).toUpperCase();
       if (!open) { start(id).error = '欠「#指令」這一行，可能未複製完整'; return; }
       if (!open.error) open.error = checkChatBatchEnd_(open, id, normalizeIdInput_(parts.slice(2).join(' ')));

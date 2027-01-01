@@ -106,7 +106,8 @@ console.log('\n=== NB1 現況文件 ===');
   const built = sc.gas.buildChatStatusText_(Date.now(), Date.now() + 300000).text;
   const at = built.indexOf('【' + G.CHAT_STATUS_HOWTO_TITLE + '】');
   check('★★★★★★ 真的寫在文件最上面，排在最近處理結果和規則之前', at > 0 && at < built.indexOf('【最近處理結果】') && at < built.indexOf('【規則】') && built.indexOf(G.CHAT_STATUS_HOWTO_LINES[1]) !== -1, built.slice(0, 600));
-  check('★★★★★ 沒有會被系統改寫的指令記號', !/#指令|#完|^\d+｜/m.test(lines));
+  // 第一百三十三輪批次 OC 組改成寫出完整寫法；真正要守住的是：整份文件貼回系統，亦不會當作一批指令
+  same('★★★★★★ 整份文件貼回系統 ⇒ 沒有一行會當作指令', G.extractChatBatches_(built).length, 0);
 }
 
 console.log('\n=== NC1 是哪幾項未處理 ===');
